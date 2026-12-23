@@ -1,0 +1,338 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.11.0",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 92,
+ "height": 80,
+ "tilewidth": 20,
+ "tileheight": 20,
+ "compressionlevel": -1,
+ "nextlayerid": 7,
+ "nextobjectid": 20,
+ "tilesets": [],
+ "layers": [
+  {
+   "id": 1,
+   "name": "solid",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 700,
+     "width": 600,
+     "height": 560,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 2,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 1260,
+     "width": 1040,
+     "height": 340,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 3,
+     "name": "",
+     "type": "",
+     "x": 1040,
+     "y": 1580,
+     "width": 60,
+     "height": 20,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "name": "",
+     "type": "",
+     "x": 1300,
+     "y": 1580,
+     "width": 60,
+     "height": 20,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 5,
+     "name": "",
+     "type": "",
+     "x": 1360,
+     "y": 500,
+     "width": 480,
+     "height": 400,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 6,
+     "name": "",
+     "type": "",
+     "x": 1320,
+     "y": 900,
+     "width": 520,
+     "height": 300,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 7,
+     "name": "",
+     "type": "",
+     "x": 1360,
+     "y": 1200,
+     "width": 480,
+     "height": 400,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 8,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 300,
+     "width": 520,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 9,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 340,
+     "width": 440,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 10,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 380,
+     "width": 360,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 11,
+     "name": "",
+     "type": "",
+     "x": 1600,
+     "y": 300,
+     "width": 240,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "water",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 12,
+     "name": "",
+     "type": "",
+     "x": 1040,
+     "y": 1480,
+     "width": 320,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 13,
+     "name": "",
+     "type": "",
+     "x": 1100,
+     "y": 1480,
+     "width": 200,
+     "height": 120,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "wind",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 14,
+     "name": "",
+     "type": "",
+     "x": 560,
+     "y": 0,
+     "width": 1280,
+     "height": 300,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "ax",
+       "type": "float",
+       "value": -300
+      },
+      {
+       "name": "ay",
+       "type": "float",
+       "value": 0
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "caves",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 15,
+     "name": "4",
+     "type": "",
+     "x": 20,
+     "y": 200,
+     "width": 480,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 16,
+     "name": "1",
+     "type": "",
+     "x": 120,
+     "y": 600,
+     "width": 420,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 17,
+     "name": "2",
+     "type": "",
+     "x": 1380,
+     "y": 400,
+     "width": 360,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 18,
+     "name": "3",
+     "type": "",
+     "x": 620,
+     "y": 1160,
+     "width": 400,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 5,
+   "name": "things",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 19,
+     "name": "start",
+     "type": "",
+     "x": 260,
+     "y": 649,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 6,
+   "name": "ptero",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "properties": [
+  {
+   "name": "name",
+   "type": "string",
+   "value": "Crosswind"
+  },
+  {
+   "name": "biome",
+   "type": "string",
+   "value": "desert"
+  },
+  {
+   "name": "fares",
+   "type": "string",
+   "value": "1-3,3-2,2-4@12,4-1,1-2@30,3-4"
+  },
+  {
+   "name": "beats",
+   "type": "string",
+   "value": "0.1,0.3,0.5,0.5,0.4,0.5"
+  },
+  {
+   "name": "water",
+   "type": "string",
+   "value": "an oasis spring at the canyon foot, the only water: rest before beating the wind"
+  }
+ ]
+}

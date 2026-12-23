@@ -1,0 +1,245 @@
+import { BIOMES } from './biomes.mjs';
+import type { Rect } from '../../core/geom';
+import type { Biome, Level } from '../../core/level';
+import type { View } from '../camera';
+import { drawFish, fishAt } from './fish';
+
+type RGB = [number, number, number];
+const css = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const hash = (a: number, b: number) => { let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+/** Where a water surface at height `top` meets rock: x of each meeting and which way the water lies (+1 right). */
+export function shoreEdges(r: Rect, top: number, solids: Rect[]): { x: number; dir: 1 | -1 }[] {
+  const out: { x: number; dir: 1 | -1 }[] = [];
+  for (const s of solids) {
+    if (s.y > top + 1 || s.y + s.h <= top + 1) continue; // must cross the row just under the surface
+    const a = s.x, b = s.x + s.w;
+    if (a > r.x && a <= r.x + r.w) out.push({ x: a, dir: -1 });
+    if (b >= r.x && b < r.x + r.w) out.push({ x: b, dir: 1 });
+  }
+  return out;
+}
+
+/**
+ * Where a full pool spills over its lip into a lower one beside it: the stream's x, its top and its foot. Only when the
+ * upper pool's surface reaches within 3 px of its rect top (purely visual, the physics knows nothing of it).
+ */
+export function trickles(water: Rect[], tops: number[], solids: Rect[]): { x: number; y0: number; y1: number }[] {
+  const out: { x: number; y0: number; y1: number }[] = [];
+  water.forEach((a, i) => {
+    const ta = tops[i]!;
+    if (ta > a.y + 3) return;
+    water.forEach((b, j) => {
+      const tb = tops[j]!;
+      if (j === i || tb <= ta + 8) return;
+      const gapL = a.x - (b.x + b.w), gapR = b.x - (a.x + a.w); // b to the left of a, or to the right
+      const lip = (x0: number, x1: number) => Math.min(...solids.filter(s => s.x < x1 && s.x + s.w > x0 && s.y + s.h > ta).map(s => s.y), Infinity);
+      if (gapL >= 0 && gapL <= 40 && lip(b.x + b.w, a.x) >= ta - 3) out.push({ x: b.x + b.w - 3, y0: ta, y1: tb });
+      if (gapR >= 0 && gapR <= 40 && lip(a.x + a.w, b.x) >= ta - 3) out.push({ x: b.x, y0: ta, y1: tb });
+    });
+  });
+  return out;
+}
+
+/** Rows of a body (from its surface `ref`) shaded by the depth gradient; past this the colour no longer changes. */
+export const HEAD = 156;
+const DITHER = [0, 0.5, 0.25, 0.75];
+/** Body colour of a row `t` px under the surface, at world row phase `y & 3`: ramp index and alpha. */
+export function bodyShade(t: number, phase: number, n: number, clarity: number): [number, number] {
+  const d = Math.min(1, t / 150), v = 0.74 - Math.pow(d, 0.7) * 0.62 + (t < 6 ? (6 - t) * 0.03 : 0);
+  const idx = Math.max(0, Math.min(n - 1, Math.floor(v * (n - 1) + DITHER[phase & 3]! - 0.3))); // ordered dither down the rows
+  return [idx, clarity ? 0.56 + d * 0.34 : 0.9 + d * 0.1]; // a bit see-through: clear near the top, murky deep down
+}
+
+/**
+ * Body i's row range [y0, y1) cut into bands where the same spans are filled: the rect minus earlier bodies that already
+ * filled those rows (overlapping rects). `cuts`: extra rows a band must break at.
+ */
+export function bodyBands(water: readonly Rect[], surf: readonly number[], i: number, y0: number, y1: number, cuts: number[] = []): { y0: number; y1: number; spans: [number, number][] }[] {
+  const r = water[i]!, at = new Set([y0, y1, ...cuts]);
+  for (let j = 0; j < i; j++) at.add(surf[j]! + 2).add(water[j]!.y + water[j]!.h);
+  const ys = [...at].filter(y => y >= y0 && y <= y1).sort((a, b) => a - b), out: { y0: number; y1: number; spans: [number, number][] }[] = [];
+  for (let k = 0; k + 1 < ys.length; k++) {
+    const y = ys[k]!;
+    let spans: [number, number][] = [[r.x, r.x + r.w]];
+    for (let j = 0; j < i; j++) {
+      const o = water[j]!;
+      if (y < surf[j]! + 2 || y >= o.y + o.h) continue;
+      spans = spans.flatMap(([a, b]) => [[a, Math.min(b, o.x)], [Math.max(a, o.x + o.w), b]] as [number, number][]).filter(([a, b]) => b > a);
+    }
+    if (spans.length) out.push({ y0: y, y1: ys[k + 1]!, spans });
+  }
+  return out;
+}
+
+const canvas = (w: number, h: number): HTMLCanvasElement | OffscreenCanvas =>
+  typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+
+/**
+ * The water, drawn live on the game canvas over the terrain (both the WebGL and the PNG terrain), at each body's current
+ * surface: the body shaded by depth and a little see-through (the baked bed and wet rock show), drifting ripple dashes,
+ * a lit surface line that ripples where something splashes in, foam where it meets rock, a wet band on the rock just
+ * above the line, ice (winter), crust (desert), steam and bubbles (volcano hot springs), and a trickle where a full pool spills into a lower one.
+ */
+export class WaterPainter {
+  private waves = new Map<number, { h: Float32Array; v: Float32Array }>();
+  private t = 0;
+  private level: Level | null = null;
+  /** 1: see-through (the game); 0: the old near-opaque water, for before/after previews. */
+  clarity = 1;
+  /** Per biome and clarity: the depth gradient drawn once (a column per row phase) and the deep tail as a 4-row pattern. */
+  private fills = new Map<string, { head: HTMLCanvasElement | OffscreenCanvas; tail: CanvasPattern | null }>();
+
+  private ripCache = new Map<number, { top: number; cv: HTMLCanvasElement | OffscreenCanvas }>();
+  /** Body i's ripple rows at no drift, 48 px wider than the body (the slide room), one canvas row per dash row. */
+  private ripples(i: number, r: Rect, top: number, ramp: RGB[]) {
+    const had = this.ripCache.get(i);
+    if (had && had.top === top) return had.cv;
+    const n = ramp.length, rows = Math.max(1, Math.ceil(70 / 3)), cv = canvas(r.w + 48, rows), c = cv.getContext('2d')! as CanvasRenderingContext2D;
+    for (let k = 0; k < rows; k++) {
+      const y = top + 4 + k * 3, d = (y - top) / 70;
+      c.fillStyle = css(ramp[Math.min(n - 1, Math.round((0.8 - d * 0.4) * (n - 1)))]!, 0.75 - d * 0.6);
+      for (let cx = -1; cx * 24 < r.w + 24; cx++) { // a dash per 24 px cell, starting at its cell's left edge
+        const hsh = hash(cx, y);
+        if (hsh > 0.45) continue;
+        c.fillRect(24 + cx * 24, k, 3 + Math.floor(hsh * 18 * (1 - d)), 1);
+      }
+    }
+    this.ripCache.set(i, { top, cv });
+    return cv;
+  }
+
+  private fill(g: CanvasRenderingContext2D, biome: string, ramp: RGB[]) {
+    const key = `${biome}|${this.clarity}`;
+    let f = this.fills.get(key);
+    if (!f) {
+      const n = ramp.length, head = canvas(4, HEAD), tail = canvas(1, 4), hg = head.getContext('2d')!, tg = tail.getContext('2d')!;
+      for (let p = 0; p < 4; p++) for (let t = 0; t < HEAD; t++) { // column p: a surface at a row with y & 3 = p
+        const [idx, a] = bodyShade(t, p + t, n, this.clarity);
+        hg.fillStyle = css(ramp[idx]!, a); hg.fillRect(p, t, 1, 1);
+      }
+      for (let y = 0; y < 4; y++) { const [idx, a] = bodyShade(HEAD, y, n, this.clarity); tg.fillStyle = css(ramp[idx]!, a); tg.fillRect(0, y, 1, 1); }
+      f = { head, tail: g.createPattern(tail as CanvasImageSource, 'repeat') };
+      this.fills.set(key, f);
+    }
+    return f;
+  }
+
+  /** Something hit the water at x: the surface there dips and the dip runs out along it. */
+  splash(x: number, vDown: number) {
+    this.level?.water.forEach((r, i) => {
+      if (x < r.x || x >= r.x + r.w) return;
+      const s = this.wave(i, r), c = Math.floor((x - r.x) / 4);
+      for (let k = -2; k <= 2; k++) if (s.v[c + k] !== undefined) s.v[c + k]! += vDown * 0.05 * (1 - Math.abs(k) / 3);
+    });
+  }
+
+  private wave(i: number, r: Rect) {
+    let s = this.waves.get(i);
+    if (!s) { const n = Math.ceil(r.w / 4) + 1; s = { h: new Float32Array(n), v: new Float32Array(n) }; this.waves.set(i, s); }
+    return s;
+  }
+
+  /**
+   * Drawn after the sprites: the body is see-through, so the bed, the back rock and whatever is under the surface show
+   * through it, dimmer and bluer with depth. `tops[i]`: water body i's surface now (default: its rect top); its rect
+   * bottom stays the floor of the body. `clock`: game time, for the fish (the same for every player).
+   */
+  draw(g: CanvasRenderingContext2D, level: Level, view: View, dt: number, tops?: readonly number[], clock?: number) {
+    if (this.level !== level) { this.level = level; this.waves.clear(); this.ripCache.clear(); }
+    this.t += dt;
+    const B = BIOMES[level.biome as Biome] as unknown as { water: RGB[]; waterHi: RGB; top: RGB[] };
+    const ramp = B.water, n = ramp.length, hi = B.waterHi, hot = level.biome === 'volcano', ox = Math.round(view.x), oy = Math.round(view.y);
+    const surf = level.water.map((r, i) => Math.max(r.rise?.to ?? r.y, Math.min(r.y + r.h, Math.round(tops?.[i] ?? r.y)))); // rising water may climb above its rect
+    g.save();
+    g.imageSmoothingEnabled = false; // the gradient column is stretched sideways: no blur into its neighbours
+    g.translate(-ox, -oy);
+    if (clock !== undefined) for (const f of fishAt(level.water, surf, clock, level.solids)) if (f.x > ox - 10 && f.x < ox + view.w + 10 && f.y > oy && f.y < oy + view.h) drawFish(g, f, level.biome);
+    level.water.forEach((r, i) => {
+      const top = surf[i]!, bot = r.y + r.h;
+      if (top >= bot || r.x > ox + view.w || r.x + r.w < ox || top > oy + view.h || bot < oy) return;
+      const s = this.wave(i, r), cols = s.h.length;
+      for (let k = 0; k < cols; k++) { // springs: each column pulled back and by its neighbours, damped
+        const l = s.h[k - 1] ?? 0, rr = s.h[k + 1] ?? 0;
+        s.v[k]! += ((l + rr - 2 * s.h[k]!) * 30 - s.h[k]! * 8 - s.v[k]! * 2.5) * dt;
+      }
+      for (let k = 0; k < cols; k++) s.h[k]! += s.v[k]! * dt;
+      // a stepped basin: a body right under a filled one carries on its depth, with no surface of its own
+      const above = level.water.findIndex((o, j) => j !== i && Math.abs(o.y + o.h - r.y) <= 1 && o.x < r.x + r.w && o.x + o.w > r.x && surf[j]! < r.y);
+      const ref = above >= 0 ? surf[above]! : top;
+      // the body: darker with depth, a little see-through near the top so the bed and wet rock read through it. The
+      // gradient is drawn once and stretched across each span (one draw per band, not one per row); the deep rest is a pattern.
+      const y0 = Math.max(above >= 0 ? r.y : top + 2, oy), y1 = Math.min(bot, oy + view.h), fill = this.fill(g, level.biome, ramp);
+      for (const band of bodyBands(level.water, surf, i, y0, y1, [ref + HEAD])) for (const [a, b] of band.spans) {
+        if (band.y0 < ref + HEAD) g.drawImage(fill.head as CanvasImageSource, ref & 3, band.y0 - ref, 1, band.y1 - band.y0, a, band.y0, b - a, band.y1 - band.y0);
+        else if (fill.tail) { g.fillStyle = fill.tail; g.fillRect(a, band.y0, b - a, band.y1 - band.y0); }
+      }
+      if (above >= 0) return;
+      // ripple dashes drifting along, thinner and fainter with depth: each row is a fixed run of dashes that slides, so
+      // the rows are drawn once per body (and surface height) and each frame blits one slice per row
+      const rip = this.ripples(i, r, top, ramp), rows = Math.ceil((Math.min(bot, top + 70) - top - 4) / 3);
+      for (let k = 0; k < rows; k++) {
+        const y = top + 4 + k * 3, drift = Math.round((this.t * (8 + (y % 7)) * ((y >> 1) & 1 ? 1 : -1)) % 24);
+        g.drawImage(rip as CanvasImageSource, 24 - drift, k, r.w, 1, r.x, y, r.w, 1);
+      }
+      // the surface line, per 4 px column, riding the springs
+      // runs of columns at the same height (and light) are one rect: calm water is a few rects, not hundreds
+      const base = new Path2D(), lit = new Path2D(), dim = new Path2D();
+      let k0 = 0;
+      for (let k = 1; k <= cols; k++) {
+        const x0 = r.x + k0 * 4, y = top + Math.round(s.h[k0]!), on = hash(k0, Math.floor(this.t * 2 + k0 * 0.3)) > 0.25;
+        if (k < cols && r.x + k * 4 < r.x + r.w && top + Math.round(s.h[k]!) === y && (hash(k, Math.floor(this.t * 2 + k * 0.3)) > 0.25) === on) continue;
+        const x1 = Math.min(r.x + r.w, r.x + k * 4);
+        if (x1 > x0) { base.rect(x0, Math.min(y, top), x1 - x0, Math.max(1, top + 2 - Math.min(y, top))); (on ? lit : dim).rect(x0, y, x1 - x0, 1); }
+        k0 = k;
+      }
+      g.fillStyle = css(ramp[n - 3]!); g.fill(base);
+      g.fillStyle = css(hi); g.fill(lit);
+      g.fillStyle = css(ramp[n - 2]!); g.fill(dim);
+      // where the surface meets rock: foam (ice in winter, pale mineral crust in the desert and at hot springs) and a wet band
+      // above (on volcano rock a faint warm glow: the springs are warm, not deadly)
+      for (const e of shoreEdges(r, top, level.solids)) {
+        const wetA = hot ? 'rgba(255,140,70,' : 'rgba(8,12,22,';
+        for (let k = 0; k < 3; k++) { g.fillStyle = `${wetA}${hot ? 0.07 : 0.2})`; g.fillRect(e.dir > 0 ? e.x - 8 * (k + 1) : e.x, top - 6 + k, 8 * (k + 1), 6 - k); }
+        g.fillStyle = `${wetA}0.25)`; g.fillRect(e.dir > 0 ? e.x - 30 : e.x, top - 1, 30, 1);
+        if (level.biome === 'winter') { // an ice shelf frozen out from the rock
+          const len = 8 + Math.floor(hash(e.x, top) * 16);
+          g.fillStyle = css(B.top[5]!); g.fillRect(e.dir > 0 ? e.x : e.x - len, top - 1, len, 2);
+          g.fillStyle = css(B.top[3]!); g.fillRect(e.dir > 0 ? e.x : e.x - len + 2, top + 1, len - 2, 1);
+          continue;
+        }
+        const foam: RGB = hot ? [214, 206, 176] : level.biome === 'desert' ? [236, 222, 196] : [228, 236, 240];
+        g.fillStyle = css(foam);
+        const f = Math.floor(this.t * 6);
+        for (let k = 0; k < 16; k++) { // a churn of foam against the rock, thinning outward
+          if (hash(k + e.x, f + (k >> 2)) > 0.95 - k * 0.05) continue;
+          const x = e.x + e.dir * k + (e.dir > 0 ? 0 : -1);
+          g.fillRect(x, top - (k < 4 && hash(k, f) < 0.5 ? 1 : 0), 1, 1);
+          if (k < 9 && hash(k * 3 + e.x, f) < 0.6) g.fillRect(x, top + 1, 1, 1);
+          if (k < 4 && hash(k * 7 + e.x, f) < 0.5) g.fillRect(x, top + 2, 1, 1);
+        }
+      }
+      if (hot) { // hot springs: bubbles rising and popping, steam drifting up off the surface
+        for (let k = 0; k * 26 < r.w; k++) {
+          const ph = (this.t * 0.6 + hash(k, i)) % 1, bx = r.x + k * 26 + Math.floor(hash(k, i + 3) * 20), by = Math.round(top + 2 + (1 - ph) * 22);
+          if (hash(k, i + 5) > 0.5 || by >= bot) continue;
+          g.fillStyle = css(ramp[n - 1]!, 0.7); g.fillRect(bx, by, ph > 0.9 ? 2 : 1, 1);
+        }
+        for (let k = 0; k * 34 < r.w; k++) {
+          const ph = (this.t * 0.25 + hash(k, i + 7)) % 1, sx = r.x + k * 34 + Math.round(Math.sin(this.t + k) * 3 + ph * 6);
+          g.fillStyle = `rgba(236,236,228,${(0.22 * (1 - ph)).toFixed(3)})`;
+          g.fillRect(sx, Math.round(top - 4 - ph * 26), 3 + Math.round(ph * 5), 2);
+        }
+      }
+    });
+    for (const tr of trickles(level.water, surf, level.solids)) { // a full pool spilling over its lip into a lower one
+      for (let y = tr.y0; y < tr.y1; y++) for (let k = 0; k < 3; k++) {
+        const lit = hash(k, Math.floor(y / 3 - this.t * 14)) > 0.6;
+        g.fillStyle = css(lit ? hi : ramp[n - 2 - (k & 1)]!, 0.85); g.fillRect(tr.x + k, y, 1, 1);
+      }
+      g.fillStyle = 'rgba(230,238,242,1)';
+      for (let k = -4; k < 7; k++) if (hash(k, Math.floor(this.t * 8)) < 0.5) g.fillRect(tr.x + k, tr.y1 - (hash(k, 5) < 0.4 ? 1 : 0), 1, 1);
+    }
+    g.restore();
+  }
+}

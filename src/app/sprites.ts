@@ -1,0 +1,69 @@
+/** The sprite manifest written by tools/build-sprites.mjs, and drawing one frame of it. */
+
+/** A frame's rect in its sheet, and its anchor (foot point, seat hip, or the copter's ground point) inside that rect. */
+export interface Frame { x: number; y: number; w: number; h: number; ax: number; ay: number; ms: number }
+export interface Anim { sheet: number; loop: boolean; frames: Frame[] }
+export type Pt = [number, number];
+/**
+ * One copter view (a pitch or a turn yaw). Points are relative to the copter's anchor (the ground under the mast):
+ * `seats` are cushion points, `pilotHip` where a side-view pilot's hip goes, riders are clipped below `cutY`.
+ */
+export interface CopterView {
+  riders: 'side' | 'front' | 'mirror' | 'none';
+  squeeze: number;
+  cutY: number;
+  seats: Record<'pilot' | 'rear', Pt>;
+  pilotHip?: Pt;
+  /** The drawn crank axle: where a pedalling pilot (anchored on the axle) goes, so the feet meet the pedals. */
+  pilotAxle?: Pt;
+  order: ('pilot' | 'rear')[];
+  /** The wing angle of each wingB/wingF frame. */
+  wings: number[];
+}
+/** Copter layer anims are named '<layer>:<view>'. */
+export interface Sprite { anims: Record<string, Anim>; views?: Record<string, CopterView>; /** dino-a: its snout tip from the anchor. */ mouth?: Pt; /** tree-a: fruit hang points from the anchor. */ fruit?: Pt[]; /** dino-a: repeatable neck columns [x, w] in the frame. */ neck?: Pt }
+/** `backdrop`: an optional painted sky behind the title menu's level (public/sprites/title-bg.png), listed only when that file exists. */
+export interface Manifest { copter: string; sheets: string[]; sprites: Record<string, Sprite>; backdrop?: string }
+
+/** The frame shown `t` seconds into an anim: loops wrap, one-shots hold their last frame. */
+export function frameAt(a: Anim, t: number): Frame {
+  const total = a.frames.reduce((s, f) => s + f.ms, 0) / 1000;
+  if (total <= 0) return a.frames[0]!;
+  let u = a.loop ? ((t % total) + total) % total : Math.min(t, total);
+  for (const f of a.frames) if ((u -= f.ms / 1000) < 0) return f;
+  return a.frames[a.frames.length - 1]!;
+}
+
+/** Has a one-shot anim played through by time t? (A thank-you bow then gives way to the standing still.) */
+export const animOver = (a: Anim, t: number) => !a.loop && t * 1000 >= a.frames.reduce((s, f) => s + f.ms, 0);
+
+/** The k-th frame, wrapping: for anims the game times itself (rotor, wings, turn). */
+export const frameNo = (a: Anim, k: number): Frame => a.frames[((Math.floor(k) % a.frames.length) + a.frames.length) % a.frames.length]!;
+
+export interface SpriteSet { m: Manifest; sheets: HTMLImageElement[]; backdrop?: HTMLImageElement }
+
+/** The sheets the game draws from: every sprite's but the copter versions not in use (their files stay for comparison). */
+export function usedSheets(m: Manifest): Set<number> {
+  const used = new Set<number>();
+  for (const [id, sp] of Object.entries(m.sprites)) if (!id.startsWith('copter') || id === m.copter) for (const a of Object.values(sp.anims)) used.add(a.sheet);
+  return used;
+}
+
+export async function loadSprites(base = './sprites/'): Promise<SpriteSet> {
+  const res = await fetch(`${base}manifest.json`);
+  if (!res.ok) throw new Error(`sprite manifest: HTTP ${res.status}`);
+  const m = await res.json() as Manifest, used = usedSheets(m);
+  const load = (f: string) => { const img = new Image(); img.src = base + f; return img.decode().then(() => img); };
+  // unused sheets stay holes in the array: never fetched, never drawn
+  const [sheets, backdrop] = await Promise.all([Promise.all(m.sheets.map((f, i) => (used.has(i) ? load(f) : undefined))), m.backdrop ? load(m.backdrop) : undefined]);
+  return { m, sheets: sheets as HTMLImageElement[], backdrop };
+}
+
+/** Draws a frame with its anchor at (x, y); `flip` mirrors it about the anchor. */
+export function drawFrame(g: CanvasRenderingContext2D, s: SpriteSet, a: Anim, f: Frame, x: number, y: number, flip = false) {
+  const img = s.sheets[a.sheet]!;
+  if (!flip) { g.drawImage(img, f.x, f.y, f.w, f.h, Math.round(x) - f.ax, Math.round(y) - f.ay, f.w, f.h); return; }
+  g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(-1, 1);
+  g.drawImage(img, f.x, f.y, f.w, f.h, -f.ax, -f.ay, f.w, f.h);
+  g.restore();
+}

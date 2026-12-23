@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://bucket.coracle.social wss://relay.nostrhub.fr wss://yabu.me wss://relay.primal.net wss://nostrelay.circum.space wss://relay.snort.social; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Ishi-heri Flying Taxi!</title>
+  <meta name="description" content="Fly a stone-age pedal-copter taxi: pick passengers up, set them down gently and earn gold nuggets. Alone, two at one computer, or online with a friend. Free, in the browser.">
+  <link rel="icon" type="image/png" href="./icon.png">
+  <style>
+    html, body { margin: 0; height: 100%; background: #110d18; color: #eee; font: 16px monospace; }
+    body { display: grid; place-items: center; }
+    #stage { position: relative; width: min(100vw, 177.78vh); container-type: inline-size; }
+    #game { position: relative; display: block; width: 100%; image-rendering: pixelated; }
+    /* Under the game canvas: the biome backdrop (src/app/backdrop.ts). Same size, same scaling. */
+    #back { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+    /* The room-code box sits over the canvas on the join screen. */
+    #join-box { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); display: flex; gap: 1.2cqw; }
+    #join-box input, #join-box button { font: bold 3.4cqw monospace; color: #f4ead2; background: #241a1c; border: 0.4cqw solid #d8c8a8; padding: 0.6cqw 1.2cqw; }
+    #join-box input { width: 9.5ch; text-transform: uppercase; letter-spacing: 0.3ch; }
+    #join-box button { cursor: pointer; }
+    #join-box :focus-visible { outline: 0.4cqw solid #ffe890; }
+    #code-banner { position: fixed; bottom: 8px; left: 8px; opacity: 0.7; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="back" width="960" height="540" aria-hidden="true"></canvas>
+    <canvas id="game" width="960" height="540" aria-describedby="menu-say"></canvas>
+    <div id="join-box" hidden>
+      <input id="code" maxlength="9" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false">
+      <button id="join">Join</button>
+    </div>
+  </div>
+  <p id="menu-say" class="sr" aria-live="polite"></p>
+  <div id="code-banner"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

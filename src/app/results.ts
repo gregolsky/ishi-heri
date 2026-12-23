@@ -1,0 +1,91 @@
+import { averageWait, GONE, rank, rating, totals, type PilotStats, type Stats } from '../core/stats';
+import type { Tuning } from '../core/tuning';
+import { fmtTime } from './cards';
+import { Layer } from './layer';
+import { drawAmount, GOLD, NUGGET_W } from './nuggets';
+import { drawPixels } from './pixelArt';
+import { drawText, PLAIN, STONE, textWidth, type TextStyle } from './pixelFont';
+
+/** The results screen after a cleared level: what each pilot did and earned, counted up. */
+
+const W = 960, H = 540;
+const DIM: TextStyle = { fill: '#b8a8c8', outline: '#241a1c' };
+const LOSS: TextStyle = { fill: '#ff9a80', outline: '#241a1c' };
+
+type Row = readonly [label: string, key: keyof PilotStats, sign?: -1];
+/** How the nuggets add up; the last row is what the rows above come to. */
+export const PAY_ROWS: readonly Row[] = [
+  ['Full fares', 'fares'], ['Slow service', 'slow', -1], ['Rough handling', 'rough', -1], ['Rescued: half fare', 'rescue', -1],
+  ['Perfect tips', 'tips'], ['Nuggets', 'nuggets'],
+];
+export const FLIGHT_ROWS: readonly Row[] = [
+  ['Delivered', 'delivered'], ['Perfect landings', 'perfectLandings'], ['Hard landings', 'hardLandings'], ['Crashes', 'crashes'],
+  ['Stone drops', 'stoneDrops'], ['Stone hits', 'stoneHits'], ['Fruit eaten', 'fruit'], ['Ptero hits', 'pteroHits'],
+];
+
+/** Seconds the numbers take to count up. */
+export const COUNT_UP = 1.5;
+export const counted = (n: number, t: number) => Math.round(n * Math.min(1, t / COUNT_UP));
+
+/** One block's table: a column per pilot, side by side. */
+export const table = (rows: readonly Row[], pilots: readonly PilotStats[], t = COUNT_UP) =>
+  rows.map(([label, key, sign = 1]) => ({ label, loss: sign < 0, values: pilots.map(p => { const n = counted(p[key], t); return n && sign < 0 ? `-${n}` : String(n); }) }));
+
+/** The level as a whole. Everyone who fell in the water was either rescued or drowned. */
+export const levelLines = (s: Stats, fares: number): string[] => { const lost = fares - totals(s).delivered, flooded = lost - s.drowned; return [
+  `Fares ${totals(s).delivered}/${fares} · Time ${fmtTime(s.time)} · Average wait ${fmtTime(averageWait(s))} · Impatient ${Math.round(s.impatient)}s`,
+  `Knocked off ${s.knocked} · Dunked ${s.rescued + s.drowned} · Rescued ${s.rescued} · Drowned ${s.drowned}`,
+  // a cave under water sends nobody out: those passengers never came
+  ...(lost > 0 ? [`${lost} passenger${lost > 1 ? 's' : ''} lost: ${[s.drowned && `${s.drowned} drowned`, flooded > 0 && `${flooded} flooded in`].filter(Boolean).join(', ')}`] : []),
+]; };
+
+const ROCK = ['..sss..', '.sssss.', 'sssssSs', 'ssssSSS', '.SSSSS.'];
+
+export interface Results { levelNo: number; name: string; stats: Stats; ownId: number; /** The run's fares: the level's list once per copter. */ fares: number; T: Tuning; purse: number; nextCode: string | null; /** Esc was pressed once. */ sure: boolean; /** Two pilots on one computer. */ pair?: { names: readonly [string, string]; purses: readonly [number, number]; foot: string } }
+
+const card = new Layer();
+/** `t`: seconds since the screen came up; the count moves ten times a second, and the card is repainted only then. */
+export function drawResults(g: CanvasRenderingContext2D, r: Results, t: number) {
+  const step = Math.min(COUNT_UP, Math.floor(t * 10) / 10), { T: _, ...shown } = r;
+  card.draw(g, JSON.stringify([shown, step]), own => paintResults(own, r, step));
+}
+
+function paintResults(g: CanvasRenderingContext2D, r: Results, t: number) {
+  g.fillStyle = 'rgba(16, 10, 24, 0.6)'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#241a1c'; g.fillRect(50, 12, W - 100, H - 24);
+  g.fillStyle = '#3a2c34'; g.fillRect(54, 16, W - 108, H - 32);
+  g.fillStyle = '#4a3840'; g.fillRect(54, 16, W - 108, 4);
+  drawText(g, `Level ${r.levelNo} cleared!`, W / 2, 30, 3, GOLD);
+  drawText(g, r.name, W / 2, 58, 2, DIM);
+
+  const stones = rating(r.stats, r.T), shown = t / COUNT_UP * 3;
+  for (let i = 0; i < 3; i++) drawPixels(g, ROCK, W / 2 - 84 + i * 60, 86, 7, i < stones && shown >= i + 1 ? undefined : '#2c2028');
+  const pro = rank(r.stats);
+  if (pro && t >= COUNT_UP) drawText(g, pro, W / 2, 134, 2, GOLD);
+
+  const pilots = r.stats.pilots.filter(p => p.id !== GONE);
+  const block = (rows: readonly Row[], x: number, w: number, heading: string) => {
+    const colX = (i: number) => x + w - (pilots.length - 1 - i) * 84;
+    drawText(g, heading, x, 160, 2, STONE, 'left');
+    if (pilots.length > 1) pilots.forEach((p, i) => right(r.pair ? r.pair.names[p.id]! : p.id === r.ownId ? 'You' : 'Friend', colX(i), 160, 2, DIM));
+    table(rows, pilots, t).forEach(({ label, loss, values }, j) => {
+      const total = rows === PAY_ROWS && j === rows.length - 1, y = 186 + j * 21 + (total ? 8 : 0);
+      if (total) { g.fillStyle = '#6a5860'; g.fillRect(x, y - 7, w, 2); }
+      drawText(g, label, x, y, 2, total ? GOLD : DIM, 'left');
+      values.forEach((v, i) => right(v, colX(i), y, 2, total ? GOLD : loss && v !== '0' ? LOSS : PLAIN));
+    });
+  };
+  const right = (v: string, x: number, y: number, px: number, st: TextStyle) => drawText(g, v, x - textWidth(v, px), y, px, st, 'left');
+  block(PAY_ROWS, 84, 370, 'Pay');
+  block(FLIGHT_ROWS, 506, 370, 'Flying');
+  drawText(g, r.pair ? 'In the purse' : 'In your purse', 84, 340, 2, DIM, 'left');
+  const purses = r.pair?.purses ?? [r.purse];
+  purses.forEach((n, i) => drawAmount(g, n, 454 - (purses.length - 1 - i) * 100 - textWidth(String(n), 2) - (NUGGET_W + 2) * 2, 340, 2));
+
+  levelLines(r.stats, r.fares).forEach((l, i) => drawText(g, l, W / 2, 366 + i * 20, 2, i === 2 ? LOSS : PLAIN));
+  if (r.nextCode) {
+    drawText(g, r.nextCode, W / 2, 426, 5, STONE);
+    drawText(g, 'Remember this word to come back.', W / 2, 472, 2, PLAIN);
+  } else drawText(g, 'The end! Thanks for flying.', W / 2, 440, 3, GOLD);
+  drawText(g, t < COUNT_UP ? 'Any key: skip' : r.pair ? r.pair.foot : r.nextCode ? `Enter: to the workshop   ${r.sure ? 'Leave? Esc again' : 'Esc: leave'}` : 'Enter: back to the title', W / 2, 500, 2, DIM);
+}

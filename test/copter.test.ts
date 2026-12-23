@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { testLevel } from '../src/core/level';
+import { fly, H, restY, seconds, T, W } from './helpers';
+
+describe('copter flight', () => {
+  it('Down unwinds: pulled down faster than a free fall, at no stamina cost, but no faster than terminal speed', () => {
+    const free = fly({ y: 300 }, {}, 20).c, down = fly({ y: 300 }, { down: true }, 20).c;
+    expect(down.vy).toBeGreaterThan(free.vy * 1.3);
+    expect(down.stamina).toBe(free.stamina);
+    expect(down.unwind).toBe(1);
+    expect(fly({ y: -20000, vy: 0 }, { down: true }, seconds(8)).c.vy).toBeLessThanOrEqual(T.gravity / T.dragY + 1e-6);
+  });
+  it('unwinding into the ground still lands hard or crashes', () => {
+    const { c, count } = fly({ y: restY - 300 }, { down: true }, seconds(3));
+    expect(count('hardLanding') + count('crash')).toBeGreaterThan(0);
+    expect(c.unwind).toBe(0);
+  });
+  it('pedalling climbs', () => expect(fly({ y: 500 }, { up: true }, 30).c.vy).toBeLessThan(0));
+  it('pedalling while exhausted sinks', () => expect(fly({ y: 500, stamina: 0 }, { up: true }, 30).c.vy).toBeGreaterThan(0));
+  it('pedalling tires the pilot', () => expect(fly({ y: 500 }, { up: true }, seconds(1)).c.stamina).toBeCloseTo(T.stamina.max - T.stamina.tire, 0));
+
+  it('leaning right while pedalling flies right', () => {
+    const { c } = fly({ y: 600 }, { up: true, right: true }, 40);
+    expect(c.ang).toBeGreaterThan(30);
+    expect(c.vx).toBeGreaterThan(0);
+  });
+  it('carries sideways momentum after the pilot releases the controls', () => {
+    const start = { x: 1000, y: 200, vx: 300, vy: 0 };
+    const half = fly(start, {}, seconds(0.5)).c;
+    expect(half.vx).toBeGreaterThan(180);
+    expect(half.x - start.x).toBeGreaterThan(100);
+  });
+  it('takes time to reverse horizontal travel after leaning the other way', () => {
+    const right = fly({ x: 1000, y: 600 }, { up: true, right: true }, seconds(0.7)).c;
+    expect(right.vx).toBeGreaterThan(100);
+    const opposed = fly(right, { up: true, left: true }, seconds(0.3)).c;
+    expect(opposed.ang).toBeLessThan(0);
+    expect(opposed.vx).toBeGreaterThan(0); // nose points left, but the copter still drifts right
+    expect(fly(opposed, { up: true, left: true }, seconds(0.8)).c.vx).toBeLessThan(0);
+  });
+  it('letting go of steering levels the copter', () => {
+    const { c } = fly({ y: 600, ang: 35 }, { up: true }, 30);
+    expect(c.ang).toBe(0);
+  });
+  it('the lean never passes the limit', () => expect(fly({ y: 400 }, { up: true, left: true }, 120).c.ang).toBe(-T.maxTilt));
+
+  it('a load makes climbing slower', () => {
+    const empty = fly({ y: 500 }, { up: true }, 30).c, loaded = fly({ y: 500, load: T.weight.heavy }, { up: true }, 30).c;
+    expect(loaded.vy).toBeGreaterThan(empty.vy);
+  });
+});
+
+/** Tall enough to fall to nearly terminal speed (gravity / dragY) before the floor. */
+const deep = testLevel({ height: 3000, solids: [{ x: 0, y: 2900, w: 2000, h: 100 }] });
+
+describe('landing and crashing', () => {
+  it('a short drop lands softly', () => {
+    const r = fly({ y: restY - 40 }, {}, seconds(1));
+    expect(r.c.ground).toBe(true);
+    expect(r.count('landed')).toBe(1);
+    expect(r.c.y).toBe(restY);
+  });
+  // Only a fall at nearly terminal speed crashes; shorter drops are hard landings.
+  it('a release from hover that falls about 360 px is a hard landing, not a crash', () => {
+    const r = fly({ y: restY - 360 }, {}, seconds(3));
+    expect(r.c.crashes).toBe(0);
+    expect(r.count('hardLanding')).toBe(1);
+  });
+  it('a fall that reaches about terminal speed crashes', () => expect(fly({ y: 100 }, {}, seconds(8), deep).c.crashes).toBe(1));
+  it('a medium drop is a hard landing: it bounces and costs stamina', () => {
+    const speed = (T.softLanding + T.crashSpeed) / 2;
+    const r = fly({ y: restY - 2, vy: speed }, {}, 1);
+    expect(r.count('hardLanding')).toBe(1);
+    expect(r.c.vy).toBeLessThan(0);
+    expect(r.c.stamina).toBe(T.stamina.max - T.hardLandingStamina);
+  });
+  it('touching down leaned over is not a landing', () => {
+    // Starts touching distance above the floor so this one tick reaches it.
+    const r = fly({ y: restY - 0.5, vy: 60, ang: 30 }, { right: true }, 1);
+    expect(r.c.vy).toBeLessThan(0); // it reached the floor and bounced
+    expect(r.c.ground).toBe(false);
+  });
+  it('resting on the ground restores stamina', () => expect(fly({ y: restY, ground: true, stamina: 10 }, {}, seconds(1)).c.stamina).toBeCloseTo(10 + T.stamina.rest, 0));
+
+  // Bug in the mockup: steering while parked leaned the copter past the landing limit, so it bounced
+  // on its own skids every tick and lost stamina as if it had landed hard.
+  it('bug: steering while parked neither leans nor costs stamina', () => {
+    const r = fly({ y: restY, ground: true }, { right: true }, seconds(1));
+    expect(r.c.ang).toBe(0);
+    expect(r.count('hardLanding')).toBe(0);
+    expect(r.c.ground).toBe(true);
+    expect(r.c.stamina).toBe(T.stamina.max);
+  });
+
+  it('a gentle wall bump bounces off', () => {
+    const lv = testLevel({ solids: [...testLevel().solids, { x: 1200, y: 0, w: 40, h: 900 }] });
+    const r = fly({ x: 1200 - W / 2 - 5, y: 500, vx: T.wallCrashSpeed / 2 }, {}, 10, lv);
+    expect(r.c.crashes).toBe(0);
+    expect(r.c.vx).toBeLessThan(0);
+  });
+  it('a fast wall hit crashes', () => {
+    const lv = testLevel({ solids: [...testLevel().solids, { x: 1200, y: 0, w: 40, h: 900 }] });
+    expect(fly({ x: 1200 - W / 2 - 5, y: 500, vx: T.wallCrashSpeed * 1.2 }, {}, 10, lv).c.crashes).toBe(1);
+  });
+  // Decision: collision moves in sub-steps, so even the thinnest rock stops the fastest copter.
+  it('the fastest copter cannot pass through the thinnest rock', () => {
+    const lv = testLevel({ solids: [...testLevel().solids, { x: 1200, y: 0, w: T.minRock, h: 900 }] });
+    const r = fly({ x: 1200 - W / 2 - 1, y: 500, vx: 5000 }, {}, 1, lv);
+    expect(r.c.x).toBeLessThan(1200);
+  });
+  it('the level edges are walls', () => expect(fly({ x: W / 2 + 2, y: 500, vx: -100 }, {}, 10).c.x).toBeGreaterThanOrEqual(W / 2));
+});
+
+describe('respawn', () => {
+  it('a crashed copter comes back at the start, rested and briefly protected', () => {
+    const { c } = fly({ y: 100 }, {}, seconds(8) + seconds(T.respawnTime) + 2, deep);
+    expect(c.dead).toBe(0);
+    expect(c.stamina).toBeGreaterThan(T.stamina.max - 5);
+    expect(c.crashes).toBe(1);
+  });
+});
+
+describe('water and wind', () => {
+  const lagoon = testLevel({ water: [{ x: 0, y: 760, w: 2000, h: 140 }] });
+  it('a copter floats on water instead of sinking to the floor', () => {
+    const { c } = fly({ y: 700 }, {}, seconds(5), lagoon);
+    expect(c.y + H / 2).toBeLessThan(900);
+    expect(c.crashes).toBe(0);
+  });
+  it('floating restores stamina, so water is never a dead end', () => expect(fly({ y: 700, stamina: 0 }, {}, seconds(10), lagoon).c.stamina).toBeGreaterThan(30));
+  it('an updraft pushes the copter up', () => {
+    const windy = testLevel({ wind: [{ area: { x: 0, y: 0, w: 2000, h: 900 }, ax: 0, ay: -T.gravity * 2 }] });
+    expect(fly({ y: 500 }, {}, 30, windy).c.vy).toBeLessThan(0);
+  });
+  // Wind does not push a copter resting on the ground or a pad, only one in the air.
+  const gale = testLevel({ wind: [{ area: { x: 0, y: 0, w: 2000, h: 900 }, ax: 300, ay: 0 }] });
+  it('wind does not push a grounded copter', () => {
+    const { c } = fly({ y: restY, ground: true }, {}, seconds(2), gale);
+    expect(c.vx).toBe(0);
+    expect(c.ground).toBe(true);
+  });
+  it('wind pushes the copter the moment it lifts off', () => expect(fly({ y: restY, ground: true }, { up: true }, 10, gale).c.vx).toBeGreaterThan(0));
+});

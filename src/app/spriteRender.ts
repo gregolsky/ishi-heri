@@ -1,0 +1,329 @@
+import type { Copter } from '../core/copter';
+import type { GameEvent } from '../core/events';
+import type { World } from '../core/world';
+import type { View } from './camera';
+import { enterView, pinned } from './debugRender';
+import { DecorLayer } from './decorLayer';
+import { drawGear, drawUse, HOOK_HANG } from './gearArt';
+import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box } from './bubble';
+import { placeBubbles } from './bubblePlace';
+import { drawGlyph, GLYPHS, type Glyph } from './glyphs';
+import { bubbleOf, copterLayers, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
+import { blueSheet, drawFlag, FLAG, SHOWN_2 } from './pilotMarks';
+import { toRoman } from './roman';
+import { ACTOR_LAYERS, breath, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
+import { canopy, fruitAt } from '../core/stone';
+import { ridersOf } from '../core/passengers';
+import { pteroAt } from '../core/ptero';
+import { tuningOf } from '../core/upgrades';
+import { animOver, drawFrame, frameAt, frameNo, type CopterView, type Frame, type Pt, type Sprite, type SpriteSet } from './sprites';
+
+/** Composite canvas for one copter, with the copter's anchor (the ground point under the mast) at (AX, AY). */
+const CW = 280, CH = 200, AX = 140, AY = 180;
+/** The glyph floats this far above the pilot's cushion. */
+const GLYPH_UP = 62;
+/** Below this size of the view the stop numbers cut into the signs get too small to read, and are drawn again at screen size. */
+const SIGNS = 0.8;
+/** A pilot's flag flies from the top of the mast, this far above the ground under it. */
+const FLAG_UP = 166;
+
+/** A rider's head top from the copter's anchor: the k-th rider squeezed in 22 px behind the first and 6 px higher (as compose draws them). */
+export function riderHead(cop: Sprite, rider: Sprite, view: string, flip: boolean, k: number): Pt {
+  const v = cop.views![view] ?? cop.views!.p0!, [sx, sy] = v.seats.rear, seated = rider.anims.seated!.frames[0]!;
+  const x = sx - 22 * k;
+  return [flip ? -x : x, (v.riders === 'front' ? sy - seated.h : sy - seated.ay) - 6 * k];
+}
+/** The copter's cabin up to the rotor hub, from its anchor: riders, pilot and hub, which a rider's cloud keeps clear of. */
+export function copterBox(cop: Sprite, view: string, flip: boolean): Box {
+  const name = cop.anims[`body:${view}`] ? view : 'p0', b = cop.anims[`body:${name}`]!.frames[0]!, r = cop.anims[`rotor:${name}`]?.frames[0];
+  const top = Math.min(-b.ay, r ? -r.ay : 0);
+  return { x: flip ? b.ax - b.w : -b.ax, y: top, w: b.w, h: b.h - b.ay - top };
+}
+
+/** A cave's number board, painted once: letter by letter it is hundreds of fills. As the baked one (tools/terrain/surface.mjs). */
+function signBoard(text: string): HTMLCanvasElement {
+  const c = document.createElement('canvas'), wide = textWidth(text) + 12, high = LETTERS.I!.length + 8;
+  c.width = wide + 4; c.height = high + 2;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#241a1c'; g.fillRect(0, 0, wide + 4, high + 2);
+  g.fillStyle = '#d6c8b2'; g.fillRect(2, 2, wide, high);
+  g.fillStyle = '#b4a69e'; g.fillRect(2, high - 1, wide, 3);
+  drawText(g, text, 8, 6);
+  return c;
+}
+
+/**
+ * Characters and copters as sprites, drawn over the world backdrop on the same Canvas2D for now
+ * (the backdrop can move to its own WebGL canvas underneath without touching this).
+ */
+export class SpriteRenderer {
+  private looks = new Map<number, CopterLook>();
+  private canvases = new Map<number, HTMLCanvasElement>();
+  /** Fruit shaken loose this level, to empty the tree's hang points. */
+  private fallen = 0;
+  private world: World | null = null;
+  private decor = new DecorLayer();
+  /** Two pilots on this computer: each with a numbered flag, the second one's reds made blue. */
+  marked = false;
+  private blue: SpriteSet | null = null;
+  private view: View = { x: 0, y: 0, w: 0, h: 0 };
+
+  constructor(private s: SpriteSet) { this.decor.sprites = s; }
+
+  private sprite(id: string): Sprite { return this.s.m.sprites[id]!; }
+
+  /** Advances the looks by `dt` seconds of game time, with every event those ticks raised. */
+  update(w: World, events: readonly GameEvent[], dt: number) {
+    for (const c of w.copters) this.looks.set(c.id, stepLook(this.looks.get(c.id) ?? newLook(), c, events, dt, w.T));
+    if (w !== this.world) { this.world = w; this.fallen = 0; } // a new world, also when the same level starts again
+    this.decor.update(w, dt);
+    this.fallen += events.filter(e => e.type === 'fruitFell').length;
+  }
+
+  /**
+   * `hud`: what is drawn over the picture (screen px), which the bubbles keep clear of. `over`: where clouds, marks and flags
+   * go, at screen size whatever the view's: a canvas of its own when the view is shown smaller.
+   */
+  draw(g: CanvasRenderingContext2D, w: World, view: View, hud: readonly Box[] = [], over = g) {
+    g.imageSmoothingEnabled = (view.s ?? 1) < 1;
+    this.view = view; this.later = [];
+    enterView(g, view);
+    for (const layer of ACTOR_LAYERS) switch (layer) {
+      case 'back': this.decor.draw(g, w, view, false); this.drawBack(g, w); this.drawSigns(g, w); break;
+      case 'passengers': this.drawPassengers(g, w); break;
+      case 'stone': this.drawStone(g, w); break;
+      case 'fruit': if (w.fruit) { const a = this.sprite('fruit').anims.still!; drawFrame(g, this.s, a, a.frames[0]!, w.fruit.x, w.fruit.y); } break;
+      case 'copters': for (const c of w.copters) if (c.dead <= 0) this.drawCopter(g, w, c); break;
+      case 'hops': this.drawPassengers(g, w, true); break;
+      case 'ptero': if (w.level.ptero && w.ptero && w.ptero.out <= 0) {
+        const p = pteroAt(w.level.ptero, w.t, w.T), a = this.sprite(pteroKind(w.level.name)).anims.fly!;
+        drawFrame(g, this.s, a, frameAt(a, w.t), p.x, p.y, facesLeft(p.dir));
+      }
+    }
+    this.decor.draw(g, w, view, true);
+    if (over !== g) { const z = view.z ?? 1; g.restore(); enterView(over, { ...view, x: view.x * z, y: view.y * z }); }
+    if (this.marked) for (const c of w.copters) if (c.dead <= 0) { const at = this.flagAt(w, c); this.pin(over, at.x, at.y, (o, x, y) => drawFlag(o, c.id, x, y)); }
+    for (const draw of this.later) draw(over);
+    this.drawBubbles(over, w, view, hud); // over everything, foreground plants included
+    over.restore();
+  }
+
+  private later: ((over: CanvasRenderingContext2D) => void)[] = [];
+  /** Draws at a point of the world at screen size: at once at full size, else later on, on the canvas over the picture. */
+  private pin(g: CanvasRenderingContext2D, x: number, y: number, draw: (g: CanvasRenderingContext2D, x: number, y: number) => void) {
+    const z = this.view.z ?? 1;
+    if (z === 1) draw(g, x, y); else this.later.push(over => draw(over, x * z, y * z));
+  }
+
+  /** When each passenger's bubble appeared, and what it said (a new or changed one pops). */
+  private bubbles = new Map<number, { text: string; at: number }>();
+  /** Thought clouds with the stops: riders' first (where to fly), then the waiting; placed together so none overlap. */
+  private drawBubbles(g: CanvasRenderingContext2D, w: World, shown: View, hud: readonly Box[]) {
+    // at screen size: the world's places times z
+    const z = shown.z ?? 1, view = { x: shown.x * z, y: shown.y * z, w: shown.w * z, h: shown.h * z };
+    const items: { p: (typeof w.passengers)[number]; kind: 'cloud' | 'shaky'; text: string; ax: number; ay: number; w: number; h: number }[] = [], avoid: Box[] = hud.map(b => ({ ...b, x: b.x + view.x, y: b.y + view.y }));
+    for (const p of [...w.passengers].sort((a, b) => Number(b.state === 'riding') - Number(a.state === 'riding') || a.id - b.id)) {
+      const b = bubbleOf(p, w), pose = passengerPose(p, w);
+      if (pose.glyph) { const gl = GLYPHS[pose.glyph], px = pose.glyph === 'bored' ? 1 : 2, gw = gl.rows[0]!.length * px, gh = gl.rows.length * px; avoid.push({ x: (pose.x + 20) * z - gw / 2, y: (pose.y - 74) * z - gh, w: gw, h: gh }); }
+      if (!b) continue;
+      let ax = pose.x, ay = pose.y - 84;
+      if (p.state === 'riding') { // above the copter, clear of the riders, pilot and hub, the puffs down to the head
+        const c = w.copters.find(k => k.id === p.copter); if (!c) continue;
+        const cop = this.sprite(this.s.m.copter), cp = poseOf(this.looks.get(c.id) ?? newLook(), c, w.T.maxTilt), oy = c.y + w.T.copter.h / 2;
+        const [hx, hy] = riderHead(cop, this.sprite(pose.sprite), cp.view, cp.flip, ridersOf(w, c.id).indexOf(p)), box = copterBox(cop, cp.view, cp.flip);
+        [ax, ay] = [c.x + hx, oy + hy + 2];
+        avoid.push({ x: (c.x + box.x) * z, y: (oy + box.y) * z, w: box.w * z, h: box.h * z });
+      }
+      else { const a = this.sprite(pose.sprite).anims[pose.anim] ?? this.sprite(pose.sprite).anims.idle!; ay = pose.y - frameAt(a, pose.t).ay + 2; }
+      items.push({ p, ...b, ax: ax * z, ay: ay * z, ...bubbleSize(b.text) });
+    }
+    if (this.marked) for (const c of w.copters) if (c.dead <= 0) { const at = this.flagAt(w, c); avoid.push({ x: at.x * z - FLAG.w / 2 - 2, y: at.y * z - FLAG.pole - FLAG.h - 2, w: FLAG.w + 4, h: FLAG.h + FLAG.pole + 4 }); }
+    const boxes = placeBubbles(items, view, avoid), seen = new Set<number>();
+    // back to front in reverse placement: the nearest cloud, placed first, covers the farther ones' tail puffs
+    items.map((it, i) => [it, i] as const).reverse().forEach(([it, i]) => {
+      const was = this.bubbles.get(it.p.id);
+      if (!was || was.text !== it.text) this.bubbles.set(it.p.id, { text: it.text, at: w.t });
+      seen.add(it.p.id);
+      drawBubble(g, it.kind, it.text, boxes[i]!, it.ax, it.ay, it.p.id, w.t, w.t - this.bubbles.get(it.p.id)!.at);
+    });
+    for (const id of this.bubbles.keys()) if (!seen.has(id)) this.bubbles.delete(id);
+  }
+
+  /** Passengers on foot; with `hopping`, only those hopping over a tub rim (drawn in front of the copters). */
+  private drawPassengers(g: CanvasRenderingContext2D, w: World, hopping = false) {
+    for (const p of w.passengers) {
+      const pose = passengerPose(p, w);
+      if (pose.copter !== null || !!pose.hop !== hopping) continue;
+      const anims = this.sprite(pose.sprite).anims, want = anims[pose.anim];
+      const a = want && !animOver(want, pose.t) ? want : anims.idle!; // a one-shot bow, once played, stands back up
+      const seat = pose.hop && this.seatAt(w, pose.hop.copter);
+      const [x, y] = pose.hop && seat ? hopPath([pose.x, pose.y], seat, pose.hop.u) : [pose.x, pose.y];
+      g.globalAlpha = pose.alpha;
+      const f = frameAt(a, pose.t);
+      if (pose.swim) { // in the water, with ripple pixels around them; the see-through water drawn over the sprites tints what is under it
+        const { line, drop } = pose.swim, lx = Math.round(x), ly = Math.round(line);
+        drawFrame(g, this.s, a, f, x, line + drop, pose.flip);
+        g.fillStyle = '#d8f0ff';
+        for (const [dx, k] of [[-16, 0], [-9, 1], [9, 2], [15, 3]] as const) if ((Math.floor(pose.t * 6) + k) % 4 < 2) g.fillRect(lx + dx, ly - 1, 3, 1);
+        g.fillStyle = '#8fc8f0'; g.fillRect(lx - 12, ly, 24, 1);
+      } else if (pose.bow) { // the code bow: squash the still from the feet up by `bow` px
+        g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(1, (f.h - pose.bow) / f.h);
+        drawFrame(g, this.s, a, f, 0, 0, pose.flip); g.restore();
+      } else drawFrame(g, this.s, a, f, x, y, pose.flip);
+      g.globalAlpha = 1;
+      if (pose.glyph) { const gl: Glyph = pose.glyph; this.pin(g, pose.x + 20, pose.y - 74, (o, x, y) => drawGlyph(o, gl, x, y, gl === 'bored' ? 1 : 2)); } // beside the head
+    }
+  }
+
+  private flagAt(w: World, c: Copter) { return { x: c.x, y: c.y + w.T.copter.h / 2 - FLAG_UP }; }
+
+  private signs = new Map<number, HTMLCanvasElement>();
+  /** The caves' numbers at screen size over their signs, coming in as the view gets too small for the cut ones. */
+  private drawSigns(g: CanvasRenderingContext2D, w: World) {
+    const z = this.view.z ?? 1;
+    if (z >= SIGNS || w.level.race) return; // a course has rest pads, not stops
+    g.globalAlpha = Math.min(1, (SIGNS - z) / 0.1);
+    for (const c of w.level.caves) {
+      const sign = this.signs.get(c.n) ?? signBoard(toRoman(c.n));
+      this.signs.set(c.n, sign);
+      pinned(g, this.view, c.x + 13 + (sign.width - 16) / 2, c.floor, (x, y) => { g.imageSmoothingEnabled = false; g.drawImage(sign, Math.round(x - sign.width / 2), Math.round(y) - sign.height); });
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** The copter's art for this pilot. */
+  private paintOf(id: number): SpriteSet {
+    if (!this.marked || (id !== 1 && id !== SHOWN_2)) return this.s;
+    return this.blue ??= { ...this.s, sheets: this.s.sheets.map((img, i) => Object.values(this.sprite(this.s.m.copter).anims).some(a => a.sheet === i) ? blueSheet(img) as HTMLImageElement : img) };
+  }
+
+  /** Behind the actors: the sleeping dinos (each the source of a sideways wind) with their breath, the tree and the fruit still hanging on it. */
+  private drawBack(g: CanvasRenderingContext2D, w: World) {
+    const dino = this.sprite('dino-a'), lv = w.level;
+    for (const z of lv.wind) {
+      const s = dinoSpot(lv, z);
+      if (!s) continue;
+      if (!lv.race) this.drawDino(g, s.x, s.y, s.flip, Math.abs(s.tail - s.x), w.t);
+      g.fillStyle = '#ffffff';
+      for (const m of breathMouths(lv, s, dino.mouth![1])) for (const p of breath(m, s, w.t)) {
+        g.globalAlpha = 0.9 * (1 - p.life * 0.7);
+        const len = 10 + Math.round(14 * p.life);
+        g.fillRect(Math.round(p.x) - (s.dir > 0 ? len : 0), Math.round(p.y), len, 2);
+      }
+      g.globalAlpha = 1;
+    }
+    const tree = this.sprite('tree-a'), leaves = canopy(lv, w.T);
+    if (lv.tree && leaves) {
+      const a = tree.anims.idle!, fruit = this.sprite('fruit').anims.still!, t = lv.tree;
+      drawFrame(g, this.s, a, frameAt(a, w.t), t.x, t.y);
+      const pts = (tree.fruit ?? []).map(([x, y]) => ({ x: t.x + x, y: t.y + y }));
+      for (const p of hangingFruit(pts, fruitAt(leaves), this.fallen)) drawFrame(g, this.s, fruit, fruit.frames[0]!, p.x, p.y);
+    }
+  }
+
+  /**
+   * The dino, head on the ground at (x, y). Left of its neck piece (manifest `neck`) the frame's shoulder is replaced by
+   * that piece repeated upwind for `reach` px from the mouth, and cut there (the level edge or a wall face).
+   */
+  private drawDino(g: CanvasRenderingContext2D, x: number, y: number, flip: boolean, reach: number, t: number) {
+    const d = this.sprite('dino-a'), a = d.anims.breath!, f = frameAt(a, t), img = this.s.sheets[a.sheet]!, [nx, nw] = d.neck!;
+    g.save();
+    g.translate(Math.round(x), Math.round(y)); if (flip) g.scale(-1, 1);
+    g.beginPath(); g.rect(-Math.round(reach), -f.ay - 1, Math.round(reach) + f.w, f.h + 2); g.clip();
+    g.drawImage(img, f.x + nx, f.y, f.w - nx, f.h, nx - f.ax, -f.ay, f.w - nx, f.h);
+    for (let sx = nx - f.ax - nw; sx + nw > -reach; sx -= nw) g.drawImage(img, f.x + nx, f.y, nw, f.h, sx, -f.ay, nw, f.h);
+    g.restore();
+  }
+
+  /** The stone sits on its bottom (the physics box's), hanging from its rope while carried. */
+  private drawStone(g: CanvasRenderingContext2D, w: World) {
+    const s = w.stone;
+    if (!s || s.gone > 0) return;
+    const S = w.T.stone, a = this.sprite('stone').anims.still!, f = a.frames[0]!, bottom = s.y + S.h / 2;
+    if (s.heldBy !== null) {
+      g.strokeStyle = '#c8b890'; g.lineWidth = 2; g.beginPath();
+      g.moveTo(Math.round(s.x), Math.round(s.y - S.h / 2 - S.rope)); g.lineTo(Math.round(s.x), Math.round(bottom - f.ay + 4)); g.stroke();
+    }
+    drawFrame(g, this.s, a, f, s.x, bottom);
+  }
+
+  /** The rear seat's cushion in the world, in the copter's current view (where a hop in ends). */
+  private seatAt(w: World, id: number): Pt | undefined {
+    const c = w.copters.find(k => k.id === id);
+    if (!c) return undefined;
+    const cop = this.sprite(this.s.m.copter), pose = poseOf(this.looks.get(id) ?? newLook(), c, w.T.maxTilt);
+    const [sx, sy] = (cop.views![pose.view] ?? cop.views!.p0!).seats.rear;
+    return [c.x + (pose.flip ? -sx : sx), c.y + w.T.copter.h / 2 + sy];
+  }
+
+  drawCopter(g: CanvasRenderingContext2D, w: World, c: Copter) {
+    const cop = this.sprite(this.s.m.copter), pose = poseOf(this.looks.get(c.id) ?? newLook(), c, w.T.maxTilt);
+    const name = cop.views![pose.view] ? pose.view : 'p0', v = cop.views![name]!; // a copter without pitch frames stays level
+    const comp = this.compose(c.id, cop, name, v, pose, w);
+    g.save();
+    g.translate(Math.round(c.x), Math.round(c.y + w.T.copter.h / 2));
+    g.globalAlpha = c.hurt > 0 && Math.floor(w.t * 10) % 2 ? 0.4 : 1;
+    g.save(); if (pose.flip) g.scale(-1, 1); // mirrored about the mast
+    g.drawImage(comp, -AX, -AY);
+    const reeled = w.passengers.find(p => p.state === 'hopIn' && p.copter === c.id), feet = c.y + w.T.copter.h / 2;
+    drawGear(g, w.gear[c.id], c.plates, c.ground ? 0 : HOOK_HANG + (reeled ? Math.max(0, reeled.y - w.T.overboard.body.h - feet) * reeled.back / w.T.walk.hop : 0));
+    g.restore();
+    drawUse(g, tuningOf(w, c.id).active, c.wait);
+    const [px, py] = [pose.flip ? -v.seats.pilot[0] : v.seats.pilot[0], v.seats.pilot[1] - GLYPH_UP], z = this.view.z ?? 1;
+    if (pose.glyph && z === 1) drawGlyph(g, pose.glyph, px, py);
+    g.restore();
+    if (pose.glyph && z !== 1) { const gl: Glyph = pose.glyph; this.pin(g, c.x + px, c.y + w.T.copter.h / 2 + py, (o, x, y) => drawGlyph(o, gl, x, y, 2)); }
+  }
+
+  /** Layers back to front as copterLayers lists them (compose-v4.cjs); riders are clipped at the view's cut row. */
+  private compose(id: number, cop: Sprite, name: string, v: CopterView, pose: CopterPose, w: World): HTMLCanvasElement {
+    let cv = this.canvases.get(id);
+    if (!cv) { cv = document.createElement('canvas'); cv.width = CW; cv.height = CH; this.canvases.set(id, cv); }
+    const g = cv.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, CW, CH);
+    const layer = (kind: string, k: number | ((n: number) => number) = 0) => {
+      const a = cop.anims[`${kind}:${name}`];
+      if (a) drawFrame(g, this.paintOf(id), a, frameNo(a, typeof k === 'function' ? k(a.frames.length) : k), AX, AY);
+    };
+    const wing = v.wings.length ? v.wings.indexOf(nearest(v.wings, pose.wing)) : 0;
+    const c = w.copters.find(k => k.id === id)!, riders = ridersOf(w, id);
+    const pilot = this.sprite(pilotSprite(c.pilot)), pick = riderAnim(v.riders, 'pilot', pose.pilot, !!pilot.anims.pedal);
+    const split = pick?.anim === 'pedal' && !!v.pilotAxle && !!pilot.anims['pedal-near']; // the pilot's pedal layers go around the crank
+    const clipped = (draw: () => void) => { g.save(); g.beginPath(); g.rect(0, 0, CW, AY + v.cutY); g.clip(); draw(); g.restore(); };
+    const pedal = (k: string) => clipped(() => { const a = pilot.anims[k]!; drawFrame(g, this.s, a, frameNo(a, pose.crank), AX + v.pilotAxle![0], AY + v.pilotAxle![1]); });
+    for (const l of copterLayers(split)) {
+      if (l === 'riders') clipped(() => {
+        for (const who of v.order) {
+          if (who === 'pilot' && split) continue; // drawn in its pedal layers
+          if (who === 'pilot') { this.rider(g, pilotSprite(c.pilot), who, v, pose); continue; }
+          // the second seat is squeezed in behind the first, a little higher
+          for (const [k, r] of [...riders.entries()].reverse()) { g.save(); g.translate(-22 * k, -6 * k); this.rider(g, passengerPose(r, w).sprite, who, v, pose); g.restore(); }
+        }
+      });
+      else if (l.startsWith('pedal-')) pedal(l);
+      else if (l === 'wingB' || l === 'wingF') layer(l, wing);
+      else if (l === 'crank') layer('crank', n => Math.floor(pose.crank * n / 8)); // the turn views have 2 crank steps (0 and 2 of 8)
+      else if (l === 'tail') layer(pose.blur ? 'tailBlur' : 'tail', pose.tail);
+      else if (l === 'rotor') layer(pose.blur ? 'blur' : 'rotor', pose.rotor);
+      else layer(l);
+    }
+    return cv;
+  }
+
+  /** A rider: front sprites top-aligned with where the seated sprite's top would be; a side pilot hip on pilotHip; else bottom on the cushion. */
+  private rider(g: CanvasRenderingContext2D, who: string, seat: 'pilot' | 'rear', v: CopterView, pose: CopterPose) {
+    const anims = this.sprite(who).anims, pick = riderAnim(v.riders, seat, pose.pilot, !!anims.pedal);
+    if (!pick) return;
+    const a = anims[pick.anim] ?? anims.seated!, f: Frame = pick.anim === 'pedal' ? frameNo(a, pose.crank) : a.frames[0]!;
+    const [sx, sy]: Pt = v.seats[seat], seated = anims.seated!.frames[0]!;
+    if (pick.anim === 'front') {
+      const w = Math.round(f.w * v.squeeze);
+      g.drawImage(this.s.sheets[a.sheet]!, f.x, f.y, f.w, f.h, AX + sx - Math.round(f.ax * v.squeeze), AY + sy - seated.h - f.ay, w, f.h);
+      return;
+    }
+    if (pick.anim === 'pedal' && v.pilotAxle) { drawFrame(g, this.s, a, f, AX + v.pilotAxle[0], AY + v.pilotAxle[1]); return; }
+    if (seat === 'pilot' && v.pilotHip) { drawFrame(g, this.s, a, f, AX + v.pilotHip[0], AY + v.pilotHip[1], pick.flip); return; }
+    drawFrame(g, this.s, a, f, AX + sx, AY + sy - (f.h - f.ay), pick.flip);
+  }
+}

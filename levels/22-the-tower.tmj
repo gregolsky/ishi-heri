@@ -1,0 +1,392 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.11.0",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 72,
+ "height": 108,
+ "tilewidth": 20,
+ "tileheight": 20,
+ "compressionlevel": -1,
+ "nextlayerid": 7,
+ "nextobjectid": 24,
+ "tilesets": [],
+ "layers": [
+  {
+   "id": 1,
+   "name": "solid",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "type": "",
+     "x": 600,
+     "y": 700,
+     "width": 240,
+     "height": 1460,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 2,
+     "name": "",
+     "type": "",
+     "x": 520,
+     "y": 660,
+     "width": 400,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 3,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 1600,
+     "width": 440,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 1640,
+     "width": 360,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 5,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 1680,
+     "width": 280,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 6,
+     "name": "",
+     "type": "",
+     "x": 1000,
+     "y": 900,
+     "width": 440,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 7,
+     "name": "",
+     "type": "",
+     "x": 1080,
+     "y": 940,
+     "width": 360,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 8,
+     "name": "",
+     "type": "",
+     "x": 1160,
+     "y": 980,
+     "width": 280,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 9,
+     "name": "",
+     "type": "",
+     "x": 840,
+     "y": 1600,
+     "width": 440,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 10,
+     "name": "",
+     "type": "",
+     "x": 840,
+     "y": 1640,
+     "width": 360,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 11,
+     "name": "",
+     "type": "",
+     "x": 200,
+     "y": 1720,
+     "width": 40,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 12,
+     "name": "",
+     "type": "",
+     "x": 210,
+     "y": 1760,
+     "width": 20,
+     "height": 20,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 13,
+     "name": "",
+     "type": "",
+     "x": 210,
+     "y": 1780,
+     "width": 20,
+     "height": 20,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "water",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 14,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 1980,
+     "width": 600,
+     "height": 180,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 15,
+     "name": "",
+     "type": "",
+     "x": 60,
+     "y": 1980,
+     "width": 460,
+     "height": 180,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 16,
+     "name": "",
+     "type": "",
+     "x": 840,
+     "y": 1980,
+     "width": 600,
+     "height": 180,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 17,
+     "name": "",
+     "type": "",
+     "x": 900,
+     "y": 1980,
+     "width": 480,
+     "height": 180,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "wind",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "caves",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 18,
+     "name": "1",
+     "type": "",
+     "x": 20,
+     "y": 1500,
+     "width": 400,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 19,
+     "name": "3",
+     "type": "",
+     "x": 1020,
+     "y": 800,
+     "width": 400,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 20,
+     "name": "2",
+     "type": "",
+     "x": 860,
+     "y": 1500,
+     "width": 400,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 21,
+     "name": "4",
+     "type": "",
+     "x": 530,
+     "y": 560,
+     "width": 380,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 5,
+   "name": "things",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 22,
+     "name": "start",
+     "type": "",
+     "x": 160,
+     "y": 1549,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 6,
+   "name": "ptero",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 23,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 0,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "polyline": [
+      {
+       "x": 80,
+       "y": 1200
+      },
+      {
+       "x": 360,
+       "y": 1200
+      }
+     ],
+     "properties": [
+      {
+       "name": "speed",
+       "type": "float",
+       "value": 260
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "properties": [
+  {
+   "name": "name",
+   "type": "string",
+   "value": "The Tower"
+  },
+  {
+   "name": "biome",
+   "type": "string",
+   "value": "winter"
+  },
+  {
+   "name": "fares",
+   "type": "string",
+   "value": "1-4,2-3@0,4-2:heavy,3-1:heavy,2-4@20,1-4:heavy,4-3,3-2"
+  },
+  {
+   "name": "beats",
+   "type": "string",
+   "value": "0.2,0.4,0.6,0.6,0.5,0.6,0.5,0.5"
+  },
+  {
+   "name": "water",
+   "type": "string",
+   "value": "a moat on both sides of an ice tower, ledges low over each"
+  },
+  {
+   "name": "maxWaiting",
+   "type": "int",
+   "value": 4
+  }
+ ]
+}

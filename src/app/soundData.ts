@@ -1,0 +1,70 @@
+/** Written by art/sfx/build.py ship, along with public/sounds: do not edit. */
+
+export const SOUNDS = [
+  'pedal',
+  'rotor-loop',
+  'take-off',
+  'land-soft',
+  'land-perfect',
+  'land-hard',
+  'bump-rock',
+  'crash',
+  'splash',
+  'stone-sunk',
+  'swim',
+  'drown',
+  'call-help-f',
+  'call-help-m',
+  'call-taxi-f',
+  'call-taxi-m',
+  'happy-f',
+  'happy-m',
+  'impatient-f',
+  'impatient-m',
+  'angry-f',
+  'angry-m',
+  'heavy-f',
+  'heavy-m',
+  'knocked-f',
+  'knocked-m',
+  'boarded',
+  'delivered',
+  'pay-nugget',
+  'stone-grab',
+  'stone-throw',
+  'stone-hit',
+  'tree-shake',
+  'fruit-fall',
+  'eat',
+  'ptero-cry',
+  'ptero-flap',
+  'ptero-hit',
+  'dino-snore',
+  'dino-wind',
+  'water-rise',
+  'rain',
+  'thunder',
+  'sandstorm',
+  'blizzard',
+  'embers',
+  'level-clear',
+  'level-fail',
+  'count-tick',
+  'shop-buy',
+  'shop-sell',
+  'shop-denied',
+  'menu-move',
+  'menu-confirm',
+] as const;
+export type Sound = (typeof SOUNDS)[number];
+
+/** Seconds of one round of each loop, which starts at LEAD: the files hold more on both sides, as an MP3 decoder may add silence in front. */
+export const LEAD = 0.15;
+export const LOOPS = {"rotor-loop": 0.39269, "dino-wind": 5.65, "water-rise": 5.0, "rain": 9.65006, "sandstorm": 6.88187, "blizzard": 11.65006, "embers": 9.65006} as const;
+
+/** The credits CC BY asks for: the game must show them. */
+export const CREDITS: readonly { sound: Sound; title: string; author: string; url: string; licence: string; licenceUrl: string; changes: string }[] = [
+  {"sound": "call-help-f", "title": "help me.wav", "author": "Deathstardude", "url": "https://freesound.org/s/360851/", "licence": "CC BY 3.0", "licenceUrl": "https://creativecommons.org/licenses/by/3.0/", "changes": "trimmed, compressed, loudness changed"},
+  {"sound": "call-help-m", "title": "sw_HelpVariations_2011_06_08.wav", "author": "jppi_Stu", "url": "https://freesound.org/s/122058/", "licence": "CC BY 4.0", "licenceUrl": "https://creativecommons.org/licenses/by/4.0/", "changes": "trimmed, compressed, loudness changed"},
+  {"sound": "blizzard", "title": "Cold howling wind", "author": "alanmckinney", "url": "https://freesound.org/s/145230/", "licence": "CC BY 3.0", "licenceUrl": "https://creativecommons.org/licenses/by/3.0/", "changes": "trimmed, compressed, loudness changed, made into a loop"},
+];

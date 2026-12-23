@@ -1,0 +1,31 @@
+# installed or built
+node_modules/
+dist/
+.e2e/
+*.log
+*.tsbuildinfo
+.DS_Store
+
+# local tools and agents
+.claude/
+.forge/
+.env*
+!.env.example
+*.pem
+*.key
+
+# early throwaway prototype
+mockups/
+
+# art working files (1.5 GB, some with signed links): the game ships what is in public/.
+# Only the cast names, the licences and the sound and music recipes are kept.
+art/*
+!art/NAMES.md
+!art/music/
+art/music/*
+!art/music/build.py
+!art/sfx/
+art/sfx/*
+!art/sfx/LICENSES.md
+!art/sfx/build.py
+!art/sfx/picks.txt

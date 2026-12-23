@@ -1,0 +1,448 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.11.0",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 72,
+ "height": 100,
+ "tilewidth": 20,
+ "tileheight": 20,
+ "compressionlevel": -1,
+ "nextlayerid": 7,
+ "nextobjectid": 31,
+ "tilesets": [],
+ "layers": [
+  {
+   "id": 1,
+   "name": "solid",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 1760,
+     "width": 520,
+     "height": 240,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 2,
+     "name": "",
+     "type": "",
+     "x": 520,
+     "y": 1940,
+     "width": 80,
+     "height": 60,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 3,
+     "name": "",
+     "type": "",
+     "x": 1320,
+     "y": 1940,
+     "width": 120,
+     "height": 60,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "name": "",
+     "type": "",
+     "x": 1000,
+     "y": 1770,
+     "width": 60,
+     "height": 170,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 5,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 1400,
+     "width": 560,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 6,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 1440,
+     "width": 480,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 7,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 1480,
+     "width": 400,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 8,
+     "name": "",
+     "type": "",
+     "x": 960,
+     "y": 1300,
+     "width": 480,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 9,
+     "name": "",
+     "type": "",
+     "x": 1020,
+     "y": 1340,
+     "width": 420,
+     "height": 60,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 10,
+     "name": "",
+     "type": "",
+     "x": 1100,
+     "y": 1400,
+     "width": 340,
+     "height": 60,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 11,
+     "name": "",
+     "type": "",
+     "x": 1180,
+     "y": 1460,
+     "width": 260,
+     "height": 60,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 12,
+     "name": "",
+     "type": "",
+     "x": 840,
+     "y": 700,
+     "width": 600,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 13,
+     "name": "",
+     "type": "",
+     "x": 920,
+     "y": 740,
+     "width": 520,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 14,
+     "name": "",
+     "type": "",
+     "x": 1020,
+     "y": 780,
+     "width": 420,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 15,
+     "name": "",
+     "type": "",
+     "x": 1000,
+     "y": 820,
+     "width": 60,
+     "height": 60,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 16,
+     "name": "",
+     "type": "",
+     "x": 1015,
+     "y": 880,
+     "width": 30,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 17,
+     "name": "",
+     "type": "",
+     "x": 1020,
+     "y": 920,
+     "width": 20,
+     "height": 20,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 18,
+     "name": "",
+     "type": "",
+     "x": 920,
+     "y": 300,
+     "width": 520,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 19,
+     "name": "",
+     "type": "",
+     "x": 1000,
+     "y": 340,
+     "width": 440,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 20,
+     "name": "",
+     "type": "",
+     "x": 1080,
+     "y": 380,
+     "width": 360,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "water",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 21,
+     "name": "",
+     "type": "",
+     "x": 520,
+     "y": 1800,
+     "width": 920,
+     "height": 140,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 22,
+     "name": "",
+     "type": "",
+     "x": 600,
+     "y": 1800,
+     "width": 720,
+     "height": 200,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "wind",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "caves",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 23,
+     "name": "3",
+     "type": "",
+     "x": 20,
+     "y": 1300,
+     "width": 520,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 24,
+     "name": "5",
+     "type": "",
+     "x": 940,
+     "y": 200,
+     "width": 480,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 25,
+     "name": "1",
+     "type": "",
+     "x": 40,
+     "y": 1660,
+     "width": 400,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 26,
+     "name": "2",
+     "type": "",
+     "x": 980,
+     "y": 1200,
+     "width": 400,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 27,
+     "name": "4",
+     "type": "",
+     "x": 860,
+     "y": 600,
+     "width": 400,
+     "height": 100,
+     "rotation": 0,
+     "visible": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 5,
+   "name": "things",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 28,
+     "name": "tree",
+     "type": "",
+     "x": 1320,
+     "y": 700,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 29,
+     "name": "stone",
+     "type": "",
+     "x": 880,
+     "y": 700,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 30,
+     "name": "start",
+     "type": "",
+     "x": 200,
+     "y": 1709,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 6,
+   "name": "ptero",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "properties": [
+  {
+   "name": "name",
+   "type": "string",
+   "value": "The Stone and the Tree"
+  },
+  {
+   "name": "biome",
+   "type": "string",
+   "value": "jungle"
+  },
+  {
+   "name": "fares",
+   "type": "string",
+   "value": "1-4,4-2,2-3@20,3-5,5-1@50"
+  },
+  {
+   "name": "beats",
+   "type": "string",
+   "value": "0.1,0.3,0.4,0.5,0.4"
+  },
+  {
+   "name": "water",
+   "type": "string",
+   "value": "a jungle river along the floor, under a root ledge that juts over it"
+  }
+ ]
+}

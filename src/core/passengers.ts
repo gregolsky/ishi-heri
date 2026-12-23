@@ -1,0 +1,181 @@
+import { isAlive, using } from './copter';
+import { caveByNumber, type Cave } from './level';
+import { offend, payment } from './fare';
+import { approach, hash } from './geom';
+import { hooked } from './hook';
+import { breath, fall, floatingFor, knock, recover, rescue, rescued, seatFree, swim, toucher } from './overboard';
+import { parkedAt } from './parking';
+import { tuningOf } from './upgrades';
+import { inWater, waterNow } from './water';
+import { copterById, type Passenger, type System, type World } from './world';
+
+/**
+ * Co-op flies twice the passengers: the level's fare list runs once per copter. Passengers already out still count when a
+ * guest leaves, and once the level is over the total stands still, whoever comes or goes.
+ */
+export const fareCount = (w: Pick<World, 'level' | 'copters' | 'nextFare' | 'done'>) => w.done ? w.nextFare : Math.max(w.nextFare, w.level.fares.length * Math.max(1, w.copters.length));
+
+/** Delivered passengers on their way into the cave: paid, no longer anyone's fare. */
+export const isLeaving = (p: Passenger) => p.state === 'hopOut' || p.state === 'leaving' || p.state === 'thanking' || p.state === 'entering';
+/** The middle of a cave's door. */
+export const doorX = (c: Cave) => c.x + c.w / 2;
+/** A point just inside the doorway: under water, the cave is flooded. */
+export const doorAt = (c: Cave) => ({ x: doorX(c), y: c.floor - 1 });
+/** Waiting spot: at the right end of the pad, out of a landing copter's way (one that lands off-centre can knock them off). */
+export const waitX = (w: World, cave: number) => { const c = caveByNumber(w.level, cave); return c.x + c.w - w.T.walk.edgeGap; };
+
+/**
+ * When fare `n` of the run (the list once per copter) comes out of its cave, in seconds from the start: its `at` (each
+ * copter's copy of the list a few seconds after the last), or scheduled: one per copter at takeoff, then every 8-12 s
+ * (seeded by the level name).
+ */
+export function dueAt(w: Pick<World, 'level' | 'T' | 'copters'>, n: number): number {
+  const lv = w.level, S = w.T.fare.schedule, f = lv.fares[n % lv.fares.length]!, first = Math.max(1, w.copters.length);
+  if (f.at !== undefined) return f.at + Math.floor(n / lv.fares.length) * S.coopLag;
+  const seed = [...lv.name].reduce((a, c) => a + c.charCodeAt(0), 0);
+  let t = 0;
+  for (let k = first; k <= n; k++) t += S.gap[0] + hash(k, seed) % (S.gap[1] - S.gap[0] + 1);
+  return t;
+}
+/** Waiting for a copter, in any way: they count against the level's maxWaiting. */
+const OUT_THERE: readonly Passenger['state'][] = ['emerging', 'waiting', 'boarding', 'hopIn', 'knocked', 'swimming', 'drowning', 'stunned', 'walkingBack', 'walking'];
+/** Most passengers out waiting at once: the level's maxWaiting (default 2), one more per extra copter. */
+export const maxWaiting = (w: World) => (w.level.maxWaiting ?? w.T.fare.schedule.maxWaiting) + Math.max(0, w.copters.length - 1);
+
+/** A cave whose doorway is under water (rising water): nobody comes out of it or is taken to it. */
+export const flooded = (w: World, n: number) => inWater(doorAt(caveByNumber(w.level, n)), waterNow(w.level, w.t));
+/** Instead of a flooded cave: the dry cave nearest to it, other than `not` (default). */
+const dryCave = (w: World, near: number, not: number) => {
+  const x = doorX(caveByNumber(w.level, near));
+  return w.level.caves.filter(c => c.n !== not && !flooded(w, c.n)).sort((a, b) => Math.abs(doorX(a) - x) - Math.abs(doorX(b) - x))[0]?.n;
+};
+/** On foot by their pad: water rising over it sweeps them in (default: they swim, with the usual breath). */
+const FLOODABLE: readonly Passenger['state'][] = ['emerging', 'waiting', 'boarding', 'stunned', 'walkingBack'];
+
+/** Passengers come out of their caves on their own schedule, independent of the copters; those due at takeoff are already waiting. */
+function openFares(w: World) {
+  const fares = w.level.fares, takeoff = w.t <= w.T.dt;
+  while (w.nextFare < fareCount(w) && dueAt(w, w.nextFare) <= w.t) {
+    const f = fares[w.nextFare % fares.length]!;
+    const initial = takeoff && dueAt(w, w.nextFare) === 0, cave = caveByNumber(w.level, f.from);
+    // a flooded cave sends nobody out, and nobody is taken to one: skipped or sent to a dry cave, so the level stays winnable
+    const to = flooded(w, f.to) ? dryCave(w, f.to, f.from) : f.to;
+    if (flooded(w, f.from) || to === undefined) { w.nextFare++; w.skipped++; continue; }
+    // one at a time: a full level holds the next passenger until a slot frees, a busy pad until its spot clears
+    if (w.passengers.filter(p => OUT_THERE.includes(p.state)).length >= maxWaiting(w)) break;
+    if (!initial && w.passengers.some(p => p.from === f.from && ['emerging', 'waiting', 'boarding', 'hopIn'].includes(p.state))) break;
+    w.passengers.push({ id: w.nextId++, from: f.from, to, weight: f.weight, state: initial ? 'waiting' : 'emerging', copter: null,
+      x: initial ? waitX(w, f.from) : doorX(cave), y: cave.floor, vx: 0, vy: 0, air: 0, value: w.T.fare.start, back: 0 });
+    w.nextFare++;
+  }
+}
+
+export const ridersOf = (w: World, copter: number) => w.passengers.filter(p => p.state === 'riding' && p.copter === copter);
+
+/** The hook line pulls a waiting or swimming passenger straight up into a copter hovering over them. */
+function reel(w: World, p: Passenger) {
+  const c = w.copters.find(k => hooked(w, p, k) && seatFree(w, k.id));
+  if (!c) return;
+  if (p.state === 'waiting') Object.assign(p, { state: 'hopIn', copter: c.id, back: w.T.walk.hop });
+  else rescue(w, p, c);
+}
+
+function dock(w: World, copter: number, cave: number) {
+  if (w.passengers.some(p => p.copter === copter && p.state !== 'riding')) return; // someone is already walking over, or still getting out
+  const mine = ridersOf(w, copter).find(p => p.to === cave);
+  if (mine) {
+    const pay = payment(mine, w.T);
+    w.score += pay.total; w.delivered++;
+    const c = copterById(w, copter)!, door = doorX(caveByNumber(w.level, cave)), T = w.T;
+    // they hop out on the door side, at the copter's edge (not from behind its middle); a short walk is skipped
+    const edge = c.x + Math.sign(door - c.x) * Math.min(T.walk.reach, Math.abs(door - c.x));
+    mine.state = 'hopOut'; mine.back = T.walk.hop; mine.x = Math.abs(door - edge) < T.walk.minWalk ? door : edge; mine.y = caveByNumber(w.level, cave).floor;
+    w.events.push({ type: 'delivered', copter, passenger: mine.id, pay });
+    return;
+  }
+  if (!seatFree(w, copter)) return;
+  const waiting = w.passengers.find(p => p.state === 'waiting' && p.from === cave);
+  if (waiting) { waiting.state = 'boarding'; waiting.copter = copter; }
+}
+
+function drop(w: World, p: Passenger) {
+  p.state = 'walking'; p.copter = null; p.back = w.T.fare.respawnDelay;
+  w.events.push({ type: 'passengerLost', passenger: p.id });
+}
+
+/** Steps x toward `to` at walking speed; true once there. */
+function walkTo(w: World, p: Passenger, to: number) {
+  p.x = approach(p.x, to, w.T.walk.speed * w.T.dt);
+  return p.x === to;
+}
+
+/** Someone else still getting out of copter `id`, or not yet clear of its edge. */
+const inTheWay = (w: World, p: Passenger, id: number, cx: number) => w.passengers.some(q => q !== p &&
+  ((q.state === 'hopOut' && q.copter === id) || (q.state === 'leaving' && Math.abs(q.x - cx) <= w.T.walk.reach + w.T.walk.clear)));
+
+/** On foot: boarding walks to the parked copter (left behind if it goes), the delivered walk to the door, thank, and go in. */
+function onFoot(w: World, p: Passenger) {
+  const T = w.T;
+  if (p.state === 'emerging') {
+    if (walkTo(w, p, waitX(w, p.from))) p.state = 'waiting';
+  } else if (p.state === 'boarding' || p.state === 'hopIn') {
+    const c = copterById(w, p.copter!), wet = p.air > 0; // a hop in from the water: the copter must stay afloat there
+    if (!c || !(hooked(w, p, c) || (wet ? floatingFor(w, p, c) : parkedAt(c, w.level, T)?.n === p.from))) { p.state = wet ? 'swimming' : 'walkingBack'; p.copter = null; return; } // left behind: back to the waiting spot, out of the next landing's way
+    if (p.state === 'hopIn') {
+      if ((p.back -= T.dt) <= 0) { if (wet) rescued(w, p, c.id); p.state = 'riding'; p.air = 0; w.events.push({ type: 'boarded', copter: c.id, passenger: p.id }); }
+      return;
+    }
+    if (inTheWay(w, p, c.id, c.x)) return; // the last rider is still getting out
+    // they hop in at the copter's near edge, so they never walk in behind its body
+    const half = T.walk.reach, reached = Math.abs(p.x - c.x) <= half || walkTo(w, p, c.x + Math.sign(p.x - c.x) * half);
+    if (reached) { p.state = 'hopIn'; p.back = T.walk.hop; }
+  } else if (p.state === 'hopOut') {
+    if ((p.back -= T.dt) <= 0) { p.state = 'leaving'; p.copter = null; }
+  } else if (p.state === 'leaving') {
+    if (walkTo(w, p, doorX(caveByNumber(w.level, p.to)))) { p.state = 'thanking'; p.back = T.walk.thanks; }
+  } else if (p.state === 'thanking') {
+    if ((p.back -= T.dt) <= 0) { p.state = 'entering'; p.back = T.walk.enter; }
+  } else if (p.state === 'entering') p.back -= T.dt;
+}
+
+/** Passengers wait at caves, walk to a parked copter, ride, pay at their cave and walk in. */
+export const passengers: System = w => {
+  if (w.done) return; // nobody is delivered behind the results, and a guest joining there must not reopen the level
+  const T = w.T;
+  openFares(w);
+  const calmed = w.copters.some(c => using(c, tuningOf(w, c.id), 'whistle')); // nobody on foot loses patience
+  for (const p of w.passengers) {
+    if (p.state === 'walking') { if ((p.back -= T.dt) <= 0) Object.assign(p, { state: 'waiting', x: waitX(w, p.from), y: caveByNumber(w.level, p.from).floor }); continue; }
+    if (!isLeaving(p) && flooded(w, p.to)) p.to = dryCave(w, p.to, p.from) ?? p.to;
+    if (FLOODABLE.includes(p.state) && inWater({ x: p.x, y: p.y - 1 }, waterNow(w.level, w.t))) Object.assign(p, { state: 'swimming', copter: null, vx: 0, vy: 0, air: breath(w) });
+    if (p.state === 'waiting' || p.state === 'boarding') { const c = toucher(w, p); if (c) knock(w, p, c); }
+    if (p.state === 'waiting' || p.state === 'swimming' || p.state === 'drowning') reel(w, p);
+    if (p.state === 'knocked') fall(w, p);
+    else if (p.state === 'swimming' || p.state === 'drowning') { if (swim(w, p)) p.state = 'entering', p.back = 0; } // drowned: gone below
+    else if (p.state === 'stunned' || p.state === 'walkingBack') recover(w, p, waitX(w, p.from));
+    else onFoot(w, p);
+    if (isLeaving(p) || p.state === 'emerging') continue; // patience starts on the pad
+    const riding = p.state === 'riding';
+    if (riding || !calmed) p.value = Math.max(T.fare.min, p.value - T.fare.decayPerSecond * T.dt / (riding ? tuningOf(w, p.copter!).fare.ridePatience : 1));
+    if (!riding) continue;
+    const c = copterById(w, p.copter!);
+    if (!c || !isAlive(c)) drop(w, p);
+  }
+  w.passengers = w.passengers.filter(p => !(p.state === 'entering' && p.back <= 0));
+  for (const e of w.events) {
+    if (e.type === 'hardLanding') for (const r of ridersOf(w, e.copter)) offend(r, T.fare.hardLandingCost, T);
+    if (e.type === 'landed' || e.type === 'perfectLanding') for (const r of ridersOf(w, e.copter)) r.soft = e.type === 'perfectLanding'; // a perfect one reports both, in this order
+  }
+  for (const c of w.copters) {
+    const cave = parkedAt(c, w.level, T);
+    w.parked[c.id] = cave ? (w.parked[c.id] ?? 0) + T.dt : 0;
+    if (cave && w.parked[c.id]! >= T.park.holdTime) { w.parked[c.id] = 0; dock(w, c.id, cave.n); }
+  }
+};
+
+/** Sets each copter's extra weight from its rider and the stone. */
+export const loads: System = w => {
+  for (const c of w.copters) {
+    c.load = ridersOf(w, c.id).reduce((sum, r) => sum + w.T.weight[r.weight], 0) + (w.stone?.heldBy === c.id ? tuningOf(w, c.id).weight.stone : 0);
+  }
+};

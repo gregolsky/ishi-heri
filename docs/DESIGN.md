@@ -1,0 +1,215 @@
+# Ishi-heri Flying Taxi!: code design
+
+## Decisions
+- TypeScript + Vite + Vitest. SOLID, DRY, a unit test for every decision and every bug fix. Graphics are wired in later.
+- Levels are made in the Tiled map editor and saved as JSON (`.tmj`); the game loads them.
+- Co-op with no backend: Trystero (WebRTC). Browsers find each other by a room code through public signaling and then talk directly. The game is a static site.
+- The host's browser runs the world (passengers, stone, tree, pterodactyl, score). Each player flies their own copter locally. "Simple, not 100% correct."
+- Levels scroll, up to about 4–6 screens (screen 960×540). There is a minimap. Each player's camera follows their own copter.
+- Physics: hand-written arcade physics, fixed 1/60 s step, Airwolf-style tilt.
+- Must have the stone and the tree. Weather (rain, wind, ice) comes later.
+
+## Layers (dependencies point down only)
+```
+app/     browser: keyboard, gamepads (each sends key events of its own), game loop, camera, renderers, minimap view, title menu (menu.ts logic, titleScene.ts drawing)
+net/     protocol (messages) · Transport interface · TrysteroTransport · HostSession / GuestSession
+level/   Tiled .tmj → Level · level validator (sizes, reachability, pacing)
+core/    pure rules, no DOM: geometry, copter physics, passengers and fares, stone, tree and fruit,
+         pterodactyl, water, wind, World (one tick of every system), seeded rng, events
+```
+- `core` knows nothing of the browser, the network or Tiled, so the whole game runs in tests.
+- Every tunable number lives in one table (`core/tuning.ts`). Tests talk in copter sizes and tuning values, not in raw pixels, so retuning the feel does not break them.
+- Systems (copter, passengers, stone, …) each own one rule and share one `World` state; the `World` runs them in a fixed order every tick (open for new systems, closed for edits).
+- Networking sits behind a `Transport` interface; tests use an in-memory pair of transports.
+
+## Units
+Pixels at 960×540 and seconds. Copter body 116×100 (skids to rotor hub; the rotor overhang does not collide). Every physics constant in the old mockup
+is scaled by SCALE = 4.5 (in `core/tuning.ts`), so it flies the same in copter lengths per second.
+
+## Levels in Tiled
+An orthogonal map with a 20 px grid, made of object layers (the world art will be drawn in code, so no tile art is needed):
+- `solid`: rectangles of rock.
+- `caves`: one rectangle per cave, named with its number. Its width is the landing pad; its bottom edge is the ledge top.
+- `water`, `wind` (properties `ax`, `ay`: push in px/s²): rectangles.
+- `things`: points `start`, `stone`, `tree`.
+- `ptero`: a polyline for its flight path (property `speed`).
+- Map properties: `name`, `fares` (for example `1-3,3-2:heavy,2-1@40`; `@40` = out of the cave at 40 s), `maxWaiting`, `beats` (pacing, for the validator).
+
+## Game rules
+- Passengers appear at caves and wave; land on that cave's ledge to board them, then land at the cave they call out. One passenger per copter (superseded in part: see the schedule, 2026-12-22).
+- The fare starts high and drops while they wait and ride; a hard landing costs a tip.
+- Pedalling uses stamina; resting on a ledge or floating on water brings it back; fruit from the tree gives a big refill.
+- Crashing (too fast into rock) drops the passenger, who walks home; the copter respawns at the start.
+- Only a fall at nearly terminal speed crashes: the landing-crash speed is s(130), just under terminal fall speed (s(133), about 600 px/s). Shorter drops are hard landings (over s(55)), which cost stamina and a tip. The wall crash speed is unchanged.
+- Wind pushes only a copter in the air: one resting on the ground or a pad stays put, so a pad may sit in a wind area. Wind pushes it again the moment it lifts off.
+- The stone (Space since 2026-12-20, see Controls): land beside it and press the key to pick it up, again to drop or, leaning, throw it. It knocks out the pterodactyl and shakes fruit from the tree.
+- Single player and co-op are both supported. A level is over when its fare list is done, and cleared with 85 % delivered (see Cleared or failed). Co-op flies twice the passengers: the fare list runs once per copter, with one open fare per copter.
+
+## Added 2026-12-20 ("default" marks a number open to tuning)
+- **Bigger landing pads** (revised the same day: with knock-offs, 220 was still far too small). A pad (the cave
+  rectangle's width) fits the whole drawn copter (224 px, nose to tail) beside the waiting passenger's spot (50 px) with
+  80 px to spare (default): at least 360 px, derived from tuning (`minPad` in level/validate.ts, a validator rule).
+- **Waiting spot.** Passengers wait at the right end of their pad, 14 px in (default), out of a centred copter's way.
+- **Knocked off.** A copter whose drawn body (224 px wide, centred on the mast) touches a waiting or boarding passenger's
+  sprite (40 px) while flying, landing or sliding knocks them off in a short arc away from it. One standing still on the ground does not (default).
+- **Water.** Knocked into water, they tread water at the surface and drown after 12 s (default, `overboard.drown`; raised from 8 on 2026-12-22: autopilot rescues took up to 7.6 s), with
+  warnings over them: sweat, then !, then the anger mark; the last 2 s they sink (drowning). Drowned: the fare is lost,
+  counted on the stats screen, and the next fare opens. A copter floating on the same water: they swim to it
+  (40 px/s, default) and climb in, paying 50 % of the fare (default).
+- **Ground.** Knocked onto ground, they are stunned for 1.5 s (default, bonk glyph), walk back to their pad and wait again,
+  20 off their fare (default; so more impatient). From lower ground they step straight back up (a shortcut for now).
+- Host-run and synced like every passenger state. Stats: knocked off, rescued from water, drowned.
+- Art for now: a swimmer is their still cut at the water line, bobbing 1–2 px, with ripple pixels; the pose asks for a
+  'swim' anim first, so a real swim animation only needs adding to the sprites.
+- **Biomes.** Five biomes, six levels each, in play order: plains (1–6), jungle (7–12), desert (13–18), winter (19–24),
+  volcano (25–30). A `biome` map property in Tiled (plains when missing); level names and codes are unchanged.
+
+## Passenger schedule, 2026-12-22 ("default" marks a number open to tuning)
+- Passengers come out of their caves on their own clock, independent of the copters: each walks out of the door to their
+  spot at the pad's end and waits (calm, bored, impatient). Several can wait at once, at different caves, so you pick a
+  route; a copter may fly empty to fetch one. Patience (the fare's drop) starts once they reach the pad.
+- A fare's `at` (seconds) says when; without it: one per copter at takeoff (already waiting), then every 8-12 s (default),
+  seeded by the level name. Co-op runs the list once per copter, each copy's timed fares 3 s after the last (default).
+- `maxWaiting` (default 2, co-op one more per extra copter): a passenger due while that many are out holds in the cave until
+  a slot frees; so does one due at a cave whose spot is still taken.
+- One passenger per copter (two with the second-seat upgrade). The minimap marks waiting passengers, red once impatient.
+
+## Looks and handling, checked 2026-12-22
+- The rotor at full speed shows a new blur phase every tick, of 4, in a scrambled order 0,2,1,3 (the painted blur frames
+  barely differed, so it read as frozen; in order, the faint blade read as turning slowly); each phase is the blur bar
+  with a faint blade a quarter-turn on. Landing spins it down to blades; unwinding
+  shows slow blades.
+- Holding a lean turns the copter round once; it then keeps facing that way.
+- Momentum (pedalling and leaning flat out, measured): 220 px/s after 0.5 s, 410 after 1 s, 610 after 2 s, top about
+  725. Letting go of the lean coasts: 500 px/s after 0.5 s, 320 after 1 s, 130 after 2 s. Leaning back from top speed
+  stops it in 1.0 s over about 400 px.
+- Swim and drown: strips of frames, side view while swimming over (facing the copter), front
+  view while treading or drowning; one waterline per anim, at the chest; loops under 5 frames play back and forth.
+  At most 44% of a passenger's standing height shows above the line (grandpa sat a quarter too high);
+  strips 3 px or more over it are lowered at build time. The body is drawn whole; the see-through water drawn over the
+  sprites tints the part below the surface. Lying strips (every swim, pigman-a's drown) show at most half their own
+  height above the line, so the belly is under and the head and leading arm are out (default 0.5); the shell man
+  (dinoman-b) sits 5 px and the hat man (oldman-b) 3 px higher, so eyes, nose and chin clear it.
+- Passenger signals, 2026-12-22 (comic thought clouds, stop numbers in Roman numerals, anime marks stay): a
+  puffy cloud with the stop's numeral (22 px tall, 2 px strokes, about 60% of the cloud) and three shrinking dots to
+  the head, popping in over 0.18 s; shaky (±1 px) when
+  the passenger waits impatiently. Shown while emerging, waiting, boarding, walking back, stunned and riding; none in the
+  water or once delivered. Placed above the head, else higher, else beside it, inside the view, clear of other clouds,
+  the anime mark, the face, the HUD text and the minimap. A passenger off the screen has theirs at its edge, on the
+  side they are. A rider's cloud goes above the copter, clear of the riders, pilot and rotor hub, the
+  dots leading down to the rider's head; a second rider's cloud stacks clear of the first. Caves, minimap and HUD use
+  the same numerals.
+
+## Rising water, 2026-12-22 (chimney levels, caves closed by the water; "default" marks a number open to tuning)
+- Tiled properties on a water rect: `riseTo` (y of the highest surface), `riseSpeed` (px/s), `riseDelay` (s, default 0).
+  A rect without them stays put. The surface is a pure function of the game clock (src/core/water.ts `waterNow`), so the
+  host and guest agree with nothing more synced; everything in the water (floating copters, swimmers, the stone, fruit)
+  follows the current surface.
+- A floating copter rises with the water as far as the rock lets it; it is pressed under a roof, never into it or crushed.
+- Warning: the screen shakes (up to 3 px) for 3 s (default) before a rise, for every pilot; the minimap marks the water
+  from the rumble until it stops.
+- Water over a pad sweeps its waiting passenger in: a swimmer with the usual 12 s. Swimmers under a roof the water is
+  closing on swim out to where a copter fits above the surface.
+- A cave whose doorway is under water sends nobody out: its fares are skipped; fares and riders bound for it go to the
+  nearest dry cave (defaults), so the level stays winnable.
+- validateLevel: riseTo must be above the surface, still held by rock, and leave a reachable open surface for a floating
+  copter; and the water may never seal off air a copter could fly in at the start (sampled as it rises). With that, no
+  runtime fallback for trapped copters is needed.
+
+## Controls, 2026-12-20 ("default" marks a number open to tuning)
+- **Down / S unwinds.** The pilot back-pedals: gravity pulls 0.5× harder (default, `unwind`), up to the free-fall
+  terminal speed, at no stamina cost (default). Only in the air; pedalling wins if both are held. Holding it into the
+  ground still lands hard or crashes, on purpose. Looks: the rotor drops to slow blade frames, the crank and legs turn backwards.
+- **Space is the stone key.** Pick up, drop, throw: leaning while pressing throws it that way at the copter's speed plus
+  180 px/s, with a small toss up (defaults); no lean drops it. The guest sends its lean with the key.
+
+## Nuggets, results and workshop, 2026-12-22 ("default" marks a number open to tuning)
+- **Pay.** One rule, `core/fare.ts` `payment`: 100 goodwill is 10 nuggets, one lost per 5 s of waiting or riding (from the pad on),
+  1 per hard landing with them aboard, 2 when knocked onto ground; the least is 2. Rescued from water: half. A perfect landing
+  after a ride with no mishap: +2 tip. Nuggets are the only money; the HUD counts this level's, and shows what each rider would pay now.
+- **Cleared or failed** (`core/goal.ts`): a level is cleared only with at least 85 % of its passengers delivered,
+  in whole numbers: up to 6 passengers all of them, 7 need 6, 8 need 7, 12 need 11. Delivered after a rescue counts. The drowned are
+  lost; a rider dropped in a crash walks home and can still be delivered. Defaults: fares that never came out of a
+  flooded cave leave the total; once 85 % is out of reach the level ends 2.5 s later, with no nuggets, no level word and
+  no workshop; "Level failed" shows delivered, total and needed, with Try again and Leave. The HUD says how many may still be lost.
+  Co-op: the same share of the doubled passengers, the host decides, and a retry waits for both. When a guest leaves, their
+  passengers still to come leave the total, but the losses allowed until then stay allowed: leaving never fails the level.
+- **Results** (`app/results.ts`), after a cleared level: pay breakdown and flying numbers, a column per pilot; time, average wait, knocked off, dunked,
+  rescued, drowned; one to three stones for the share of full fares earned (from 40 % and 70 %); the level word. Any key skips the count-up, then Enter or Space goes on; Esc asks "Leave?" and a second Esc leaves.
+  Leave asks once more everywhere (menu, failed level, after a race: "Leave? Enter again", or a second click); moving off it takes the question back, and a held key counts once.
+- **Drawing** (`app/layer.ts`): cards are painted once and kept, and the game behind them is not drawn: 4 ms a frame on the results
+  and 7 ms in the workshop in headless Firefox (a level: 18 ms).
+- **Workshop** (`app/workshop.ts` logic, `workshopScene.ts` drawing): arrows move, Enter buys, X sells back at the price paid
+  (default), Esc jumps to Fly on; while waiting for the other pilot it asks "Leave?", and a second Esc leaves; the mouse works too.
+- **Upgrades** (`core/upgrades.ts`): one table entry each, with one effect on the pilot's own copy of the tuning (`tuningOf`).
+  To add one: an entry there and its icon in `app/gearArt.ts`.
+
+  | Upgrade | Effect | Prices |
+  |---|---|---|
+  | Pillow skids | no hard landings, short of a crash | 110 |
+  | Bone bumpers | each takes one crash per level | 70, 130 |
+  | Light frame | pedalling tires 15 % less per level | 30, 70, 120 |
+  | Wind rudder | side wind pushes 30 % less per level; updrafts are unchanged, levels need them | 40, 90 |
+  | Second seat | two passengers, both weigh | 220 |
+  | Fur cushions | riders' goodwill drains 2x, 3x slower | 50, 100 |
+  | Hook line | hover slowly up to 110 px over a passenger, on a pad or in water, with no rock in between, to pull them up | 170 |
+  | Reed snorkels | +6 s of breath per level; the best pair on either copter counts | 20, 50 |
+  | Log pontoons | float higher, leave the water sooner | 50 |
+  | Fruit pouch | packed with one fruit each level, eaten at 15 stamina (+50); an empty pouch keeps a tree's fruit that would be half wasted | 80 |
+  | Better sling | scoop a stone up to 60 px below the skids in flight, carry it at half the weight, throw it 1.5x as fast | 40 |
+  | Turbo pedals (gear key) | 1.5x lift for 1.5 s, worn out or not; every 12 s | 100 |
+  | Timer whistle (gear key) | everyone not on board loses no patience for 8 s; every 30 s | 80 |
+  | Bone horn (gear key) | the pterodactyl keeps away for 8 s; every 40 s | 50 |
+
+- **Gear key** (its rules are defaults): Shift. The active items share it, one per level,
+  chosen in the workshop (Enter on an owned one). A press with nothing to do (no pterodactyl about, nobody waiting) is not spent.
+  The HUD shows the item, dim while it recovers. The rest of the second set always works. No level needs any of it.
+  In co-op each machine keeps its own copter's cooldown and reports the press (`gearUsed`); the host applies the horn and the
+  whistle for both, and both see the rings or the puffs. A peer may bring one active item at most.
+- **Left out: stone net** (a spare stone). It would work in 8 levels only, where the sling already saves the landing for the stone
+  and the horn does its main job.
+
+  Everything costs 1670. The first eight together paid 14 % more over the 35 levels, everything with the whistle 26 % more, so upgrades help without
+  carrying the game; two heavy riders plus the stone in full rain are too heavy to climb until the stone is dropped.
+- **Earnings behind the prices** (simulated on all 35 levels, `test/earnings.ts`; test/economy.test.ts keeps the balance). Good:
+  the autopilot, which never dawdles and always lands perfectly. Normal: the same, standing 4 s after each pick-up and delivery,
+  bumping every third rider, missing every other tip.
+
+  | Nuggets in the purse after level | 1 | 2 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | per level |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | normal | 24 | 56 | 134 | 277 | 384 | 517 | 655 | 815 | 950 | 27 |
+  | good | 40 | 85 | 196 | 417 | 629 | 827 | 1077 | 1329 | 1538 | 44 |
+
+  Run again under the 85 % rule: the normal pilot failed one level (Pterodactyl Gorge), counted as 0 with no retry; prices unchanged.
+  So one run buys 57 % of the workshop for a normal pilot and 92 % for a good one; replays pay the rest.
+- **Saving** (default): nuggets, upgrades and the active item in use (optional, so older saves load) in localStorage, versioned. Invalid nuggets count as 0, an upgrade the game no longer has is
+  dropped (a level it no longer has becomes the highest), the rest is kept; another version is a fresh start. The save is
+  read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The level reached is not saved: the level word does that.
+- **Replays pay**: replaying a finished level in a later visit (by its level word) pays its nuggets again, on purpose.
+- **Co-op** (default): each pilot has their own purse and upgrades. Both visit the workshop at once; the next level starts when
+  both are ready, or when the guest leaves. If the host leaves, the guest is told and goes back to the title. A peer's upgrades
+  are accepted only with known ids and existing levels; that they were paid for is not checked.
+
+## Two pilots on one computer (src/core/pair.ts, src/app/camera.ts followPair, src/app/pairCanvas.ts)
+- **One picture, never split**: it holds both copters, from full size down to a third, shrinking quickly and
+  growing back slowly, with no sudden change. Rules, passengers and pay as in online co-op; each pilot has their own purse and character.
+- **At the limit** (default): only height can run out (every level fits the smallest picture's width). A copter flying away from the
+  other is braked over the last 150 px and held at 1305 px; it is never pulled, and a standing copter is never moved, so the flying one waits.
+- **Start** (default): side by side on the start pad, clear of the waiting passenger; alone and online everyone starts on the level's one start.
+- **After a crash** (default) you come back at your own start, or if that is out of the picture, on the nearest dry pad within reach of the other.
+- **Beside a small level** (default) the picture shows rock in the biome's colours.
+- **Telling them apart** (default): pilot 1 red, pilot 2 blue (wings, tail, rotor tips), and a numbered flag on each mast.
+- **Choosing** (menu.ts `pair`, seats.ts): both choose at once with their own keys, never the same pilot; then their key caps light up
+  while they hold them together, so a key the keyboard loses is seen before the flight. A pad takes pilot 2 with its first press and
+  pilot 1 gets the whole keyboard; two pads fly one each. An unplugged pad pauses and the keyboard is shared again; plugged in again,
+  its first press in the pause menu takes the seat back.
+- **Display**: pilot 1's stamina, nuggets, gear and destination top left, pilot 2's top right, the map top centre; always at screen size.
+- **Agreeing** (`stepShared`): either pauses, moves the cursor and carries on; restarting, leaving, trying again, racing again and going
+  on to the workshop need the stone key of both. The mouse asks but cannot agree with itself. Screens ignore keys for their first 0.5 s.
+- **Workshop by turns**, pilot 1 first; the other one's keys do nothing meanwhile. Purses: `ugh2.purse` and `ugh2.purse2`.
+- **Best times**: the better time of the two is offered to the course's one best time, unless it has seconds added for being brought
+  up to the leader; then the other one's is. Added seconds show as "+3 s" beside the racer and in the results.
+- Races: docs/RACE.md.
+
+## Not now
+Sound, saving the level reached. The title menu shows the most scenic level (debug geometry) panning slowly over dusk sky bands; public/sprites/title-bg.png, if present, replaces the bands (rerun npm run build:sprites).

@@ -1,0 +1,23 @@
+{
+  "name": "ishi-heri",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run",
+    "e2e:coop": "node tools/coop-e2e.mjs",
+    "build:sprites": "node tools/build-sprites.mjs",
+    "build:backgrounds": "node tools/build-backgrounds.mjs",
+    "build:terrain": "node tools/build-terrain.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "trystero": "^0.27.0"
+  }
+}

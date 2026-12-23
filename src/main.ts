@@ -1,0 +1,336 @@
+import { aim, follow, followPair, shake, type View } from './app/camera';
+import { AfterLevel, DEAF } from './app/afterLevel';
+import { menuSound } from './app/cues';
+import { TITLE_TRACK, trackOf } from './app/music';
+import { musicLabel, Sound, soundLabel, WANT_KEY } from './app/sound';
+import { AfterRace } from './app/afterRace';
+import { drawGates, drawPairRace, drawRaceHud, raceTime } from './app/raceHud';
+import { TimesStore } from './app/raceTimes';
+import { drawHint, drawHostLeft, drawNotice, drawTitleCard, hintY, HOST_LEFT, noticeOf, OTHER_VERSION } from './app/cards';
+import { drawDebugActors, drawHud, drawPairHud, gearRefused, hudBoxes, pairBoxes, REFUSED } from './app/debugRender';
+import { Hints } from './app/hints';
+import { blocks, KeyboardInput } from './app/keyboard';
+import { isDone, learn, Pads, rawPads } from './app/gamepad';
+import { FixedStep } from './app/loop';
+import { NuggetFx } from './app/nuggetFx';
+import { PairCanvas } from './app/pairCanvas';
+import { PurseStore, PURSE_2 } from './app/purse';
+import { describe, hitItem, keyAction, menuKey, pilotName, step, TITLE, type Action, type Effect, type Key, type Screen } from './app/menu';
+import { describePause, drawPause, menuItems, pauseHit, soundKey, stepPause, type Volumes, withSound } from './app/pause';
+import { levelFromQuery } from './app/query';
+import { route } from './app/route';
+import { SpriteRenderer } from './app/spriteRender';
+import { TerrainLayer } from './app/terrain/terrainLayer';
+import { drawWeather, drawWeatherFront } from './app/weatherLook';
+import { loadSprites } from './app/sprites';
+import { PAD_READY, scenicLevel, TitleScene } from './app/titleScene';
+import { IDLE } from './core/copter';
+import type { GameEvent } from './core/events';
+import { fitted } from './core/upgrades';
+import { copterById } from './core/world';
+import { waterNow } from './core/water';
+import { TUNING as T } from './core/tuning';
+import { LEVEL_CODES } from './level/codes';
+import { LEVEL_FILES, LEVELS } from './level/levels';
+import { RACE_FILES, RACES } from './level/races';
+import { asked, MOUSE, seatsFor, stepShared, takeSeat, whoPressed, withoutPads, type Crew, type Seats } from './app/seats';
+import { GuestSession, HostSession, NET, PairSession, type Session } from './net/session';
+import { trysteroTransport } from './net/trystero';
+import type { Transport } from './net/transport';
+
+const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
+/** Where a solo or hosted game starts: ?level=N, or the level of a word typed on the menu. */
+let startLevel = levelFromQuery(location.search, LEVELS.length);
+const debug = new URLSearchParams(location.search).has('debug');
+const canvas = $<HTMLCanvasElement>('game'), g = canvas.getContext('2d')!;
+canvas.width = T.screen.w; canvas.height = T.screen.h;
+const scenic = scenicLevel(LEVELS, T.screen.h), title = new TitleScene(scenic, T, LEVEL_FILES[LEVELS.indexOf(scenic)]);
+/** The levels, then the race courses: a map's number means the same on both sides of a room. */
+const MAPS = [...LEVELS, ...RACES], MAP_FILES = [...LEVEL_FILES, ...RACE_FILES];
+const purse = new PurseStore(), purse2 = new PurseStore(undefined, PURSE_2), times = new TimesStore();
+const courseName = (file: string) => file.split('/').pop()!.replace('.tmj', '');
+let sprites: SpriteRenderer | null = null;
+loadSprites().then(s => { sprites = new SpriteRenderer(s); title.useSprites(s); }, e => console.warn('sprites not loaded, drawing boxes', e)).then(() => sound.load());
+
+/** Its keys come first: M is not "any key". The files wait for the pictures. */
+const sound = new Sound(), volumes = (): Volumes => [soundLabel(sound.settings), musicLabel(sound.settings)];
+sound.attach(window);
+
+/** Each pad's presses go out as key events of its own. */
+const pads = new Pads((type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, cancelable: true })));
+
+/** Which key sets (keyboard.ts) fly each pilot when two share this computer. */
+let seats: Seats = seatsFor([]);
+
+function play(session: Session) {
+  menuOn = false;
+  /** Two pilots here: the world on a canvas of its own under this one, which may be shown smaller. */
+  const two = session.crew.length > 1 ? new PairCanvas(canvas, T.screen) : null, wg = two ? two.g : g;
+  /** The menu Esc opened (its cursor, and whether Leave was chosen once), or null while it is closed. */
+  let pause: { cursor: number; sure?: boolean; by?: number | null } | null = null;
+  /** When it opened: for two, a stone key pressed at that moment must not choose in it. */
+  let paused = 0;
+  const openPause = (why = '') => { keys.clear(); pause = { cursor: 0 }; paused = performance.now(); say(why + describePause(0, session.solo)); sound.play({ sound: 'menu-move' }); };
+  /** The notice last said aloud. */
+  let told: string | null = null;
+  /** A line about a gamepad, and the seconds it stays. */
+  let padNote = '', padLeft = 0;
+  /** The hint last said aloud. */
+  let helped: readonly string[] | null = null;
+  const say = (text: string) => { if ($('menu-say').textContent !== text) $('menu-say').textContent = text; };
+  /** On the Sound and Music items, a key of either pilot changes the volume: true if this one did. */
+  const louder = (key: Key) => {
+    const by = soundKey(menuItems(session.solo)[pause!.cursor], key);
+    if (by !== null) say(sound.change(by));
+    return by !== null;
+  };
+  /** A line about the sound after M, and until when it stays. */
+  let soundNote = '', soundUntil = 0;
+  sound.onMute = label => { soundNote = label; soundUntil = performance.now() + 1500; say(label); };
+  const did = (pick?: string) => { if (pick) sound.play({ sound: 'menu-confirm' }); if (pick === 'Restart level') session.restart(); if (pick === 'Leave') location.reload(); };
+  const choose = (key: Key) => {
+    if (louder(key)) return;
+    const s = stepPause(pause!.cursor, key, session.solo, pause!.sure);
+    if (s.cursor !== pause!.cursor || s.sure) sound.play({ sound: 'menu-move' });
+    pause = s.pick ? null : s;
+    say(pause === null ? '' : describePause(pause.cursor, session.solo, pause.sure, volumes()));
+    did(s.pick);
+  };
+  /** What two pilots here see in the pause menu. */
+  const shared = ({ cursor, by = null }: { cursor: number; by?: number | null }) => asked(menuItems(true), { cursor, by }, seats);
+  /** Two pilots here: either moves and carries on, the rest takes both. */
+  const chooseBoth = (key: Key, who: number) => {
+    if (performance.now() - paused < DEAF * 1000) return;
+    if (key === 'back') { pause = null; return say(''); }
+    if (louder(key)) return;
+    const s = stepShared({ cursor: pause!.cursor, by: pause!.by ?? null }, menuItems(true).length, key, who, 0);
+    if (s.cursor !== pause!.cursor || s.by !== (pause!.by ?? null)) sound.play({ sound: 'menu-move' });
+    pause = s.pick === undefined ? s : null;
+    say(pause === null ? '' : `${withSound(shared(pause), volumes())[pause.cursor]}.`);
+    did(s.pick === undefined ? undefined : menuItems(true)[s.pick]);
+  };
+  $('join-box').hidden = true;
+  const quit = () => location.reload(), nuggets = new NuggetFx(), hints = session.crew.map(() => new Hints());
+  /** The help shown now; seconds left of each pilot's sign for a refused gear press. */
+  let hint: readonly string[] | null = null, refused = session.crew.map(() => 0);
+  const crew: Crew | undefined = two ? { seats: () => seats, names: session.world.copters.map(c => pilotName(c.pilot)) as [string, string] } : undefined;
+  const after = session.world.level.race ? new AfterRace(session, times, courseName(MAP_FILES[session.levelIndex]!), say, quit, crew) : new AfterLevel(session, purse, LEVELS.length, say, quit, crew && { ...crew, purse: purse2 }, s => sound.play({ sound: s }));
+  // Any key ends the title card; after a cleared level the keys belong to the results and the workshop.
+  window.addEventListener('keydown', e => {
+    const r = route(e, { pause: pause !== null, after: after.on, intro: session.intro > 0, stranded: session.stranded });
+    if (r.block) e.preventDefault();
+    if (pause !== null && !after.on) e.stopImmediatePropagation(); // its keys are not the copter's: Enter and Space also work the stone
+    switch (r.go) {
+      case 'pause menu':
+        if (!two) return choose(keyAction(e.code)!);
+        { const was = seats; seats = takeSeat(seats, e.code); if (seats !== was) return; } // plugged in again: its first press only takes its seat
+        return chooseBoth(keyAction(e.code)!, whoPressed(seats, e.code));
+      case 'skip card': if (two && session.intro > NET.titleCard - DEAF) return;
+        return session.skipIntro();
+      case 'after': return after.key(e.code);
+      case 'title': return quit();
+      case 'open pause': openPause();
+    }
+  });
+  canvas.addEventListener('click', e => {
+    if (pause !== null && !after.on) { const i = pauseHit(...canvasPoint(e), session.solo, volumes()); if (i !== null) { if (i !== pause.cursor) pause = { cursor: i }; if (two) chooseBoth('ok', MOUSE); else choose('ok'); } }
+    else if (after.on) after.click(...canvasPoint(e)); else if (session.stranded) location.reload();
+  });
+  const keys = new KeyboardInput(), loop = new FixedStep(T.dt), terrain = new TerrainLayer($('back'));
+  // Read-only hook for tools/coop-e2e.mjs.
+  if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __ugh: { world: () => session.world, ownId: () => session.ownId, intro: () => session.intro, view: () => view, terrain: () => ({ mode: terrain.mode }) } });
+  keys.attach(window);
+  let view: View = { x: 0, y: 0, w: T.screen.w, h: T.screen.h, ...(two ? { z: 1 } : {}) }, ahead = 0, last = performance.now();
+  const frame = (now: number) => {
+    const { lost, strange } = pads.poll(rawPads(), document.hasFocus());
+    if (lost || strange !== null) { padNote = lost ? 'Gamepad unplugged' : 'Set this gamepad up first: title menu, Controls'; padLeft = 5; }
+    if (lost && two) seats = withoutPads(seats, i => pads.has(i));
+    if (lost && session.solo && pause === null && !after.on) { told = padNote; openPause(`${padNote}. `); }
+    padLeft -= (now - last) / 1000;
+    const events: GameEvent[] = [], elapsed = loop.advance((now - last) / 1000), ticks = pause !== null && session.solo ? 0 : elapsed;
+    for (let n = ticks; n > 0; n--) {
+      const idle = after.on || pause !== null, inp = two ? keys.read(...seats[0]) : keys.read(), mate = two ? keys.read(...seats[1]) : undefined;
+      session.tick(idle ? IDLE : inp, idle ? undefined : mate); events.push(...session.world.events);
+      if (!after.on && pause === null && session.intro <= 0) {
+        hint = session.crew.map((id, i) => hints[i]!.update(session.world, id, session.levelIndex === 0)).find(Boolean) ?? null;
+        session.crew.forEach((id, i) => { if (gearRefused(session.world, id, i ? mate! : inp)) refused[i] = REFUSED; });
+      }
+      const c = copterById(session.world, session.ownId);
+      if (two) view = followPair(view, session.world);
+      else if (c) { ahead = aim(ahead, session.world, c); view = follow(view, { x: c.x + ahead, y: c.y }, session.world.level); } // per tick: the same easing at any refresh rate
+    }
+    last = now;
+    refused = refused.map(s => Math.max(0, s - ticks * T.dt));
+    after.update(ticks * T.dt);
+    sound.frame(session.world, events, view, ticks * T.dt, !after.on && session.intro <= 0 && !session.stranded && !(pause !== null && session.solo));
+    sound.music.want(trackOf(session.world.level), pause !== null && session.solo ? 'paused' : after.on || session.stranded ? 'soft' : 'play');
+    if (after.on || session.stranded) pause = null;
+    const notice = noticeOf(session) ?? (padLeft > 0 ? padNote : now < soundUntil ? soundNote : sound.blocked ? WANT_KEY : null);
+    if (after.covers) { after.draw(g, sprites); if (notice) drawNotice(g, notice, two ? 136 : undefined); requestAnimationFrame(frame); return; }
+    const w = session.world, me = copterById(w, session.ownId);
+    // layers: biome backdrop (its own canvas), the baked terrain, the sprites, the water, the grass fringe
+    const mapFile = MAP_FILES[session.levelIndex]!, race = !!w.level.race;
+    const shaken = shake(view, w), shown = two ? two.fit(shaken) : shaken; // rumbles before water rises
+    if (two) g.clearRect(0, 0, T.screen.w, T.screen.h);
+    terrain.drawBelow(wg, w, mapFile, shown, ticks * T.dt, events, waterNow(w.level, w.t).map(r => r.y));
+    if (race) drawGates(wg, w, session.crew, shown);
+    drawWeather(wg, w, shown, me, two ? copterById(w, session.crew[1]!) : undefined); // under the sprites: passengers and bubbles stay readable
+    if (sprites) sprites.marked = !!two;
+    sprites?.update(w, events, ticks * T.dt);
+    sprites?.draw(wg, w, shown, two ? pairBoxes(w) : hudBoxes(w, session.ownId), g);
+    terrain.drawAbove(wg, mapFile, shown);
+    drawWeatherFront(wg, w, shown);
+    nuggets.update(w, events, ticks * T.dt);
+    nuggets.draw(wg, shown);
+    if (debug || !sprites) drawDebugActors(wg, w, session.ownId, shown);
+    if (two) { if (race) drawPairRace(g, w, session.crew, view); else drawPairHud(g, w, session.crew, view, refused); }
+    else if (race) drawRaceHud(g, w, session.ownId, view); else drawHud(g, w, session.ownId, view, refused[0]);
+    const n = session.levelIndex;
+    if (session.intro > 0) drawTitleCard(g, race ? 'Race' : `Level ${n + 1}`, w.level.name, session.intro);
+    else if (after.on) { two?.under(g, shown); after.draw(g, sprites); }
+    else if (session.stranded) {
+      drawHostLeft(g);
+      say(HOST_LEFT.join('. '));
+    }
+    if (notice && !session.stranded) drawNotice(g, notice, two ? 136 : undefined);
+    if (hint && pause === null && !after.on && !session.stranded && session.intro <= 0) {
+      const y = hintY(((me?.y ?? 0) - view.y) * (view.z ?? 1));
+      drawHint(g, hint, two ? Math.max(notice ? 176 : 140, y) : y);
+      if (hint !== helped) { helped = hint; say(hint.join('. ')); } // each once
+    }
+    if (notice !== told) { told = notice; if (!after.on && !session.stranded) say(notice ?? ''); } // once each way, or a screen reader hears only the first
+    if (pause !== null) drawPause(g, pause.cursor, session.solo, !!pause.sure, race ? null : LEVEL_CODES[session.levelIndex]!, volumes(), two ? shared(pause) : undefined);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+// ---------- the title menu: menu.ts decides, TitleScene draws, this carries out the effects ----------
+
+/** Where on the canvas (in its own pixels) a click landed. */
+function canvasPoint(e: MouseEvent): [number, number] {
+  const r = canvas.getBoundingClientRect();
+  return [(e.clientX - r.left) * T.screen.w / r.width, (e.clientY - r.top) * T.screen.h / r.height];
+}
+
+let screen: Screen = TITLE, menuOn = true;
+/** The room opened on the host screen, waiting for player 2. */
+let hosted: { session: HostSession; net: Transport } | null = null;
+/** The room being joined, until its host's welcome. */
+let joining: { session: GuestSession; net: Transport; code: string; since: number } | null = null;
+const codeInput = $<HTMLInputElement>('code');
+/** Why the co-op room cannot be reached, for the player; the game goes on trying. */
+let trouble = '';
+const setTrouble = (why: string) => { if (!menuOn || trouble === why) return; trouble = why; if (why) $('menu-say').textContent = `${why} Escape to go back.`; };
+/** Seconds of knocking before we say so. */
+const KNOCKING = 30;
+
+/** Opens the room; what goes wrong with a room we have left since is nobody's business. */
+function room(code: string) {
+  trouble = '';
+  const net: Transport = trysteroTransport(code, why => { if ((hosted ?? joining)?.net === net) setTrouble(why); });
+  return net;
+}
+
+/** Where a game starts in MAPS, and with which upgrades (none in a race). */
+const from = (course?: number) => course === undefined ? [startLevel, fitted(purse.get())] as const : [LEVELS.length + course, {}] as const;
+
+/** ?pair=<pilot>: Play alone starts for two on this computer, with that pilot as the second. For the timing scripts. */
+const friend = new URLSearchParams(location.search).get('pair');
+function playPair(pilots: [string, string], course?: number) {
+  const [start, gear] = from(course);
+  play(new PairSession(MAPS, pilots, T, start, [gear, course === undefined ? fitted(purse2.get()) : {}]));
+}
+
+function run(effect: Effect) {
+  switch (effect.t) {
+    case 'pair': seats = effect.seats; return playPair(effect.pilots, effect.course);
+    case 'solo': if (friend) return playPair([effect.pilot, friend], effect.course);
+      return play(new HostSession(MAPS, effect.pilot, T, undefined, ...from(effect.course)));
+    case 'host': {
+      const net = room(effect.code);
+      hosted = { session: new HostSession(MAPS, effect.pilot, T, net, ...from(effect.course)), net };
+      $('code-banner').textContent = `Room ${effect.code}`;
+      return;
+    }
+    case 'start': return hosted && play(hosted.session);
+    case 'leave': hosted?.net.leave(); hosted = null; joining?.net.leave(); joining = null; trouble = ''; $('code-banner').textContent = ''; return;
+    case 'level': startLevel = effect.level; return;
+    case 'sound': $('menu-say').textContent = sound.change(effect.step); return;
+    case 'pad': return pads.save(effect.id, effect.map);
+    case 'join': { // the game starts once the host welcomes us (menuFrame); Esc leaves
+      const net = room(effect.code);
+      joining = { session: new GuestSession(MAPS, effect.pilot, T, net, fitted(purse.get())), net, code: effect.code, since: performance.now() };
+      $('code-banner').textContent = `Connecting to ${effect.code}...`;
+    }
+  }
+}
+
+/** The keys down now, for two to try theirs, and when their screen last changed: a key pressed at that moment is still the last screen's. */
+const held = new Set<string>();
+let changed = 0;
+window.addEventListener('keydown', e => { if (menuOn && !e.metaKey) held.add(e.code); });
+window.addEventListener('keyup', e => held.delete(e.code));
+window.addEventListener('blur', () => held.clear());
+
+function act(a: Action) {
+  if (!menuOn) return;
+  const was = screen.s, tried = screen.s === 'pair' && screen.trying, next = step(screen, a, undefined, window.isSecureContext);
+  const heard = menuSound(screen, next, a);
+  if (heard) sound.play({ sound: heard });
+  screen = next.screen;
+  if (screen.s === 'pair' && (was !== 'pair' || screen.trying !== tried)) changed = performance.now();
+  $('menu-say').textContent = describe(screen);
+  const boxed = screen.s === 'join' || screen.s === 'code';
+  $('join-box').hidden = !boxed;
+  $('join').textContent = screen.s === 'code' ? 'Go' : 'Join';
+  codeInput.setAttribute('aria-label', screen.s === 'code' ? 'Level word' : 'Room code');
+  if (boxed && was !== screen.s) { codeInput.value = ''; codeInput.focus(); }
+  if (next.effect) run(next.effect);
+}
+
+window.addEventListener('keydown', e => {
+  if (!menuOn || e.ctrlKey || e.metaKey) return; // the browser's own shortcuts
+  if (screen.s === 'pair') {
+    if (blocks(e) || e.code === 'Escape') e.preventDefault();
+    if (!e.repeat && performance.now() - changed >= DEAF * 1000) act({ by: e.code });
+    return;
+  }
+  const a = menuKey(e.code, e.target instanceof Element && !!e.target.closest('#join-box'), e.repeat);
+  if (a) { e.preventDefault(); act(a); }
+});
+codeInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.repeat) act({ submit: codeInput.value }); // Escape: the window handler
+});
+$('join').onclick = () => act({ submit: codeInput.value });
+canvas.addEventListener('click', e => {
+  const i = menuOn ? hitItem(screen, ...canvasPoint(e)) : null;
+  if (i !== null) act({ click: i });
+});
+
+/** Pads whose set-up has opened by itself: once each, or leaving it would be impossible. */
+const offered = new Set<string>();
+let menuLast = performance.now();
+const menuFrame = (now: number) => {
+  if (!menuOn) return;
+  const raw = rawPads(), learning = screen.s === 'pad' && !isDone(screen.setup);
+  const { strange } = pads.poll(raw, document.hasFocus() && !learning);
+  if (!menuOn) return; // that press started a game
+  if (screen.s === 'pad') { const setup = document.hasFocus() ? learn(screen.setup, raw) : screen.setup; if (setup !== screen.setup) act({ learnt: setup }); }
+  else if (strange !== null && screen.s === 'title' && !offered.has(strange)) { offered.add(strange); act('pad'); }
+  const course = screen.s === 'course' ? screen.cursor : screen.s === 'race' ? screen.course : null, best = course === null ? null : times.best(courseName(RACE_FILES[course]!));
+  const note = screen.s === 'sound' ? volumes().join('   ') : course !== null ? (best === null ? 'No time here yet' : `Your best: ${raceTime(best)}`) : screen.s === 'title' && screen.error ? screen.error : sound.blocked ? WANT_KEY : startLevel > 0 ? `Starting at level ${startLevel + 1}: ${LEVELS[startLevel]!.name}` : pads.ready === 'standard' ? PAD_READY : '';
+  const s = hosted?.session ?? joining?.session;
+  if (s?.otherVersion) setTrouble(`${OTHER_VERSION}. Both: get the same one.`);
+  else if (joining && !trouble && now - joining.since > KNOCKING * 1000) setTrouble('Cannot reach that room. Check the code, or try another network.');
+  title.draw(g, screen, now / 1000, Math.min(0.1, (now - menuLast) / 1000), note, trouble, held);
+  menuLast = now;
+  sound.music.want(TITLE_TRACK);
+  // Player 2 has said hello: start the hosted game for both.
+  if (hosted && hosted.session.world.copters.length > 1) run({ t: 'start' });
+  if (joining?.session.welcomed) { $('code-banner').textContent = `Joined ${joining.code}`; const s = joining.session; joining = null; play(s); }
+  requestAnimationFrame(menuFrame);
+};
+sound.onMute = label => { $('menu-say').textContent = label; };
+$('menu-say').textContent = describe(screen);
+requestAnimationFrame(menuFrame);
