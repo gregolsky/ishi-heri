@@ -12,7 +12,7 @@ import { drawGlyph, GLYPHS, type Glyph } from './glyphs';
 import { bubbleOf, copterLayers, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
 import { blueSheet, drawFlag, FLAG, SHOWN_2 } from './pilotMarks';
 import { toRoman } from './roman';
-import { ACTOR_LAYERS, breath, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
+import { ACTOR_LAYERS, breath, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
 import { canopy, fruitAt } from '../core/stone';
 import { ridersOf } from '../core/passengers';
 import { pteroAt } from '../core/ptero';
@@ -220,11 +220,11 @@ export class SpriteRenderer {
       }
       g.globalAlpha = 1;
     }
-    const tree = this.sprite('tree-a'), leaves = canopy(lv, w.T);
+    const tree = this.sprite(treeSprite(lv.biome)), leaves = canopy(lv, w.T);
     if (lv.tree && leaves) {
       const a = tree.anims.idle!, fruit = this.sprite('fruit').anims.still!, t = lv.tree;
       const f = frameAt(a, w.t);
-      drawPlanted(g, t.x, t.y, lv.solids, dy => drawFrame(g, this.s, a, f, t.x, t.y + dy));
+      drawPlanted(g, t.x, t.y, lv.solids, dy => drawFrame(g, this.s, a, f, t.x, t.y + dy), groundLip(lv.biome));
       const pts = (tree.fruit ?? []).map(([x, y]) => ({ x: t.x + x, y: t.y + y }));
       for (const p of hangingFruit(pts, fruitAt(leaves), this.fallen)) drawFrame(g, this.s, fruit, fruit.frames[0]!, p.x, p.y);
     }

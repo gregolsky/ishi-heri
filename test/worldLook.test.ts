@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTOR_LAYERS, breath, breathMouths, DINO_ART, DINO_FACE, dinoHead, dinoSpot, facesLeft, hangingFruit, pteroKind, PTERO_KINDS } from '../src/app/worldLook';
+import { ACTOR_LAYERS, breath, breathMouths, DINO_ART, DINO_FACE, dinoHead, dinoSpot, facesLeft, groundLip, hangingFruit, pteroKind, PTERO_KINDS, treeSprite } from '../src/app/worldLook';
 import { testLevel } from '../src/core/level';
 import { LEVELS } from '../src/level/levels';
 import type { Manifest } from '../src/app/sprites';
@@ -114,5 +114,23 @@ describe('wind on a race course', () => {
     expect(breathMouths(plain, s, 40)).toEqual([{ x: s.x, y: s.y + 40 }]);
     const ys = breathMouths({ ...plain, race }, s, 40);
     expect(ys.map(p => p.x)).toEqual([5200, 5200, 5200]); expect(ys.map(p => Math.round(p.y))).toEqual([33, 100, 167]);
+  });
+});
+
+describe('the fruit tree by biome (user, 2026-12-24: bare and snowy in winter)', () => {
+  const m = manifest as unknown as Manifest;
+  it('every winter level with a tree grows the snowy one, every other level the green one', () => {
+    const trees = LEVELS.filter(l => l.tree);
+    expect(trees.some(l => l.biome === 'winter')).toBe(true);
+    for (const l of trees) expect(treeSprite(l.biome), l.name).toBe(l.biome === 'winter' ? 'tree-a-winter' : 'tree-a');
+  });
+  it('loose ground (sand, snow, ash) drifts over the root ends in its own colours; grass needs none', () => {
+    for (const b of ['plains', 'jungle'] as const) expect(groundLip(b), b).toBeUndefined();
+    for (const b of ['desert', 'winter', 'volcano'] as const) expect(groundLip(b)!.length, b).toBeGreaterThan(2);
+  });
+  it('both trees share frame count, size, foot point, fruit hang points and roots, so they drop into the same place', () => {
+    const [a, b] = ['tree-a', 'tree-a-winter'].map(id => m.sprites[id]!);
+    const shape = (s: typeof a) => ({ frames: s!.anims.idle!.frames.map(f => [f.w, f.h, f.ax, f.ay, f.ms]), fruit: s!.fruit, base: (s as { base?: number }).base });
+    expect(shape(b)).toEqual(shape(a));
   });
 });

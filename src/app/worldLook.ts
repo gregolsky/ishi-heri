@@ -1,6 +1,7 @@
 import { overlaps, type Point, type Rect } from '../core/geom';
 import { groundAt } from '../core/weather';
-import type { Level, Wind } from '../core/level';
+import { BIOMES } from './terrain/biomes.mjs';
+import type { Biome, Level, Wind } from '../core/level';
 
 /** Where the world's art goes, worked out from the level. Pure: no drawing, no sprites. */
 
@@ -14,6 +15,13 @@ export function pteroKind(levelName: string): (typeof PTERO_KINDS)[number] {
 
 /** Art faces right: flip when moving left. */
 export const facesLeft = (dir: number) => dir < 0;
+
+/** The fruit tree's art by biome (user, 2026-12-24: bare and snowy in winter, the fruit kept); the rest grow tree-a. */
+export const TREE_ART: Partial<Record<Biome, string>> = { winter: 'tree-a-winter' };
+export const treeSprite = (biome: Biome) => TREE_ART[biome] ?? 'tree-a';
+/** The ground's top colours (dark to light) to drift over the tree's root ends where the ground is loose: sand, snow, ash. */
+const LOOSE: readonly Biome[] = ['desert', 'winter', 'volcano'];
+export const groundLip = (biome: Biome) => (LOOSE.includes(biome) ? (BIOMES[biome].top as number[][]) : undefined);
 
 export interface DinoSpot {
   /** The dino's anchor: the ground under its mouth. */

@@ -335,8 +335,13 @@ function world() {
   // planted on its root line, sunk 3 px, so the spreading roots meet the ground rather than one thin tip
   const ROOTS = 0.25, SINK = 3, rootRow = footLine(tree, ROOTS) - SINK;
   const plant = r => [Math.round(r.x + r.w / 2), rootRow];
-  const idle = anim(o['tree-a'].sequence.map(i => tf[i]), plant, o['tree-a'].ms, true), [ax, ay] = plant(P.bounds(tree));
-  out['tree-a'] = { anims: { idle }, fruit: apples.map(a => [a.cx - ax, a.cy - ay]), ...planted(idle, ROOTS, SINK) };
+  // the snow biome's tree (user, 2026-12-24): bare, snow on the branches, from tree-a's frames by work/winter.cjs; cut
+  // together with the summer frames, so both have one size and one foot point
+  const seq = o['tree-a'].sequence, snowy = `${W}/tree-a-winter-strip.png`, wf = existsSync(snowy) ? strip(snowy, o['tree-a'].frameW) : [];
+  const both = anim([...seq.map(i => tf[i]), ...(wf.length ? seq.map(i => wf[i]) : [])], plant, o['tree-a'].ms, true), [ax, ay] = plant(P.bounds(tree));
+  const idle = { ...both, frames: both.frames.slice(0, seq.length) }, fruitAt = apples.map(a => [a.cx - ax, a.cy - ay]);
+  out['tree-a'] = { anims: { idle }, fruit: fruitAt, ...planted(idle, ROOTS, SINK) };
+  if (wf.length) { const snow = { ...both, frames: both.frames.slice(seq.length) }; out['tree-a-winter'] = { anims: { idle: snow }, fruit: fruitAt, ...planted(idle, ROOTS, SINK) }; } // the summer tree's foot line: bare, its widest row is no longer the crown
   out.fruit = { anims: { still: anim([P.load(`${W}/${o.fruit.still}`)], centre, 0, false) } };
   const stone = anim([P.load(`${ART}/spritecook/world/stone2/stone-e.png`)], feet, 0, false);
   out.stone = { anims: { still: stone }, ...planted(stone) }; // sits on its bottom

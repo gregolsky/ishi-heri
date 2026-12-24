@@ -95,10 +95,31 @@ export function rootColumns(solids: readonly { x: number; y: number; w: number; 
 }
 
 /** Draws the tree planted: `draw(dy)` draws the whole tree dy px lower; it is drawn twice, each clipped to its part. */
-export function drawPlanted(g: CanvasRenderingContext2D, x: number, y: number, solids: readonly { x: number; y: number; w: number; h: number }[], draw: (dy: number) => void) {
-  const split = Math.round(y) - ROOTS.split;
+export function drawPlanted(g: CanvasRenderingContext2D, x: number, y: number, solids: readonly { x: number; y: number; w: number; h: number }[], draw: (dy: number) => void, lip?: readonly (readonly number[])[]) {
+  const split = Math.round(y) - ROOTS.split, cols = rootColumns(solids, x, y);
   g.save(); g.beginPath(); g.rect(-1e6, -1e6, 2e6, 1e6 + split); g.clip(); draw(0); g.restore();
   g.save(); g.beginPath();
-  for (const c of rootColumns(solids, x, y)) g.rect(c.x, split, 2, c.bottom - split);
+  for (const c of cols) g.rect(c.x, split, 2, c.bottom - split);
   g.clip(); draw(ROOTS.sink); g.restore();
+  if (lip) drawLip(g, x, y, cols, lip);
+}
+
+/** How far each side of the foot the roots spread at the ground (tree-a), where the lip lies. */
+const LIP_HALF = 76;
+/**
+ * Loose ground (sand, snow, ash) drifted over the root ends (user, 2026-12-24: not a saw edge): a low lip, 1 to 6 px over
+ * the ground, uneven along its length and the same for a tree every frame, in the ground's top `ramp` (dark to light),
+ * lit on its top row. Only over rock: a root hanging off a ledge gets none.
+ */
+export function drawLip(g: CanvasRenderingContext2D, x: number, y: number, cols: readonly { x: number; bottom: number }[], ramp: readonly (readonly number[])[]) {
+  const css = (c: readonly number[]) => `rgb(${c[0]},${c[1]},${c[2]})`, lit = css(ramp[ramp.length - 1]!), body = css(ramp[ramp.length - 3]!);
+  const top = Math.round(y), k = Math.round(x) * 0.37;
+  for (const c of cols) for (const cx of [c.x, c.x + 1]) {
+    const d = Math.abs(cx - x);
+    if (d > LIP_HALF || c.bottom > top + ROOTS.cut) continue;
+    const h = Math.round((1 - (d / LIP_HALF) ** 4) * (1 + 1.6 * (1 + Math.sin(cx * 0.19 + k)) + 0.9 * (1 + Math.sin(cx * 0.53 + 2 * k)))); // 1 to 6 px, in lumps
+    if (h <= 0) continue;
+    g.fillStyle = body; g.fillRect(cx, top - h, 1, h + ROOTS.cut + 1);
+    g.fillStyle = lit; g.fillRect(cx, top - h, 1, 1);
+  }
 }
