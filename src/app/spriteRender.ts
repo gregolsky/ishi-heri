@@ -4,7 +4,7 @@ import type { World } from '../core/world';
 import type { View } from './camera';
 import { enterView, pinned } from './debugRender';
 import { DecorLayer } from './decorLayer';
-import { drawGear, drawUse, HOOK_HANG } from './gearArt';
+import { bodyPose, drawGear, drawUse, HOOK_HANG } from './gearArt';
 import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box } from './bubble';
 import { placeBubbles } from './bubblePlace';
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs';
@@ -264,9 +264,11 @@ export class SpriteRenderer {
     g.translate(Math.round(c.x), Math.round(c.y + w.T.copter.h / 2));
     g.globalAlpha = c.hurt > 0 && Math.floor(w.t * 10) % 2 ? 0.4 : 1;
     g.save(); if (pose.flip) g.scale(-1, 1); // mirrored about the mast
+    const body = bodyPose(name, v), gear = w.gear[c.id];
+    drawGear(g, gear, c.plates, 0, body, true); // the far skid's, behind the body
     g.drawImage(comp, -AX, -AY);
     const reeled = w.passengers.find(p => p.state === 'hopIn' && p.copter === c.id), feet = c.y + w.T.copter.h / 2;
-    drawGear(g, w.gear[c.id], c.plates, c.ground ? 0 : HOOK_HANG + (reeled ? Math.max(0, reeled.y - w.T.overboard.body.h - feet) * reeled.back / w.T.walk.hop : 0));
+    drawGear(g, gear, c.plates, c.ground ? 0 : HOOK_HANG + (reeled ? Math.max(0, reeled.y - w.T.overboard.body.h - feet) * reeled.back / w.T.walk.hop : 0), body);
     g.restore();
     drawUse(g, tuningOf(w, c.id).active, c.wait);
     const [px, py] = [pose.flip ? -v.seats.pilot[0] : v.seats.pilot[0], v.seats.pilot[1] - GLYPH_UP], z = this.view.z ?? 1;

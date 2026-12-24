@@ -222,24 +222,27 @@ export function flyLevel(level: Level, T: Tuning, limit: number, t0 = 0) {
 
 /**
  * A level flown by two pilots sharing one computer (core/pair.ts), who talk to each other: neither goes for the other's
- * passenger, and when the shared picture holds one back, the one who carries nobody (else pilot 2) comes along.
+ * passenger, and when the shared picture holds one back, the one who carries nobody (else pilot 2) comes along; to one
+ * hanging there worn out, the other comes back. `crashes` leaves out those within 2 s of a pterodactyl's hit (`birdCrashes`).
  * `watch` sees the world after each tick.
  */
 export function flyPair(level: Level, T: Tuning, limit: number, watch?: (w: World) => void) {
   const w = newWorld(apart(level, T), ['hero-b', 'heroine-c'], T), systems = pairSystems(level);
-  let gap = 0, crashes = 0, yielding = 0;
+  let gap = 0, crashes = 0, birdCrashes = 0, yielding = 0;
+  const hitAt: Record<number, number> = {};
   for (let i = 0; i < Math.round(limit / T.dt) && !w.done; i++) {
     const [a, b] = w.copters as [Copter, Copter], taken = new Set<Passenger>();
     const goals = [a, b].map(c => fareCave(w, c, taken)), carrying = (c: Copter) => w.passengers.some(p => p.copter === c.id);
     const far = Math.abs(a.y - b.y);
     gap = Math.max(gap, far);
     if (far > reach(T) - 60) yielding = seconds(6, T);
-    if (yielding > 0) { yielding--; const k = carrying(a) && !carrying(b) ? 1 : carrying(b) && !carrying(a) ? 0 : 1; if (goals[1 - k]) goals[k] = goals[1 - k]; }
+    if (yielding > 0) { yielding--; const worn = [a, b].findIndex(c => !c.ground && c.stamina < TIRED), k = worn >= 0 ? 1 - worn : carrying(a) && !carrying(b) ? 1 : carrying(b) && !carrying(a) ? 0 : 1; if (goals[1 - k]) goals[k] = goals[1 - k]; }
     stepWorld(w, Object.fromEntries([a, b].map((c, k) => [c.id, goals[k] ? autopilot(w, c, goals[k], !!level.ptero) : IDLE])), systems);
-    crashes += w.events.filter(e => e.type === 'crash').length;
+    for (const e of w.events) if (e.type === 'pteroHit') hitAt[e.copter] = w.t;
+    for (const e of w.events) if (e.type === 'crash') { if (w.t - (hitAt[e.copter] ?? -9) < 2) birdCrashes++; else crashes++; }
     watch?.(w);
   }
-  return { done: w.done && !isFailed(w), crashes, t: Math.round(w.t), delivered: w.delivered, drowned: w.stats.drowned, skipped: w.skipped, gap: Math.round(gap) };
+  return { done: w.done && !isFailed(w), crashes, birdCrashes, t: Math.round(w.t), delivered: w.delivered, drowned: w.stats.drowned, skipped: w.skipped, gap: Math.round(gap) };
 }
 const seconds = (s: number, T: Tuning) => Math.round(s / T.dt);
 

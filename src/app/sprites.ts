@@ -19,6 +19,8 @@ export interface CopterView {
   order: ('pilot' | 'rear')[];
   /** The wing angle of each wingB/wingF frame. */
   wings: number[];
+  /** Pitch views: the body turned `deg` clockwise about the anchor, then moved (tx, ty), against the level one (fitted to the pixels at build). */
+  tilt?: [deg: number, tx: number, ty: number];
 }
 /** Copter layer anims are named '<layer>:<view>'. */
 export interface Sprite { anims: Record<string, Anim>; views?: Record<string, CopterView>; /** dino-a: its snout tip from the anchor. */ mouth?: Pt; /** tree-a: fruit hang points from the anchor. */ fruit?: Pt[]; /** dino-a: repeatable neck columns [x, w] in the frame. */ neck?: Pt }

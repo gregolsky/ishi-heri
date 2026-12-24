@@ -65,11 +65,18 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   volcano (25–30). A `biome` map property in Tiled (plains when missing); level names and codes are unchanged.
 
 ## Passenger schedule, 2026-12-22 ("default" marks a number open to tuning)
-- Passengers come out of their caves on their own clock, independent of the copters: each walks out of the door to their
+- Passengers come out of their caves on their own clock, or early when a pilot would have nobody to fetch (below): each walks out of the door to their
   spot at the pad's end and waits (calm, bored, impatient). Several can wait at once, at different caves, so you pick a
   route; a copter may fly empty to fetch one. Patience (the fare's drop) starts once they reach the pad.
 - A fare's `at` (seconds) says when; without it: one per copter at takeoff (already waiting), then every 8-12 s (default),
   seeded by the level name. Co-op runs the list once per copter, each copy's timed fares 3 s after the last (default).
+- **Nobody is left idle** (user, 2026-12-24): the next on the list comes out before their time as soon as there are more empty
+  copters (nobody aboard or climbing in, not crashed) than passengers out there needing one; alone, that is right as the
+  last rider is delivered. All that is left is the walk out of the cave. The times of the others stay as they are: whoever
+  came early only leaves more room before the next, and a new gap calls the next one out by the same rule. So a time is
+  now "at the latest", unless a taken pad or `maxWaiting` holds them. The list's order, taken pads, `maxWaiting` and flooded caves
+  work as before: with two pilots one can still wait a few seconds when the next passenger's pad is taken. Weather and
+  rising water stay on the level clock (`copterIdle` in src/core/passengers.ts; test/idle.test.ts checks every level).
 - `maxWaiting` (default 2, co-op one more per extra copter): a passenger due while that many are out holds in the cave until
   a slot frees; so does one due at a cave whose spot is still taken.
 - One passenger per copter (two with the second-seat upgrade). The minimap marks waiting passengers, red once impatient.
@@ -99,6 +106,12 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   side they are. A rider's cloud goes above the copter, clear of the riders, pilot and rotor hub, the
   dots leading down to the rider's head; a second rider's cloud stacks clear of the first. Caves, minimap and HUD use
   the same numerals.
+- Tilt and turn, 2026-12-24 (user: "pillows dont move with the copter; moving rotors stay horizontal even if theres
+  tilt"): each pitch view's body is fitted at build to the level one turned by its pitch (`tilt` in the view); the
+  blades and the blur's ghost blades are turned with it column by column (clean pixels) about the hub on the mast top.
+  Worn gear hangs from points on the body (gearArt.ts gearSpots) and turns with it; in a turn view it moves about the
+  mast and narrows, and what goes behind the body (the far skid's pillows and pontoons, the tail's leaf) is drawn before
+  it. The hook line leaves the belly and hangs straight down. Preview: .e2e/tilt.html (?all: every view).
 
 ## Rising water, 2026-12-22 (chimney levels, caves closed by the water; "default" marks a number open to tuning)
 - Tiled properties on a water rect: `riseTo` (y of the highest surface), `riseSpeed` (px/s), `riseDelay` (s, default 0).
@@ -177,10 +190,10 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 
   | Nuggets in the purse after level | 1 | 2 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | per level |
   |---|---|---|---|---|---|---|---|---|---|---|
-  | normal | 24 | 56 | 134 | 277 | 384 | 517 | 655 | 815 | 950 | 27 |
-  | good | 40 | 85 | 196 | 417 | 629 | 827 | 1077 | 1329 | 1538 | 44 |
+  | normal | 26 | 58 | 136 | 280 | 425 | 520 | 657 | 817 | 952 | 27 |
+  | good | 40 | 81 | 192 | 426 | 642 | 825 | 1075 | 1328 | 1536 | 44 |
 
-  Run again under the 85 % rule: the normal pilot failed one level (Pterodactyl Gorge), counted as 0 with no retry; prices unchanged.
+  Run again on 2026-12-24 with passengers coming out early: the normal pilot failed one level (Flash Flood, as before that change), counted as 0 with no retry; prices unchanged.
   So one run buys 57 % of the workshop for a normal pilot and 92 % for a good one; replays pay the rest.
 - **Saving** (default): nuggets, upgrades and the active item in use (optional, so older saves load) in localStorage, versioned. Invalid nuggets count as 0, an upgrade the game no longer has is
   dropped (a level it no longer has becomes the highest), the rest is kept; another version is a fresh start. The save is

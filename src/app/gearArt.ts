@@ -1,6 +1,6 @@
 import type { Tuning } from '../core/tuning';
 import { isActive, levelOf, type Gear } from '../core/upgrades';
-import { drawPixels } from './pixelArt';
+import { drawPixels, drawPixelsAt } from './pixelArt';
 
 /** The upgrades as pictures: an icon for each in the workshop, and what shows on the copter itself. */
 
@@ -8,6 +8,7 @@ const PILLOW = ['..wwwwwwwwwwww..', '.wwwwwwwwwwwwww.', 'wwwWwwwwwwwwWwww', '.WW
 const BONE = ['.ww......ww.', 'wwwwwwwwwwww', 'WwwwwwwwwwwW', '.WW......WW.'];
 const LOG = ['.bbbbbbbbbbbbbb.', 'tbbBbbbbbBbbbbbt', 'kbbbbbBbbbbbBbbk', '.BBBBBBBBBBBBBB.'];
 export const FRUIT = ['..g.', '.rr.', 'rrrr', 'rrrR', '.RR.'];
+const SLING = ['t....t', '.t..t.', '.bbbb.', '..BB..'];
 const LEAF = ['..ggg.....', '.gggggg...', 'gggGggggg.', 'ggGGGGGGgb', 'gggGggggg.', '.gggggg...', '..ggg.....'];
 
 export const ICONS: Record<string, readonly string[]> = {
@@ -30,23 +31,69 @@ export const ICONS: Record<string, readonly string[]> = {
 /** How far the hook line hangs out of the belly in flight. */
 export const HOOK_HANG = 14;
 
+/** Half the gap between the skids, and the cabin's half width, from the anchor (measured on the front view, body:y90). */
+export const SKID = 18, CABIN = 23;
+type Pt3 = readonly [x: number, y: number, z: number];
+
+/** How a copter view shows the body: turned `deg` clockwise and moved (tx, ty) for a pitch, turned `yaw` degrees about the mast. */
+export interface BodyPose { deg: number; tx: number; ty: number; yaw: number }
+const LEVEL: BodyPose = { deg: 0, tx: 0, ty: 0, yaw: 0 };
+/** The body pose of a copter view: a pitch view's fitted tilt, a turn view's yaw from its name (y22p5: 22.5). */
+export function bodyPose(name: string, v?: { tilt?: readonly [number, number, number] }): BodyPose {
+  const turn = /^y(\d+)(p5)?$/.exec(name), [deg, tx, ty] = v?.tilt ?? [0, 0, 0];
+  return { deg, tx, ty, yaw: turn ? Number(turn[1]) + (turn[2] ? 0.5 : 0) : 0 };
+}
 /**
- * What the copter wears, with the context at the ground point under its mast, nose to the right (g is already mirrored).
- * `plates`: bumpers left. `line`: how far the hook line hangs (0: coiled away).
+ * Where a point of the level side view (from the anchor, nose right, z toward the viewer) shows in a view, and its
+ * `depth` toward the viewer there (below 0: behind the body's middle).
  */
-export function drawGear(g: CanvasRenderingContext2D, gear: Gear | undefined, plates: number, line: number) {
-  if (!gear) return;
-  if (levelOf(gear, 'rudder')) drawPixels(g, LEAF, -118, -84, 2);
-  if (levelOf(gear, 'pillows')) for (const x of [-58, 26]) drawPixels(g, PILLOW, x, -8, 2);
-  for (let i = 0; i < plates; i++) drawPixels(g, BONE, 34 - i * 30, -30, 2);
-  if (levelOf(gear, 'pontoons')) for (const x of [-66, 34]) drawPixels(g, LOG, x, -6, 2);
-  if (levelOf(gear, 'sling')) drawPixels(g, ['t....t', '.t..t.', '.bbbb.', '..BB..'], 8, -12, 2);
-  if (levelOf(gear, 'pouch')) drawPixels(g, ICONS.pouch!, -44, -40, 2);
+export function onBody(b: BodyPose, x: number, y: number, z: number) {
+  const r = b.yaw * Math.PI / 180, t = b.deg * Math.PI / 180, xs = x * Math.cos(r) - z * Math.sin(r);
+  return { x: xs * Math.cos(t) - y * Math.sin(t) + b.tx, y: xs * Math.sin(t) + y * Math.cos(t) + b.ty, depth: z * Math.cos(r) + x * Math.sin(r) };
+}
+
+/** A worn item: its art, the point on the body it hangs from (`at`), and its art's top left from there in the level side view. */
+export interface GearSpot { id: string; rows: readonly string[]; at: Pt3; off: readonly [number, number] }
+/** What the copter wears, near skid and far skid both (the far ones behind the body). */
+export function gearSpots(gear: Gear, plates: number): GearSpot[] {
+  const out: GearSpot[] = [], add = (id: string, rows: readonly string[], at: Pt3, off: readonly [number, number]) => out.push({ id, rows, at, off });
+  if (levelOf(gear, 'rudder')) add('rudder', LEAF, [-100, -77, 0], [-18, -7]); // on the tail fin
+  for (const z of [SKID, -SKID]) {
+    if (levelOf(gear, 'pillows')) for (const x of [-42, 42]) add('pillows', PILLOW, [x, -6, z], [-16, -2]); // under the skids
+    if (levelOf(gear, 'pontoons')) for (const x of [-50, 50]) add('pontoons', LOG, [x, -4, z], [-16, -2]);
+  }
+  for (let i = 0; i < plates; i++) add('plates', BONE, [46 - i * 30, -26, CABIN], [-12, -4]); // on the cabin's near side
+  if (levelOf(gear, 'sling')) add('sling', SLING, [14, -26, 0], [-6, 14]); // hung from the belly
+  if (levelOf(gear, 'pouch')) add('pouch', ICONS.pouch!, [-34, -30, CABIN], [-10, -10]);
   const inUse = Object.keys(gear).find(isActive); // tied to the mast, within the pilot's reach
-  if (inUse) drawPixels(g, ICONS[inUse]!, -30, -104, 2);
-  if (levelOf(gear, 'hook')) {
-    g.fillStyle = '#c8b890'; g.fillRect(-8, -HOOK_HANG, 2, line);
-    drawPixels(g, ['.ww', '.ww', 'w.w', '.w.'], -11, line - HOOK_HANG, 2);
+  if (inUse) add(inUse, ICONS[inUse]!, [-9, -93, 0], [-21, -11]);
+  return out;
+}
+/** Where the hook line comes out of the belly, and how far below that the coiled hook sits. */
+export const HOOK_AT: Pt3 = [-7, -26, 0];
+const HOOK_DROP = 12;
+
+/**
+ * What the copter wears, with the context at the ground point under its mast, nose to the right (g is already mirrored),
+ * in the view's `body` pose: each item on its point of the body, turned with it and squeezed in a turn. `behind`: only
+ * the items behind the body (drawn before it), else the rest. `plates`: bumpers left. `line`: how far the hook line
+ * hangs (0: coiled away), straight down from where it leaves the belly.
+ */
+export function drawGear(g: CanvasRenderingContext2D, gear: Gear | undefined, plates: number, line: number, body: BodyPose = LEVEL, behind = false) {
+  if (!gear) return;
+  const t = body.deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), k = Math.cos(body.yaw * Math.PI / 180);
+  const sx = Math.abs(k) < 0.3 ? 0.3 : k; // seen end on in a turn, an item keeps a sliver
+  const turning = Math.abs(k) < 0.999;
+  for (const sp of gearSpots(gear, plates)) {
+    const p = onBody(body, ...sp.at);
+    if ((p.depth < 0) !== behind || (!turning && p.depth < 0 && Math.abs(sp.at[2]) === SKID)) continue; // side on, the far skid's sit exactly behind the near one's
+    // each cell's middle, squeezed, then turned about the item's point
+    drawPixelsAt(g, sp.rows, 2, (i, j) => { const u = (sp.off[0] + 2 * i + 1) * sx, v = sp.off[1] + 2 * j + 1; return [Math.round(p.x + u * c - v * s - 1), Math.round(p.y + u * s + v * c - 1)]; });
+  }
+  if (levelOf(gear, 'hook') && !behind) {
+    const p = onBody(body, ...HOOK_AT), x = Math.round(p.x), y = Math.round(p.y);
+    g.fillStyle = '#c8b890'; if (line) g.fillRect(x - 1, y, 2, HOOK_DROP + line);
+    drawPixels(g, ['.ww', '.ww', 'w.w', '.w.'], x - 4, y + HOOK_DROP + line, 2);
   }
 }
 

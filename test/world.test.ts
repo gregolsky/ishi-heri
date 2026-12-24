@@ -153,6 +153,55 @@ describe('passengers and fares', () => {
       for (let n = 1; n < 6; n++) { const gap = dueAt(w, n) - dueAt(w, n - 1); expect(gap).toBeGreaterThanOrEqual(8); expect(gap).toBeLessThanOrEqual(12); }
     });
   });
+  describe('nobody is left idle: the next passenger comes out early when an empty copter has nobody to fetch', () => {
+    const fares = [[1, 2], [3, 1, 60], [2, 3, 70], [1, 3, 80]].map(([from, to, at]) => ({ from: from!, to: to!, weight: 'normal' as const, at }));
+    const hall = (over: Partial<Level> = {}) => testLevel({ caves: [...testLevel().caves, { n: 3, x: 800, w: 360, floor: 900 }], fares, beats: [0.1, 0.2, 0.2, 0.2], ...over });
+    const out = (w: World) => w.passengers.filter(p => p.copter === null && ['emerging', 'waiting'].includes(p.state)).map(p => p.from);
+    /** Picks up at one cave and flies off with them. */
+    const pickUp = (w: World, cave: number, id = 0) => { parkAt(w, cave, id); run(w, seconds(3)); expect(w.passengers.some(p => p.state === 'riding' && p.copter === id)).toBe(true); };
+    const until = (w: World, type: string) => { for (let i = 0; i < seconds(5); i++) if (run(w, 1).includes(type)) return; throw new Error(`no ${type}`); };
+
+    it('right as the last rider is delivered, and not before', () => {
+      const w = world(hall()); pickUp(w, 1); run(w, seconds(5));
+      expect(out(w)).toEqual([]); // the copter has a rider: 3-1 keeps to its time
+      parkAt(w, 2); until(w, 'delivered'); run(w, 1);
+      expect(w.t).toBeLessThan(15);
+      expect(w.passengers.find(p => p.from === 3)).toMatchObject({ state: 'emerging' }); // walks out of the door as always
+    });
+    it('one at a time: nobody more comes early while that one waits or boards', () => {
+      const w = world(hall()); pickUp(w, 1); parkAt(w, 2); run(w, seconds(10));
+      expect(out(w)).toEqual([3]);
+      parkAt(w, 3); until(w, 'boarded');
+      expect(w.nextFare).toBe(2);
+    });
+    it('the later ones keep their own times: no bunching up', () => {
+      const w = world(hall()); pickUp(w, 1); parkAt(w, 2); run(w, seconds(69) - Math.round(w.t / T.dt));
+      expect(out(w)).toEqual([3]); // due at 60 s, out long before
+      run(w, seconds(1.5));
+      expect(out(w)).toEqual([3, 2]); // due at 70 s, out at 70 s
+    });
+    it('a crashed copter calls nobody out', () => {
+      const w = world(hall()); pickUp(w, 1); parkAt(w, 2); until(w, 'delivered');
+      w.copters[0]!.dead = 1; run(w, 2);
+      expect(w.nextFare).toBe(1);
+    });
+    it('two copters: one passenger for each empty one', () => {
+      const w = world(hall({ start: { x: 600, y: 849 } }), 2); run(w, 2);
+      expect(out(w)).toEqual([1, 3]); // 3-1 is due at 60 s, but the second pilot has nobody
+      pickUp(w, 1); run(w, seconds(5));
+      expect(out(w)).toEqual([3]); // the other copter has someone to fetch
+      pickUp(w, 3, 1); run(w, seconds(5));
+      expect(out(w)).toEqual([]);
+      parkAt(w, 2); until(w, 'delivered'); run(w, 1);
+      expect(out(w)).toEqual([2]); // the first is empty again, the second still flying
+    });
+    it('the list keeps its order: a taken pad still holds the next one back', () => {
+      const w = world(hall({ fares: [fares[0]!, { ...fares[3]!, at: 60 }, fares[2]!] , beats: [0.1, 0.2, 0.2] }), 2); run(w, seconds(3));
+      expect(out(w)).toEqual([1]); // 1-3 is next, but someone stands on pad 1; 2-3 does not jump the queue
+      pickUp(w, 1); run(w, 1);
+      expect(out(w)).toEqual([1]);
+    });
+  });
   it('the next fare comes out of its cave on the level clock, before the first delivery', () => {
     const lv = testLevel({ fares: [{ from: 1, to: 2, weight: 'light' }, { from: 2, to: 1, weight: 'heavy' }], beats: [0.1, 0.2] });
     const w = world(lv); run(w, seconds(dueAt(w, 1)) + 1);

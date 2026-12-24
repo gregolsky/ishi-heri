@@ -74,15 +74,50 @@ const rel = (pt, A) => [Math.round(pt[0] - A[0]), Math.round(pt[1] - A[1])];
 /** The same frames with the anchor moved: a layer drawn shifted by (dx, dy). */
 const shifted = (a, [dx, dy]) => ({ ...a, frames: a.frames.map(f => ({ ...f, ax: f.ax - dx, ay: f.ay - dy })) });
 
+/** Opaque pixels of a copter layer canvas, relative to the anchor A. */
+const opaque = (buf, A) => { const pts = []; for (let y = 0; y < buf.h; y++) for (let x = 0; x < buf.w; x++) if ((buf.px[y * buf.w + x] >>> 24) > 128) pts.push([x - A[0], y - A[1]]); return pts; };
+/**
+ * How a pitch view's body sits against the level one, from their pixels: turned `deg` (its pitch, clockwise on screen)
+ * about the anchor, then moved (tx, ty), the offset where the turned level body covers most of the view's body.
+ */
+function bodyTilt(level, body, deg, A) {
+  const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  const pts = opaque(level, A).map(([x, y]) => [Math.round(x * c - y * s), Math.round(x * s + y * c)]);
+  const hit = (dx, dy, step = 1) => { let n = 0; for (let i = 0; i < pts.length; i += step) { const u = pts[i][0] + dx + A[0], v = pts[i][1] + dy + A[1]; if (u >= 0 && v >= 0 && u < body.w && v < body.h && (body.px[v * body.w + u] >>> 24) > 128) n++; } return n; };
+  let best = [0, 0, -1];
+  for (let dy = -20; dy <= 20; dy += 2) for (let dx = -44; dx <= 44; dx += 2) { const n = hit(dx, dy, 3); if (n > best[2]) best = [dx, dy, n]; }
+  const [cx, cy] = best; best = [0, 0, -1];
+  for (let dy = cy - 2; dy <= cy + 2; dy++) for (let dx = cx - 2; dx <= cx + 2; dx++) { const n = hit(dx, dy); if (n > best[2]) best = [dx, dy, n]; }
+  assert(best[2] / pts.length > 0.85, `body tilt ${deg}: the turned level body covers only ${best[2]} of ${pts.length} px`);
+  return [deg, best[0], best[1]];
+}
+/** Rows a tilted rotor canvas has above and below the level one, for blade tips rising past the frame. */
+const TILT_PAD = 30;
+const padded = buf => { const out = new P.Buf(buf.w, buf.h + 2 * TILT_PAD); out.px.set(buf.px, TILT_PAD * buf.w); return out; };
+/**
+ * A level rotor layer turned with the body (`tilt` from bodyTilt) about the hub row `hubY` (from the anchor): each column
+ * moves whole, so the pixels stay clean; on a canvas TILT_PAD rows taller each way.
+ */
+function tilted(buf, [deg, tx, ty], hubY, A) {
+  const t = deg * Math.PI / 180, s = Math.sin(t), c = Math.cos(t), out = new P.Buf(buf.w, buf.h + 2 * TILT_PAD);
+  const dx = Math.round(-hubY * s + tx);
+  for (let x = 0; x < buf.w; x++) {
+    const dy = Math.round((x - A[0]) * s + hubY * (c - 1) + ty) + TILT_PAD, u = x + dx;
+    if (u < 0 || u >= buf.w) continue;
+    for (let y = 0; y < buf.h; y++) { const v = y + dy, p = buf.px[y * buf.w + x]; if (p >>> 24 && v >= 0 && v < out.h) out.px[v * out.w + u] = p; }
+  }
+  return out;
+}
+
 /** v4 and v5 share one layout (layout.json, seats.json, pedals.json); v5 has no tail rotor (no tailhub in pedals.json). */
-function copterBlender(ver) {
+function copterBlender(ver, inUse = false) {
   const D = `${ART}/copter/blender`, V4 = `${D}/${ver}`, T4 = `${D}/turn-${ver}`, C4 = `${D}/crank-${ver}`;
   const lay = json(`${V4}/layout.json`), seats = json(`${T4}/seats.json`), peds = json(`${C4}/pedals.json`);
   const A = [lay.mast_col, lay.ground_row], L = f => P.load(f), one = (f, ms = 0) => anim([L(f)], A, ms, false);
   const anims = {}, views = {};
   const blades = [...Array(8)].map((_, k) => L(`${V4}/rotor_${k}.png`)), rotor = anim(blades, A, 17, true);
-  const blurOf = pre => anim(blurPhases([0, 1, 2].map(k => L(`${V4}/${pre}rotor-blur_${k}.png`)), blades), A, 33, true);
-  const blur = blurOf('');
+  const hubB = P.bounds(blades[0]), hubY = hubB.y + hubB.h / 2 - A[1], AP = [A[0], A[1] + TILT_PAD], body0 = L(`${V4}/p0_body.png`);
+  const blur = anim(blurPhases([0, 1, 2].map(k => L(`${V4}/rotor-blur_${k}.png`)), blades), A, 33, true);
   const crank = anim([...Array(8)].map((_, k) => L(`${C4}/crank_${k}.png`)), A, 0, true);
   const hasTail = 'tailhub' in peds.pitch.p0;
   const tailBlades = hasTail && [...Array(4)].map((_, k) => L(`${V4}/tailrotor_${k}.png`));
@@ -93,6 +128,8 @@ function copterBlender(ver) {
   const p0 = peds.pitch.p0;
   for (const p of PITCHES) {
     const v = PT(p), angs = p ? [-40, -20, 20, 60] : [-40, -20, 0, 20, 40, 60], pd = peds.pitch[v];
+    // the blades and their ghosts in the blur turn with the body (user, 2026-12-24: the rotor stayed level on a tilt)
+    const tilt = p ? bodyTilt(body0, L(`${V4}/${v}_body.png`), p, A) : [0, 0, 0], tb = p && inUse && blades.map(b => tilted(b, tilt, hubY, A)); // only the copter flown: v4 is kept, not loaded
     const sh = k => [Math.round(pd[k][0] - p0[k][0]), Math.round(pd[k][1] - p0[k][1])];
     Object.assign(anims, {
       [`body:${v}`]: one(`${V4}/${v}_body.png`), [`front:${v}`]: one(`${V4}/${v}_front.png`),
@@ -101,10 +138,10 @@ function copterBlender(ver) {
       // no crank or tail renders off p0: the p0 ones shifted by the axle / tail hub (pedals.json)
       [`crank:${v}`]: shifted(crank, sh('axle')),
       ...(hasTail ? { [`tail:${v}`]: shifted(tail, sh('tailhub')), [`tailBlur:${v}`]: shifted(tailBlur, sh('tailhub')) } : {}),
-      [`rotor:${v}`]: rotor,
-      [`blur:${v}`]: p ? blurOf(`${v}_`) : blur,
+      [`rotor:${v}`]: tb ? anim(tb, AP, 17, true) : rotor,
+      [`blur:${v}`]: p ? (tb ? anim(blurPhases([0, 1, 2].map(k => padded(L(`${V4}/${v}_rotor-blur_${k}.png`))), tb), AP, 33, true) : anim(blurPhases([0, 1, 2].map(k => L(`${V4}/${v}_rotor-blur_${k}.png`)), blades), A, 33, true)) : blur,
     });
-    views[v] = { riders: 'side', squeeze: 1, cutY: lay.deck_row - A[1], seats: seatPts(seats.pitch[v]), pilotHip: rel(pd.hip, A), pilotAxle: rel(pd.axle, A), order: order(seats.pitch[v]), wings: angs };
+    views[v] = { tilt, riders: 'side', squeeze: 1, cutY: lay.deck_row - A[1], seats: seatPts(seats.pitch[v]), pilotHip: rel(pd.hip, A), pilotAxle: rel(pd.axle, A), order: order(seats.pitch[v]), wings: angs };
   }
   for (const t of YAWS) {
     const v = `y${t}`, ys = seats.yaws[t], angs = [60, -40], mode = { side: 'side', front: 'front', side_mirrored: 'mirror' }[ys.sprite];
@@ -332,7 +369,7 @@ function main() {
   mkdirSync(OUT, { recursive: true });
   const groups = {
     world: world(),
-    'copter-v5': { 'copter-v5': copterBlender('v5') },
+    'copter-v5': { 'copter-v5': copterBlender('v5', true) },
     'copter-v4': { 'copter-v4': copterBlender('v4') },
     'copter-v3b': { 'copter-v3b': copterV3b() },
     cast: Object.fromEntries([...CAST.map(id => [id, person(id)]), ...PILOTS.map(id => [id, pilot(id)])]),

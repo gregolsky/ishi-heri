@@ -52,10 +52,18 @@ const dryCave = (w: World, near: number, not: number) => {
 /** On foot by their pad: water rising over it sweeps them in (default: they swim, with the usual breath). */
 const FLOODABLE: readonly Passenger['state'][] = ['emerging', 'waiting', 'boarding', 'stunned', 'walkingBack'];
 
-/** Passengers come out of their caves on their own schedule, independent of the copters; those due at takeoff are already waiting. */
+/** An empty copter has nobody to fetch: fewer passengers need one than there are copters with nobody aboard or climbing in. */
+const copterIdle = (w: World) =>
+  w.copters.filter(c => isAlive(c) && !w.passengers.some(p => p.copter === c.id && !isLeaving(p))).length
+  > w.passengers.filter(p => p.copter === null && OUT_THERE.includes(p.state)).length;
+
+/**
+ * Passengers come out of their caves on their own schedule, or early, so that no pilot waits for the clock; those due at
+ * takeoff are already waiting. The others keep their times: whoever came early only leaves more room before the next.
+ */
 function openFares(w: World) {
   const fares = w.level.fares, takeoff = w.t <= w.T.dt;
-  while (w.nextFare < fareCount(w) && dueAt(w, w.nextFare) <= w.t) {
+  while (w.nextFare < fareCount(w) && (dueAt(w, w.nextFare) <= w.t || copterIdle(w))) {
     const f = fares[w.nextFare % fares.length]!;
     const initial = takeoff && dueAt(w, w.nextFare) === 0, cave = caveByNumber(w.level, f.from);
     // a flooded cave sends nobody out, and nobody is taken to one: skipped or sent to a dry cave, so the level stays winnable
