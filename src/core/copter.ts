@@ -74,6 +74,21 @@ function respawn(c: Copter, home: Home, T: Tuning) {
   Object.assign(c, { x: home.x, y: home.y, vx: 0, vy: 0, ang: 0, stamina: Math.max(c.stamina, home.stamina), ground: false, dead: 0, soak: 0, hurt: T.invulnerableTime });
 }
 
+/**
+ * On an edge (user, 2026-12-24: no standing on a skid tip): +1 or -1 if the copter's skids touch rock top only to one side of
+ * its middle, the side it slides off to; 0 if its middle is within the ground it touches (adjoining rocks, a gap between two
+ * skid ends, a post under the middle), it touches none, or rock beside it on the gap side leaves nowhere to slide.
+ * Worked out from the position alone, so every machine agrees.
+ */
+export function tipping(c: Point, rocks: readonly Rect[], T: Tuning): -1 | 0 | 1 {
+  const bottom = c.y + T.copter.h / 2, x0 = c.x - T.copter.w / 2, x1 = c.x + T.copter.w / 2;
+  let lo = Infinity, hi = -Infinity;
+  for (const r of rocks) if (Math.abs(r.y - bottom) < 0.5 && r.x < x1 && r.x + r.w > x0) { lo = Math.min(lo, Math.max(r.x, x0)); hi = Math.max(hi, Math.min(r.x + r.w, x1)); }
+  if (lo > hi || (c.x >= lo && c.x <= hi)) return 0;
+  const side = c.x > hi ? 1 : -1, edge = side > 0 ? x1 : x0;
+  return rocks.some(r => r.x <= edge + 0.5 && r.x + r.w >= edge - 0.5 && r.y < bottom - 0.5 && r.y + r.h > bottom - 1) ? 0 : side;
+}
+
 /** Share of the copter's height under water, 0..1. */
 export function submerged(c: Copter, water: readonly Rect[], T: Tuning): number {
   const bottom = c.y + T.copter.h / 2, top = c.y - T.copter.h / 2;
@@ -97,10 +112,10 @@ export function stepCopter(c: Copter, inp: PilotInput, level: Level, T: Tuning, 
     return;
   }
   if (c.pouch > 0 && c.stamina <= T.snackAt) { c.pouch--; eat(c, T); ev.push({ type: 'snack', copter: c.id }); }
-  const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-  const parked = c.ground && !inp.up;
-  // A parked copter sits on its skids: it does not lean until it takes off.
-  const aim = parked ? 0 : steer * T.maxTilt, turn = (steer && !parked ? T.tiltRate : T.levelRate) * dt;
+  const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), rocks = blockers(level);
+  const parked = c.ground && !inp.up, tip = tipping(c, rocks, T);
+  // A parked copter sits on its skids: it does not lean until it takes off. One on an edge leans toward the gap.
+  const aim = parked ? 0 : tip && !steer ? tip * T.edge.tilt : steer * T.maxTilt, turn = (steer && !parked ? T.tiltRate : T.levelRate) * dt;
   c.ang += clamp(aim - c.ang, -turn, turn);
   const rad = c.ang * Math.PI / 180;
   const lift = T.lift * (using(c, T, 'turbo') ? T.turboLift : 1) * (c.stamina > 0 ? 1 : T.stamina.exhaustedLift) / (1 + c.load + c.soak);
@@ -108,7 +123,7 @@ export function stepCopter(c: Copter, inp: PilotInput, level: Level, T: Tuning, 
   // Down unwinds: back-pedalling pulls the copter down harder than a free fall, for no stamina
   const unwind = inp.down && !inp.up && !c.ground;
   c.unwind = unwind ? 1 : 0;
-  let ax = inp.up ? lift * Math.sin(rad) : 0, ay = T.gravity * (unwind ? 1 + T.unwind : 1), drag = 1;
+  let ax = (inp.up ? lift * Math.sin(rad) : 0) + tip * T.edge.push, ay = T.gravity * (unwind ? 1 + T.unwind : 1), drag = 1;
   if (parked) { ax = 0; c.vx *= T.groundFriction; }
   if (inp.up) { ay -= lift * Math.cos(rad); c.stamina = Math.max(0, c.stamina - T.stamina.tire * dt); }
   else if (c.ground) rest(c, T, T.stamina.rest * dt);
@@ -124,7 +139,7 @@ export function stepCopter(c: Copter, inp: PilotInput, level: Level, T: Tuning, 
   c.vy += (ay - c.vy * T.dragY * drag) * dt;
   if (unwind) c.vy = Math.min(c.vy, T.gravity / T.dragY); // no faster than the free-fall terminal speed
 
-  const rocks = blockers(level), box = boxAt(c, T.copter.w, T.copter.h);
+  const box = boxAt(c, T.copter.w, T.copter.h);
   if (sweep(box, 'x', c.vx * dt, rocks, T.maxSubstep)) {
     if (Math.abs(c.vx) > T.wallCrashSpeed) {
       if (crash(c, T, ev)) return;
@@ -137,7 +152,8 @@ export function stepCopter(c: Copter, inp: PilotInput, level: Level, T: Tuning, 
   if (sweep(box, 'y', c.vy * dt, rocks, T.maxSubstep)) {
     const v = c.vy;
     if (Math.abs(v) > T.crashSpeed && crash(c, T, ev)) return;
-    if (v > 0 && v <= T.softLanding && Math.abs(c.ang) <= T.landTilt) {
+    if (v > 0 && v <= T.softLanding && tipping({ x: box.x + T.copter.w / 2, y: box.y + T.copter.h / 2 }, rocks, T)) c.vy = 0; // on a skid tip: slides off, not landed
+    else if (v > 0 && v <= T.softLanding && Math.abs(c.ang) <= T.landTilt) {
       c.vy = 0; c.ground = true;
       if (!wasGround) {
         ev.push({ type: 'landed', copter: c.id });

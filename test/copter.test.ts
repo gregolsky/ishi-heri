@@ -163,3 +163,69 @@ describe('water and wind', () => {
   });
   it('wind pushes the copter the moment it lifts off', () => expect(fly({ y: restY, ground: true }, { up: true }, 10, gale).c.vx).toBeGreaterThan(0));
 });
+
+// user, 2026-12-24: no standing on a skid tip. A copter whose middle is past the edge of the ground it touches slides off.
+describe('an edge: the middle must be over the ground', () => {
+  // an island 300 wide at y 600 over the floor (y 900)
+  const island = testLevel({ solids: [{ x: 0, y: 900, w: 2000, h: 100 }, { x: 800, y: 600, w: 300, h: 40 }] }), onTop = 600 - H / 2;
+  const drop = (x: number, level = island, n = seconds(1.5)) => fly({ x, y: onTop - 3, vy: 40 }, {}, n, level);
+  it('middle over the ground: it lands and rests as before', () => {
+    const r = drop(1100 - 2); // just inside the right end
+    expect(r.c).toMatchObject({ ground: true, y: onTop });
+    expect(r.count('landed')).toBe(1);
+  });
+  it('middle past the edge: it slides off smoothly, tips toward the gap, never lands, rests or counts a hard landing, then falls clear', () => {
+    const c = fly({ x: 1100 + 20, y: onTop - 3, vy: 40, stamina: 10 }, {}, 1, island).c;
+    const seen: { ground: boolean; ang: number; vx: number; y: number }[] = [];
+    const events: string[] = [];
+    let r;
+    for (let i = 0; i < seconds(2); i++) { r = fly(c, {}, 1, island); Object.assign(c, r.c); seen.push({ ground: c.ground, ang: c.ang, vx: c.vx, y: c.y }); if (c.y < onTop + 60) events.push(...r.events.map(e => e.type)); } // (the floor below is another landing)
+    expect(seen.filter(s => s.y < onTop + 60).every(s => !s.ground)).toBe(true);
+    expect(events.filter(e => ['landed', 'hardLanding', 'crash', 'perfectLanding'].includes(e))).toEqual([]);
+    expect(Math.max(...seen.slice(0, 20).map(s => s.ang))).toBeGreaterThan(0); // leans toward the gap (right)
+    expect(seen.slice(0, 20).every(s => s.vx >= 0)).toBe(true); // no trembling back and forth
+    expect(c.y).toBeGreaterThan(onTop + 100); // fell clear of the island
+    expect(c.stamina).toBeLessThanOrEqual(10); // no rest on the way
+  });
+  it('the same past the left edge, toward the left', () => {
+    const r = drop(800 - 20, island, seconds(2));
+    expect(r.c.y).toBeGreaterThan(onTop + 100);
+    expect(r.c.x).toBeLessThan(800);
+  });
+  it('two adjoining rocks are one ground; a gap narrower than the copter with both skid ends on rock is landable', () => {
+    const two = testLevel({ solids: [{ x: 0, y: 900, w: 2000, h: 100 }, { x: 800, y: 600, w: 150, h: 40 }, { x: 950, y: 600, w: 150, h: 40 }] });
+    expect(drop(950, two).c.ground).toBe(true);
+    const gap = testLevel({ solids: [{ x: 0, y: 900, w: 2000, h: 100 }, { x: 800, y: 600, w: 150, h: 40 }, { x: 990, y: 600, w: 150, h: 40 }] });
+    expect(drop(970, gap).c.ground).toBe(true);
+  });
+  const onIsland = (r: ReturnType<typeof fly>) => r.events.filter(e => e.type === 'landed').length;
+  it('a hard touch on a tip: one hard landing at most, then it slides off; never landed, never rested on the island', () => {
+    const r = fly({ x: 1100 + 20, y: onTop - 6, vy: T.softLanding + 100, stamina: 50 }, {}, seconds(1.8), island);
+    expect(r.count('hardLanding')).toBeLessThanOrEqual(1);
+    expect(r.count('crash')).toBe(0);
+    expect(onIsland(r)).toBe(0);
+    expect(r.c.stamina).toBeLessThanOrEqual(50);
+    expect(r.c.y).toBeGreaterThan(onTop + 50);
+  });
+  it('steering toward the ledge while tipping does not hold it there: it still slides off', () => {
+    const r = fly({ x: 1100 + 20, y: onTop - 3, vy: 40, stamina: 50 }, { left: true }, seconds(1.5), island);
+    expect(onIsland(r)).toBe(0);
+    expect(r.c.y).toBeGreaterThan(onTop + 50);
+  });
+  it('pedalling toward the ledge from a tip: flying, so it tires and never rests or lands until its middle is over rock', () => {
+    const r = fly({ x: 1100 + 20, y: onTop - 3, vy: 40, stamina: 50 }, { left: true, up: true }, seconds(0.3), island);
+    expect(r.c.ground).toBe(false);
+    expect(r.c.stamina).toBeLessThan(50);
+  });
+  it('wedged: a skid tip on a ledge and the other side against a wall stands (it has nowhere to slide)', () => {
+    // a ledge end at x 1000 and a wall from x 1060: the 60 px gap between is narrower than the copter
+    const notch = testLevel({ solids: [{ x: 0, y: 900, w: 2000, h: 100 }, { x: 800, y: 600, w: 200, h: 40 }, { x: 1060, y: 0, w: 200, h: 900 }] });
+    const r = drop(1060 - W / 2, notch);
+    expect(r.c).toMatchObject({ ground: true, y: onTop, x: 1060 - W / 2 });
+  });
+  it('an island narrower than the copter holds it when its middle is over it', () => {
+    const post = testLevel({ solids: [{ x: 0, y: 900, w: 2000, h: 100 }, { x: 980, y: 600, w: 40, h: 40 }] });
+    expect(drop(1000, post).c.ground).toBe(true);
+    expect(drop(1035, post, seconds(2)).c.y).toBeGreaterThan(onTop + 100);
+  });
+});

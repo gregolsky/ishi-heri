@@ -24,7 +24,7 @@ function race(course: (typeof RACES)[number], from?: { x: number; y: number; pas
 }
 /**
  * A good pilot's time: the race line (grid path through every gate in order) at 500 px/s, between level cruise (397) and
- * flat out (745), plus 4 s on a pad for every 16 s of flying (one stamina bar at racing pace, docs/RACE.md).
+ * flat out (745), plus 4 s on a pad for every 25 s of flying (one stamina bar at racing pace, docs/RACE.md).
  */
 function estimate(course: (typeof RACES)[number]) {
   const race = course.race!;
@@ -35,7 +35,7 @@ function estimate(course: (typeof RACES)[number]) {
     p = c;
   }
   const flying = length / 500;
-  return Math.round(flying + 4 * Math.floor(flying / 16));
+  return Math.round(flying + 4 * Math.floor(flying / 25));
 }
 /**
  * Awkward spots to drop the racer: just above every floating island and beside the tip of every

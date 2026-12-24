@@ -107,6 +107,10 @@ describe('after a level, for two', () => {
     r.keys('Enter'); expect(r.b.get().nuggets).toBeLessThan(900); r.keys('Escape', 'Enter');
     expect(r.s.levelIndex).toBe(1); expect([Object.keys(r.s.world.gear[0]!), Object.keys(r.s.world.gear[1]!)]).toEqual([[expect.any(String)], [expect.any(String)]]);
   });
+  it('the workshop opens for each on what their own purse can buy', () => {
+    const r = rig(); r.b.set({ nuggets: 30, gear: {} }); r.clear([0, 0]); r.keys('Space', 'Enter'); expect(r.said).toHaveBeenLastCalledWith(expect.stringContaining('Fly on.'));
+    r.after.update(DEAF); r.keys('Space'); expect(r.said).toHaveBeenLastCalledWith(expect.stringMatching(/Fuwari: Workshop.*Light frame/));
+  });
   it('a failed level: both try again, or both leave', () => {
     const fail = () => { const r = rig(); r.s.world.done = true; r.s.world.failing = 1; r.s.world.stats.drowned = 99; r.s.world.mayLose = 0; r.after.update(0); return r; };
     const r = fail(), w = r.s.world; r.keys('Space', 'Enter'); expect(r.s.world).toBe(w); r.after.update(DEAF); r.keys('Space', 'Space'); expect(r.s.world).toBe(w); r.keys('Enter'); expect(r.s.world).not.toBe(w); expect(r.s.levelIndex).toBe(0);

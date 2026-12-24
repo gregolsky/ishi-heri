@@ -12,15 +12,34 @@ upgrades in a race. Everything here is new: names, courses and ideas.
 
 Measured with the game's own physics. Screen 960×540; copter box 116×100.
 
-- Flat out (full pedal, full lean): about 745 px/s, and stamina lasts 12.5 s.
-- Level cruise: about 397 px/s; stamina lasts 22 s.
+- Flat out (full pedal, full lean): about 745 px/s, and stamina lasts 25 s (burn 4 a second; it was 8 until 2026-12-24).
+- Level cruise: about 397 px/s; stamina lasts 44 s.
 - Exhausted: sinks at about 113 px/s.
 - A crash into a wall comes from 495 px/s, into the ground from 585 px/s.
 - Resting on a pad refills 25 stamina per second, so 4 s from empty.
 
 8 screens straight take only 11–12 s flat out, so the race is **two laps, out and back**: four legs of the same 8-screen
-course. A good pilot flies the race line at about 500 px/s and rests about 4 s for every 16 s of flying, which gives
-**70–75 s** on the five courses (`test/races.test.ts` computes this from the grid path through every gate).
+course. A good pilot flies the race line at about 500 px/s and rests about 4 s for every 25 s of flying, which gives
+**65–75 s** on the five courses (`test/races.test.ts` computes this from the grid path through every gate).
+
+### Why the burn is 4 (2026-12-24)
+With 8, a test pilot was at 6% after 27 s, gate 5 of 14, and the race became stop-and-go. Measured on the race line
+(grid path through every gate, pads where they lie, pedalling all the time, 1.5 s lost per stop, a stop only when the
+bar would not reach the next pad, then rest just enough): a lap is out and back, 14 gates.
+
+| burn | pilot | lap (s) | stops a lap | share resting |
+|---|---|---|---|---|
+| 8 | good (500 px/s) | 39–46 | 3–3.5 | 18% |
+| 8 | fast (650 px/s) | 29–35 | 1.5–3 | 17% |
+| 8 | sloppy (420 px/s, line 15% longer) | 54–61 | 3.5 | 19–20% |
+| **4** | good | 33–38 | 1–1.5 | 8–9% |
+| **4** | fast | 24–29 | 0.5–1.5 | 6–7% |
+| **4** | sloppy | 45–51 | 1.5–2 | 9–10% |
+
+Burn 3.5 gives the good line exactly one stop but only 5–7% resting; 5 still needs 1.5–2 stops on the good line. 4 is the
+round number: speed decides, a stop is a choice. The cautious autopilot racer (which rests at every pad below 65) went
+from 61–108 s a lap and 14–15% resting to 58–125 s and 7–9%; it is a safety proof, not a pilot. There are no medal or
+target times: only each pilot's best time is kept.
 
 ## Rules
 
@@ -34,7 +53,8 @@ course. A good pilot flies the race line at about 500 px/s and rests about 4 s f
   enough for both: a free vertical run of 260 px across a strip of copter width + 40.
 - **A crash costs time, never the race:** the copter comes back after 1 s at the centre of the last gate it passed, with
   its stamina but never less than 30, so crashing is no free refuel.
-- **Stamina is the decision:** flat out empties the bar in 12.5 s. Rest pads (the start, the mid-course hilltop and the far
+- **Stamina is the decision:** flat out empties the bar in 25 s, so a good line stops about once a lap, a sloppy one
+  more often (table below). Rest pads (the start, the mid-course hilltop and the far
   turn) refill it. There is no fruit: fruit only falls when a stone hits a tree, and races have no stone.
 - **Finish:** first through the last gate wins. The other pilot gets 30 s more to finish; after that no gate or finish counts.
   Equal times (to the game's tick, 1/60 s) are a "Draw", first place for both.
@@ -46,7 +66,7 @@ course. A good pilot flies the race line at about 500 px/s and rests about 4 s f
 ### Two racers on one computer
 The picture follows the leader. A racer more than 2000 px behind, out of the smallest picture, is brought to the
 last gate the leader passed, with 3 s added to their time for every gate this skips. A gate takes at most 2.2 s at racing pace and
-2.9 s with rests, so it never pays. Helped times are not saved as a best time. Once the leader has finished nobody is brought on:
+2.6 s with rests, so it never pays. Helped times are not saved as a best time. Once the leader has finished nobody is brought on:
 the picture goes on with the other racer, who has the usual 30 s.
 
 ## Course map format

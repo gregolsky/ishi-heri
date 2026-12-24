@@ -4,10 +4,11 @@ import { drawFailed } from '../src/app/failed';
 import { Layer } from '../src/app/layer';
 import { drawPause } from '../src/app/pause';
 import { WorkshopScene } from '../src/app/workshopScene';
+import { route } from '../src/app/route';
 import { nuggetAt } from '../src/app/nuggetFx';
 import { parsePurse, PurseStore } from '../src/app/purse';
 import { counted, COUNT_UP, levelLines, PAY_ROWS, table } from '../src/app/results';
-import { bars, BUTTONS, chosen, describeShop, onShelf, OPEN_SHOP, shopHit, shopKey, slotRect, stepShop, type Shop, type ShopAction } from '../src/app/workshop';
+import { bars, BUTTONS, chosen, describeShop, onShelf, openFor, OPEN_SHOP, shopHit, shopKey, slotRect, stepShop, type Shop, type ShopAction } from '../src/app/workshop';
 import { testLevel } from '../src/core/level';
 import { newWorld } from '../src/core/world';
 import { newStats, pilotStats } from '../src/core/stats';
@@ -30,6 +31,17 @@ describe('the workshop', () => {
     expect(walk(...past)).toMatchObject({ flying: true });
     expect(walk(...past, 'up').flying).toBe(false);
     expect(walk('back').flying).toBe(true);
+  });
+  it('opens on the first thing on the shelves the pilot can buy, a next stage too, and on Fly on when there is none', () => {
+    const shelves = SHELVES.flatMap((_, row) => onShelf(row)), full = Object.fromEntries(shelves.map(u => [u.id, u.prices.length]));
+    for (let nuggets = 0; nuggets <= 300; nuggets++) {
+      const s = openFor({ nuggets, gear: {} }), first = shelves.find(u => u.prices[0]! <= nuggets);
+      expect(s.flying ? undefined : chosen(s), `${nuggets}`).toBe(first);
+    }
+    const u = shelves.find(u => u.prices.length > 1)!, rest = { ...full, [u.id]: 1 };
+    expect(chosen(openFor({ nuggets: u.prices[1]!, gear: rest }))).toBe(u);
+    expect(openFor({ nuggets: u.prices[1]! - 1, gear: rest }).flying).toBe(true);
+    expect(openFor({ nuggets: 9999, gear: full }).flying).toBe(true);
   });
   it('left and right go round a shelf; a shorter shelf keeps the focus on it', () => {
     expect(walk('left').col).toBe(onShelf(0).length - 1);
@@ -260,6 +272,23 @@ describe('after a level', () => {
     after.key('Enter'); after.key('Enter'); after.key('Enter'); after.click(slot.x + 5, slot.y + 5);
     expect(purse.get()).toEqual({ nuggets: 500, gear: {} });
     after.update(DEAF); after.key('Enter'); expect(purse.get().gear).toEqual({ [UPGRADES[0]!.id]: 1 });
+  });
+  it('after buying the focus stays, though the money is gone', () => {
+    const { after, clear, purse, open } = setup(), first = UPGRADES[0]!;
+    purse.set({ nuggets: first.prices[0]!, gear: {} }); clear(0); open();
+    after.key('Enter'); expect(purse.get()).toEqual({ nuggets: 0, gear: { [first.id]: 1 } });
+    after.key('Enter'); expect(after.on).toBe(true); // still on it, not on Fly on
+  });
+  it('Enter hammered on from the results neither buys nor flies on, rich or poor, until it pauses', () => {
+    for (const nuggets of [500, 0]) {
+      const { session, after, clear, purse } = setup();
+      purse.set({ nuggets, gear: {} }); clear(0);
+      for (let i = 0; i < 20; i++) { after.key('Enter'); after.update(0.2); }
+      expect([session.levelIndex, purse.get()]).toEqual([0, { nuggets, gear: {} }]);
+      after.update(DEAF); after.key('Enter');
+      expect(nuggets ? purse.get().gear : session.levelIndex).toEqual(nuggets ? { [UPGRADES[0]!.id]: 1 } : 1);
+    }
+    expect(route({ code: 'Enter', repeat: true } as never, { pause: false, after: true, intro: false, stranded: false }).go).toBeNull(); // held down
   });
   it('Space goes on from the results like Enter', () => {
     const { after, clear, quits } = setup(1);

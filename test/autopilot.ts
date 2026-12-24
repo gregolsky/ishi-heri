@@ -1,5 +1,5 @@
 import { blockers, hitAny } from '../src/core/collide';
-import { IDLE, submerged, type Copter, type PilotInput } from '../src/core/copter';
+import { IDLE, submerged, tipping, type Copter, type PilotInput } from '../src/core/copter';
 import { boxAt, clamp, contains, type Point, type Rect } from '../src/core/geom';
 import { caveByNumber, padCentre, type Cave, type Level, type Weight } from '../src/core/level';
 import { isLeaving, waitX } from '../src/core/passengers';
@@ -201,6 +201,11 @@ export function autopilot(w: World, c: Copter, cave: Cave, shun = false): PilotI
   const resting = c.ground || (submerged(c, waterNow(w.level, w.t), T) > 0 && gaining && (c.vy >= 0 || c.stamina < until - Math.min(15, until / 3)));
   if ((resting && c.stamina < until) || (c.ground && onPad(c, cave, T))) return IDLE;
   if (c.stamina < tired(T)) {
+    // worn out over a ledge's end: drift in while sinking, so it rests on the ledge rather than sliding off its edge
+    const rocks = blockers(w.level), x0 = c.x - T.copter.w / 2, x1 = c.x + T.copter.w / 2, bottom = c.y + T.copter.h / 2;
+    const top = Math.min(...rocks.filter(r => r.x < x1 && r.x + r.w > x0 && r.y >= bottom - 1).map(r => r.y));
+    const tip = Number.isFinite(top) ? tipping({ x: c.x, y: top - T.copter.h / 2 }, rocks, T) : 0;
+    if (tip) return fly(w, c, -tip * CRUISE.x / 4, LAND.sink);
     // worn out in an updraft: it would hold the copter up forever with no ground to rest on, so drift out sideways
     const up = w.level.wind.find(z => z.ay < 0 && contains(z.area, c));
     if (!up) return fly(w, c, 0, LAND.sink, true);

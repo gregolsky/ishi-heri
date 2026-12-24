@@ -143,11 +143,12 @@ describe('standings', () => {
 });
 
 describe('stamina in a race', () => {
-  it('keeps the short bar that a rest fills in full (the level rework of 2026-12-24 is not for courses)', () => {
+  // 2026-12-24: tire 8 -> 4, a bar is 25 s flat out, so a good line stops about once a lap (docs/RACE.md)
+  it('keeps the bar that a rest fills in full (the level rework of 2026-12-24 is not for courses)', () => {
     const w = newWorld(course(), ['a'], T);
-    expect(w.T.stamina).toEqual({ max: 100, tire: 8, rest: 25, restTo: 100, exhaustedLift: 0.4, floatRest: 0.2 });
+    expect(w.T.stamina).toEqual({ max: 100, tire: 4, rest: 25, restTo: 100, exhaustedLift: 0.4, floatRest: 0.2 });
     expect(newWorld(course(), ['a'], T).T).toBe(w.T);
-    expect(w.T.weather.ashBurn * w.T.stamina.tire).toBe(6);
+    expect(w.T.weather.ashBurn * w.T.stamina.tire).toBe(3);
   });
   it('so its stamina bar has no rest notch; a level\'s bar marks where resting stops', () => {
     expect(restNotch(newWorld(course(), ['a'], T).T)).toBeNull();

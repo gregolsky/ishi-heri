@@ -8,6 +8,12 @@ import { keyAction, type Key, type Rect } from './menu';
 export interface Shop { row: number; col: number; flying: boolean; note: string }
 export const OPEN_SHOP: Shop = { row: 0, col: 0, flying: false, note: '' };
 
+/** The workshop as it opens: on the first thing on the shelves this purse can buy, or on Fly on. */
+export function openFor(purse: Purse): Shop {
+  const u = SHELVES.flatMap((_, row) => onShelf(row)).find(u => buy(purse, u));
+  return u ? { ...OPEN_SHOP, row: SHELVES.indexOf(u.shelf), col: onShelf(SHELVES.indexOf(u.shelf)).indexOf(u) } : { ...OPEN_SHOP, flying: true };
+}
+
 export type ShopAction = Key | 'sell' | { item: number } | { button: Button };
 export type Button = 'buy' | 'sell' | 'fly';
 

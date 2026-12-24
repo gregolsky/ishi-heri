@@ -8,7 +8,7 @@ import { PASSENGER_STATES, type Fruit, type Passenger, type Ptero, type Stone, t
  * The number of this protocol, in `hello` and `welcome`. Raise it with any change to a message, a shared field, an event or
  * an upgrade: builds with different numbers tell their players so instead of dropping each other's messages in silence.
  */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 
 /** The world fields the host shares as they are. */
 export const SHARED_FIELDS = ['t', 'copters', 'passengers', 'stone', 'fruit', 'ptero', 'score', 'delivered', 'done', 'failing', 'nextFare', 'skipped', 'mayLose', 'stats', 'gear'] as const;

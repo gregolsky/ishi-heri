@@ -34,6 +34,8 @@ export const TUNING = {
   tiltRate: 140,
   levelRate: 180,
   landTilt: 20,
+  /** A copter touching rock only past its middle slides off the edge (user, 2026-12-24): this lean, this push (px/s²). */
+  edge: { tilt: 12, push: s(60) },
   /** A perfect landing: touchdown at most this fast (px/s) and this many degrees off level. Counted in the level stats. */
   perfectLanding: { speed: s(25), tilt: 5 },
   /** A waiting passenger turns impatient after this many seconds' worth of fare decay (counted in the level stats). */
@@ -44,8 +46,8 @@ export const TUNING = {
    * `restTo`, never lowering a fuller bar: the rest comes from the tree's fruit (user, 2026-12-24). Hits are shares of the bar.
    */
   stamina: { max: 100, tire: 2.5, rest: 1.5, restTo: 34, exhaustedLift: 0.4, floatRest: 0.5 },
-  /** Races keep the short bar that a rest fills in full (no trees on a course). */
-  raceStamina: { max: 100, tire: 8, rest: 25, restTo: 100, exhaustedLift: 0.4, floatRest: 0.2 },
+  /** Races keep a bar that a rest fills in full (no trees on a course): 25 s flat out, about one stop a lap (docs/RACE.md). */
+  raceStamina: { max: 100, tire: 4, rest: 25, restTo: 100, exhaustedLift: 0.4, floatRest: 0.2 },
   /** Extra weight as a share of the empty copter. */
   weight: { light: 0.15, normal: 0.25, heavy: 0.4, stone: 0.3 },
 

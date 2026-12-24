@@ -43,12 +43,16 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   from a fuller bar; a fruit from the tree fills the bar at once (user, 2026-12-24: as in the original, the stone and the
   tree are what keeps you flying; measured: with rest 3 and half a bar a fetch never paid, see variant A). Every level from 07 on has a stone and a tree; levels stay winnable on rests alone. A crashed copter comes back
   with what it had, or 34 if that was less. Hits (hard landings 15, the pterodactyl 15, lightning 60) are shares of the
-  bar as before; falling ash burns 0.75 times the pedalling rate, only while pedalling in the open. Races keep the old short bar that a rest fills in full
-  (12.5 s, refilling 25 a second; `raceStamina`).
+  bar as before; falling ash burns 0.75 times the pedalling rate, only while pedalling in the open. Races keep a bar that a rest fills in full
+  (25 s flat out, refilling 25 a second; `raceStamina`, see docs/RACE.md).
 - The tree (validator, `treeProblems`): no rock over the canopy unless 400 px above it, the canopy widened by a copter on
   the side it is thrown from; the fruit lands dry on rock; waiting passengers stand at least 280 px from the trunk; the
   stone lies off the pads with room to land beside it, a short flight from the tree; with rising water both stay dry 90 s.
 - Crashing (too fast into rock) drops the passenger, who walks home; the copter respawns at the start.
+- **No standing on a skid tip** (user, 2026-12-24). A copter whose middle is past the end of the rock it touches is not
+  landed: it leans 12° toward the gap, is pushed off (`edge` in tuning) and falls clear, with no rest, boarding or
+  delivery on the way. It is not a crash or a hard landing. Adjoining rocks are one ground; a gap between two skid ends,
+  or a post under the middle, holds it; a copter wedged against a wall on the gap side stands (`tipping` in copter.ts).
 - Only a fall at nearly terminal speed crashes: the landing-crash speed is s(130), just under terminal fall speed (s(133), about 600 px/s). Shorter drops are hard landings (over s(55)), which cost stamina and a tip. The wall crash speed is unchanged.
 - Wind pushes only a copter in the air: one resting on the ground or a pad stays put, so a pad may sit in a wind area. Wind pushes it again the moment it lifts off.
 - The stone (Space since 2026-12-20, see Controls): land beside it and press the key to pick it up, again to drop or, leaning, throw it. It knocks out the pterodactyl and shakes fruit from the tree.
@@ -172,6 +176,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   and 7 ms in the workshop in headless Firefox (a level: 18 ms).
 - **Workshop** (`app/workshop.ts` logic, `workshopScene.ts` drawing): arrows move, Enter buys, X sells back at the price paid
   (default), Esc jumps to Fly on; while waiting for the other pilot it asks "Leave?", and a second Esc leaves; the mouse works too.
+  It opens on the first thing on the shelves the pilot can buy (a next stage too), or on Fly on when there is none.
 - **Upgrades** (`core/upgrades.ts`): one table entry each, with one effect on the pilot's own copy of the tuning (`tuningOf`).
   To add one: an entry there and its icon in `app/gearArt.ts`.
 

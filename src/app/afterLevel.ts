@@ -15,7 +15,7 @@ import type { Sound } from './soundData';
 import { COUNT_UP, drawResults } from './results';
 import { asked, missing, MOUSE, stepShared, stoneKey, whoPressed, type Crew, type Shared } from './seats';
 import type { SpriteRenderer } from './spriteRender';
-import { describeShop, OPEN_SHOP, shopHit, shopKey, stepShop, type Shop, type ShopAction } from './workshop';
+import { describeShop, openFor, shopHit, shopKey, stepShop, type Shop, type ShopAction } from './workshop';
 import { WorkshopScene } from './workshopScene';
 
 /** Seconds a screen that comes up in mid-flight ignores keys: Enter also works the stone, and may still be on its way. */
@@ -193,7 +193,7 @@ export class AfterLevel {
   /** The purse of whoever is in the workshop: of two pilots here, each in turn. */
   private get customer() { return this.crew && this.turn ? this.crew.purse : this.purse; }
   private openShop(turn: 0 | 1) {
-    this.turn = turn; this.shop = OPEN_SHOP; this.opened = this.t; this.sure = false;
+    this.turn = turn; this.shop = openFor(this.customer.get()); this.opened = this.t; this.sure = false;
     this.say(`${this.crew ? `${this.crew.names[turn]}: ` : ''}Workshop. ${this.shelf(this.shop, this.customer.get())}`);
   }
   /** What a screen reader hears of the workshop, with the customer's own stone key. */
@@ -201,7 +201,8 @@ export class AfterLevel {
 
   private act(a: ShopAction) {
     if (this.session.stranded) { if (a === 'ok') this.quit(); return; }
-    if (this.ready || this.t - this.opened < DEAF) return; // the Enter that opened it, pressed twice, must not buy
+    if (this.ready) return;
+    if (this.t - this.opened < DEAF) { if (a === 'ok') this.opened = this.t; return; } // the Enter that opened it, pressed again and again, must not buy or fly on
     const purse = this.customer, before = purse.get(), s = stepShop(this.shop!, a, before);
     this.shop = s.shop; this.play(shopSound(before, s));
     if (s.purse !== before) { purse.set(s.purse); if (!this.turn) this.session.gear = fitted(s.purse); }
