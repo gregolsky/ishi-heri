@@ -8,6 +8,9 @@ import { isFailed, needed, tally } from '../src/core/goal';
 import { caveByNumber, padCentre, testLevel, type Level } from '../src/core/level';
 import { pilotStats } from '../src/core/stats';
 import { copterById, newWorld, stepWorld, type World } from '../src/core/world';
+import { levelFromTiled, type TiledMap } from '../src/level/tiled';
+import { LEVELS } from '../src/level/levels';
+import { validateLevel } from '../src/level/validate';
 import { decode } from '../src/net/protocol';
 import { HostSession } from '../src/net/session';
 import { H, input, seconds, T } from './helpers';
@@ -30,6 +33,34 @@ describe('how many must be delivered: 85 %', () => {
     const two = newWorld(level(4), ['a', 'b'], T);
     expect(tally(two)).toEqual({ total: 8, need: 7, spare: 1 });
     expect(tally({ ...two, skipped: 2 })).toEqual({ total: 6, need: 6, spare: 0 });
+  });
+});
+
+describe('a level that allows losses of its own (`mayLose`)', () => {
+  const LEARNING = ['First Flight', 'Step Up', 'First Splash'];
+  /** Everyone out one by one: the first `losses` are lost, the rest are home. */
+  const fly = (lv: Level, losses: number) => {
+    const w = newWorld(lv, ['a'], T); w.nextFare = lv.fares.length; w.stats.drowned = losses; // a fall counts the same (fall.test.ts)
+    pilotStats(w.stats, 0).delivered = w.delivered = lv.fares.length - losses;
+    step(w, T.failShow + 0.1); return w;
+  };
+  it('the first three levels: one lost is cleared, two fail; the fourth and later as before', () => {
+    expect(LEVELS.slice(0, 3).map(l => l.name)).toEqual(LEARNING);
+    for (const [i, lv] of LEVELS.entries()) {
+      const n = lv.fares.length, may = i < 3 ? 1 : n - needed(n, T);
+      expect(tally(newWorld(lv, ['a'], T)), lv.name).toEqual({ total: n, need: n - may, spare: may });
+      expect([isFailed(fly(lv, may)), isFailed(fly(lv, may + 1))], lv.name).toEqual([false, true]);
+    }
+  });
+  it('is no bonus on top of the 85 %: the larger of the two counts, so two pilots may lose what they could before', () => {
+    for (const lv of LEVELS.slice(0, 3)) expect(tally(newWorld(lv, ['a', 'b'], T)).spare).toBe(1);
+    expect(tally(newWorld(level(20, { mayLose: 1 }), ['a'], T)).spare).toBe(3);
+  });
+  it('is read from the map; the validator wants a whole number that leaves somebody to deliver', () => {
+    const map = (value?: number): TiledMap => ({ width: 100, height: 50, tilewidth: 20, tileheight: 20, layers: [{ type: 'objectgroup', name: 'things', objects: [{ id: 1, name: 'start', x: 1, y: 1, width: 0, height: 0 }] }], properties: [{ name: 'fares', value: '1-2' }, ...(value === undefined ? [] : [{ name: 'mayLose', value }])] });
+    expect([levelFromTiled(map(1), 'm').mayLose, levelFromTiled(map(), 'm').mayLose]).toEqual([1, undefined]);
+    const wrong = (mayLose?: number) => validateLevel(level(4, { mayLose }), T).filter(p => p.startsWith('mayLose'));
+    expect([undefined, 1, 3].flatMap(wrong)).toEqual([]); for (const bad of [0, -1, 1.5, NaN, 4]) expect(wrong(bad), String(bad)).toHaveLength(1);
   });
 });
 

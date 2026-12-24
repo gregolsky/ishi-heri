@@ -26,7 +26,7 @@
      "type": "",
      "x": 0,
      "y": 900,
-     "width": 620,
+     "width": 740,
      "height": 540,
      "rotation": 0,
      "visible": true
@@ -157,9 +157,9 @@
      "id": 12,
      "name": "",
      "type": "",
-     "x": 620,
+     "x": 740,
      "y": 1240,
-     "width": 920,
+     "width": 800,
      "height": 200,
      "rotation": 0,
      "visible": true
@@ -168,9 +168,9 @@
      "id": 13,
      "name": "",
      "type": "",
-     "x": 700,
+     "x": 800,
      "y": 1240,
-     "width": 760,
+     "width": 660,
      "height": 200,
      "rotation": 0,
      "visible": true
@@ -237,9 +237,9 @@
      "id": 16,
      "name": "1",
      "type": "",
-     "x": 200,
+     "x": 20,
      "y": 800,
-     "width": 400,
+     "width": 360,
      "height": 100,
      "rotation": 0,
      "visible": true
@@ -293,7 +293,7 @@
      "id": 20,
      "name": "tree",
      "type": "",
-     "x": 80,
+     "x": 690,
      "y": 900,
      "width": 0,
      "height": 0,
@@ -305,7 +305,7 @@
      "id": 21,
      "name": "stone",
      "type": "",
-     "x": 2100,
+     "x": 540,
      "y": 900,
      "width": 0,
      "height": 0,
@@ -349,7 +349,7 @@
      "visible": true,
      "polyline": [
       {
-       "x": 640,
+       "x": 840,
        "y": 560
       },
       {

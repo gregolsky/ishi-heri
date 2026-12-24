@@ -46,6 +46,8 @@ export interface Level {
   fares: Fare[];
   /** How many passengers may wait at once (co-op: one more per extra copter); a passenger due beyond that holds. Default 2. */
   maxWaiting?: number;
+  /** How many passengers may be lost here whatever the 85 % rule says (goal.ts): the levels where new players learn to land. */
+  mayLose?: number;
   /** Weather in spells (weather.ts); none when missing. */
   weather?: WeatherSpec;
   /** A race course instead of a level with fares. */

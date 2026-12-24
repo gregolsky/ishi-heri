@@ -1,4 +1,4 @@
-# Network protocol, number 2
+# Network protocol, number 3
 
 How the two browsers of a co-op game talk. The code is `src/net`; the tests are `test/net`, `peer`, `link` and `trystero.test.ts`.
 
@@ -7,6 +7,7 @@ a message, a shared field, an event or an upgrade.** A different number, or none
 both sides are told "The other player has another version", and nothing else in that message is read. (A build from before the
 number existed has no such words: it only shows that nobody comes.)
 
+Number 3 (2026-12-24): the event `passengerFell` (passenger, weight, x, y) and the count `fell` in `stats`.
 Number 2 (2026-12-23): the races (`passed` and `finish` in a flight), failed levels and the shared fields that came with them.
 
 ## Channel

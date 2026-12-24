@@ -11,7 +11,7 @@
  "tileheight": 20,
  "compressionlevel": -1,
  "nextlayerid": 7,
- "nextobjectid": 22,
+ "nextobjectid": 25,
  "tilesets": [],
  "layers": [
   {
@@ -151,6 +151,28 @@
      "height": 40,
      "rotation": 0,
      "visible": true
+    },
+    {
+     "id": 13,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 680,
+     "width": 320,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 14,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 720,
+     "width": 240,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
     }
    ],
    "opacity": 1,
@@ -165,7 +187,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 13,
+     "id": 15,
      "name": "",
      "type": "",
      "x": 520,
@@ -176,7 +198,7 @@
      "visible": true
     },
     {
-     "id": 14,
+     "id": 16,
      "name": "",
      "type": "",
      "x": 600,
@@ -210,7 +232,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 15,
+     "id": 17,
      "name": "4",
      "type": "",
      "x": 700,
@@ -221,7 +243,7 @@
      "visible": true
     },
     {
-     "id": 16,
+     "id": 18,
      "name": "3",
      "type": "",
      "x": 20,
@@ -232,7 +254,7 @@
      "visible": true
     },
     {
-     "id": 17,
+     "id": 19,
      "name": "1",
      "type": "",
      "x": 100,
@@ -243,7 +265,7 @@
      "visible": true
     },
     {
-     "id": 18,
+     "id": 20,
      "name": "2",
      "type": "",
      "x": 1180,
@@ -266,11 +288,11 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 19,
-     "name": "stone",
+     "id": 21,
+     "name": "tree",
      "type": "",
-     "x": 1180,
-     "y": 700,
+     "x": 220,
+     "y": 680,
      "width": 0,
      "height": 0,
      "rotation": 0,
@@ -278,7 +300,19 @@
      "point": true
     },
     {
-     "id": 20,
+     "id": 22,
+     "name": "stone",
+     "type": "",
+     "x": 40,
+     "y": 680,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 23,
      "name": "start",
      "type": "",
      "x": 260,
@@ -302,7 +336,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 21,
+     "id": 24,
      "name": "",
      "type": "",
      "x": 0,

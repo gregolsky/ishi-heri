@@ -89,9 +89,9 @@ const LATE = 0.3;
 
 /**
  * The weather's touch on one copter for a tick, run wherever that copter is flown (host or guest), before its flight:
- * rain soaks it and ice builds on it (`soak`, extra weight), ash burns stamina, lightning strikes. Shelter stops all four.
+ * rain soaks it and ice builds on it (`soak`, extra weight), ash burns stamina while it pedals, lightning strikes. Shelter stops all four.
  */
-export function stepWeather(c: Copter, level: Level, T: Tuning, t: number, ev: Events): void {
+export function stepWeather(c: Copter, level: Level, T: Tuning, t: number, ev: Events, pedalling = false): void {
   const w = weatherAt(level, T, t);
   if (!w) return;
   const W = T.weather, dt = T.dt, open = !sheltered(level, c.x, c.y - T.copter.h / 2), full = w.phase === 'full' && open;
@@ -101,7 +101,7 @@ export function stepWeather(c: Copter, level: Level, T: Tuning, t: number, ev: E
     else if (c.ground) c.soak = Math.max(0, c.soak - W.shedLanded * dt);
     else if (!open) c.soak = Math.max(0, c.soak - W.shedShelter * dt);
   }
-  if (w.kind === 'ash' && full) c.stamina = Math.max(0, c.stamina - W.ashBurn * w.strength * dt);
+  if (w.kind === 'ash' && full && pedalling) c.stamina = Math.max(0, c.stamina - W.ashBurn * T.stamina.tire * w.strength * dt);
   if (w.kind === 'storm' && w.phase === 'full') for (const s of strikesOf(level, T, w.spell)) {
     // once per strike, on the first tick at or after it: a guest's clock is set back or ahead a little by every snapshot
     if (s.at <= c.struck || t < s.at || t >= s.at + LATE) continue;

@@ -131,6 +131,19 @@ In the laptop's low-power profile (0.8-1.0 GHz of 4.9 even under load, other wor
 The first version drew at full detail and took 37 ms at 1/3 in Vine Tunnels. What helped: the world on its own canvas that the browser
 shrinks, drawn at two thirds below half size; pictures kept shrunk; every second dot. What did not: a separate canvas for the land.
 
+### Tall levels, smaller than 1/3 (2026-12-24)
+
+Same way of measuring, balanced profile, sound on; one copter above the top pad, the other at the lowest water or pad.
+
+| Level | size | ms / late | | Level | size | ms / late |
+|---|---|---|---|---|---|---|
+| Long Haul | 0.24 | 7.8 / 1.4 % | | Meltwater Shaft | 0.22 | 7.6 / 0 % |
+| The Stone and the Tree | 0.27 | 8.2 / 0 % | | Monsoon, rain | 0.26 | 10.3 / 0 % |
+| Heavy Load | 0.24 | 7.9 / 0.8 % | | Whiteout, blizzard | 0.29 | 9.5 / 0 % |
+| Flash Flood | 0.24 | 7.9 / 0.3 % | | The Chimney, roof to floor | 0.16 | 12.1 / 0 % |
+
+Below 1/4 the world is drawn at half detail (`TINY`), which still is more than a 1920 px wide screen can show.
+
 ## Co-op network (headless, both on this machine, 20 s, both copters flying)
 
 | Pair | connect | host sends | guest sends |

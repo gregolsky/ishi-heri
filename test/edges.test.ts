@@ -31,10 +31,10 @@ describe('money', () => {
 
 describe('after a crash', () => {
   const crashed = () => { const w = riding(); Object.assign(w.copters[0]!, { y: 700, vy: T.crashSpeed * 3, ground: false, stamina: 5 }); while (!run(w, 1).some(e => e.type === 'crash')); return w; };
-  it('the copter comes back at the start, rested and protected for a moment', () => {
+  it('the copter comes back at the start, rested up to restTo and protected for a moment', () => {
     const w = crashed(), c = w.copters[0]!;
     while (c.dead > 0) run(w, 1);
-    expect(c).toMatchObject({ x: w.level.start.x, stamina: T.stamina.max, hurt: T.invulnerableTime });
+    expect(c).toMatchObject({ x: w.level.start.x, stamina: T.stamina.restTo, hurt: T.invulnerableTime });
   });
   it('the dropped rider is back on their pad after the respawn delay, not before', () => {
     const w = crashed(), p = w.passengers[0]!;

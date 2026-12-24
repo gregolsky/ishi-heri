@@ -65,10 +65,13 @@ function crash(c: Copter, T: Tuning, ev: Events): boolean {
   return true;
 }
 
-/** Where a crashed copter comes back, and with how much stamina. */
+/** Resting refills up to restTo, and never takes from a fuller bar. */
+const rest = (c: Copter, T: Tuning, by: number) => { if (c.stamina < T.stamina.restTo) c.stamina = Math.min(T.stamina.restTo, c.stamina + by); };
+
+/** Where a crashed copter comes back, and the least stamina it comes back with (it keeps more if it had more). */
 export type Home = Point & { stamina: number };
 function respawn(c: Copter, home: Home, T: Tuning) {
-  Object.assign(c, { x: home.x, y: home.y, vx: 0, vy: 0, ang: 0, stamina: home.stamina, ground: false, dead: 0, soak: 0, hurt: T.invulnerableTime });
+  Object.assign(c, { x: home.x, y: home.y, vx: 0, vy: 0, ang: 0, stamina: Math.max(c.stamina, home.stamina), ground: false, dead: 0, soak: 0, hurt: T.invulnerableTime });
 }
 
 /** Share of the copter's height under water, 0..1. */
@@ -85,7 +88,7 @@ export function submerged(c: Copter, water: readonly Rect[], T: Tuning): number 
  * letting go levels it out. Lands on a soft, upright touch; crashes on a fast hit.
  * `water`, `wind`: the level's water and wind as they are now (water.ts waterNow, weather.ts windNow); `home`: default the level's start, rested.
  */
-export function stepCopter(c: Copter, inp: PilotInput, level: Level, T: Tuning, ev: Events, water: readonly Rect[] = level.water, wind: readonly Wind[] = level.wind, home: Home = { ...level.start, stamina: T.stamina.max }): void {
+export function stepCopter(c: Copter, inp: PilotInput, level: Level, T: Tuning, ev: Events, water: readonly Rect[] = level.water, wind: readonly Wind[] = level.wind, home: Home = { ...level.start, stamina: T.stamina.restTo }): void {
   const dt = T.dt;
   c.wait = Math.max(0, c.wait - dt);
   if (!isAlive(c)) {
@@ -108,14 +111,14 @@ export function stepCopter(c: Copter, inp: PilotInput, level: Level, T: Tuning, 
   let ax = inp.up ? lift * Math.sin(rad) : 0, ay = T.gravity * (unwind ? 1 + T.unwind : 1), drag = 1;
   if (parked) { ax = 0; c.vx *= T.groundFriction; }
   if (inp.up) { ay -= lift * Math.cos(rad); c.stamina = Math.max(0, c.stamina - T.stamina.tire * dt); }
-  else if (c.ground) c.stamina = Math.min(T.stamina.max, c.stamina + T.stamina.rest * dt);
+  else if (c.ground) rest(c, T, T.stamina.rest * dt);
 
   // Wind pushes only a copter in the air, so one resting on a pad stays parked.
   if (!c.ground) for (const w of wind) if (contains(w.area, c)) { ax += w.ax * T.windPush; ay += w.ay; }
   const f = submerged(c, water, T);
   if (f > 0) {
     ay -= T.gravity * T.water.buoyancy * f; drag += T.water.drag * f;
-    if (!inp.up) c.stamina = Math.min(T.stamina.max, c.stamina + T.stamina.rest * T.stamina.floatRest * dt);
+    if (!inp.up) rest(c, T, T.stamina.rest * T.stamina.floatRest * dt);
   }
   c.vx += (ax - c.vx * T.dragX * drag) * dt;
   c.vy += (ay - c.vy * T.dragY * drag) * dt;

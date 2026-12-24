@@ -82,6 +82,28 @@ describe('landing and crashing', () => {
   });
   it('resting on the ground restores stamina', () => expect(fly({ y: restY, ground: true, stamina: 10 }, {}, seconds(1)).c.stamina).toBeCloseTo(10 + T.stamina.rest, 0));
 
+  // Stamina rework (user, 2026-12-24): a long bar, but resting only gets a pilot back to a third of it; fruit does the rest.
+  describe('stamina: a long bar that resting only partly refills', () => {
+    it('a full bar lasts about 40 s of pedalling', () => expect(T.stamina.max / T.stamina.tire).toBeCloseTo(40, 0));
+    it('resting refills slowly, up to restTo, about a third of the bar', () => {
+      expect(T.stamina.restTo / T.stamina.max).toBeCloseTo(1 / 3, 1);
+      expect(fly({ y: restY, ground: true, stamina: 0 }, {}, seconds(3)).c.stamina).toBeLessThan(T.stamina.restTo);
+      expect(fly({ y: restY, ground: true, stamina: 0 }, {}, seconds(60)).c.stamina).toBeCloseTo(T.stamina.restTo, 5);
+    });
+    it('resting never lowers a bar above restTo', () => expect(fly({ y: restY, ground: true, stamina: 80 }, {}, seconds(5)).c.stamina).toBe(80));
+    it('floating refills only up to restTo too', () => expect(fly({ y: 700, stamina: 0 }, {}, seconds(120), testLevel({ water: [{ x: 0, y: 760, w: 2000, h: 140 }] })).c.stamina).toBeCloseTo(T.stamina.restTo, 0));
+    // user, 2026-12-24 (variant A): the fruit has to pay for the fetch, so it fills the bar, and resting is slower
+    it('a fruit fills the whole bar; resting back to restTo takes over 20 s', () => {
+      expect(T.tree.fruitRefill).toBe(T.stamina.max);
+      expect(T.stamina.restTo / T.stamina.rest).toBeGreaterThan(20);
+    });
+    it('a crashed copter comes back with what it had, or restTo if that was less: crashing is no way to a full bar', () => {
+      const r = fly({ y: 500, dead: T.dt / 2, stamina: 10 }, {}, 1);
+      expect(r.c.stamina).toBe(T.stamina.restTo);
+      expect(fly({ y: 500, dead: T.dt / 2, stamina: 70 }, {}, 1).c.stamina).toBe(70);
+    });
+  });
+
   // Bug in the mockup: steering while parked leaned the copter past the landing limit, so it bounced
   // on its own skids every tick and lost stamina as if it had landed hard.
   it('bug: steering while parked neither leans nor costs stamina', () => {
@@ -127,7 +149,7 @@ describe('water and wind', () => {
     expect(c.y + H / 2).toBeLessThan(900);
     expect(c.crashes).toBe(0);
   });
-  it('floating restores stamina, so water is never a dead end', () => expect(fly({ y: 700, stamina: 0 }, {}, seconds(10), lagoon).c.stamina).toBeGreaterThan(30));
+  it('floating restores stamina, so water is never a dead end', () => expect(fly({ y: 700, stamina: 0 }, {}, seconds(10), lagoon).c.stamina).toBeGreaterThan(5));
   it('an updraft pushes the copter up', () => {
     const windy = testLevel({ wind: [{ area: { x: 0, y: 0, w: 2000, h: 900 }, ax: 0, ay: -T.gravity * 2 }] });
     expect(fly({ y: 500 }, {}, 30, windy).c.vy).toBeLessThan(0);

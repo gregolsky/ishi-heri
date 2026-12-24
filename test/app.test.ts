@@ -1,12 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { follow, shake } from '../src/app/camera';
 import { KEY_SETS, KeyboardInput } from '../src/app/keyboard';
 import { FixedStep } from '../src/app/loop';
 import { levelFromQuery } from '../src/app/query';
 import { minimap } from '../src/app/minimap';
-import { drawHud, gearRefused } from '../src/app/debugRender';
-import { FLY_HINT, Hints, STONE_HINT } from '../src/app/hints';
-import { hintY } from '../src/app/cards';
+import { drawHud, gearRefused, title } from '../src/app/debugRender';
+import { FLY_HINT, Hints, REST_HINT, REST_TREE_HINT, RestHint, STONE_HINT } from '../src/app/hints';
 import { route, type Now } from '../src/app/route';
 import { levelLines } from '../src/app/results';
 import { fareCount } from '../src/core/passengers';
@@ -158,8 +157,35 @@ describe('help on the first flight', () => {
     expect(new Hints().update(w, 0, false)).toBeNull();
   });
   it('a race shows none', () => expect(new Hints().update(newWorld(course(), ['a'], T), 0, true)).toBeNull());
-  it('keeps off the copter wherever it is on the screen', () => {
-    for (let y = 0; y <= 540; y += 5) { const top = hintY(y) - 8, bottom = top + 54; expect(bottom < y - 75 || top > y + 75, `copter at ${y}`).toBe(true); }
+  describe('an empty bar', () => {
+    const start = (level = lv) => { const w = newWorld(level, ['a', 'b'], T); w.copters[0]!.stamina = 0; return w; };
+    const run = (h: RestHint, w: ReturnType<typeof start>, s: number, up: boolean | ((i: number) => boolean), by = 0) => { let r: readonly string[] | null = null; for (let i = 0; i < seconds(s); i++) { w.copters[0]!.stamina += by * T.dt; r = h.update(w, 0, typeof up === 'boolean' ? up : up(i)); } return r; };
+    it('asks to rest once the pilot has pedalled on it for a second, for as long as they go on, and stops when they rest', () => {
+      const h = new RestHint(), w = start();
+      expect(run(h, w, 0.9, true)).toBeNull(); expect(run(h, w, 0.2, true)).toBe(REST_HINT); expect(run(h, w, 120, true)).toBe(REST_HINT);
+      expect(run(h, w, 0.4, false, 3)).toBe(REST_HINT); expect(run(h, w, 0.3, false, 3)).toBeNull();
+    });
+    it('tapping the pedal counts as pedalling, and the short rests between the taps do not end it', () => {
+      const h = new RestHint(), w = start(), tap = (i: number) => i % 20 < 10;
+      expect(run(h, w, 3, tap)).toBe(REST_HINT);
+      for (let i = 0; i < 600; i++) { const up = tap(i); w.copters[0]!.stamina = up ? 0 : w.copters[0]!.stamina + 3 * T.dt; expect(h.update(w, 0, up)).toBe(REST_HINT); }
+    });
+    it('not for who rests, falls or has something left', () => {
+      expect(run(new RestHint(), start(), 5, false)).toBeNull();
+      const w = start(); w.copters[0]!.stamina = 11; expect(run(new RestHint(), w, 5, true)).toBeNull();
+    });
+    it('is no nag: once per level or race, three times in all', () => {
+      const h = new RestHint();
+      let shown = 0;
+      for (let n = 0; n < 6; n++) { const w = start(); if (run(h, w, 2, true)) shown++; run(h, w, 1, false, 3); expect(run(h, w, 5, true)).toBeNull(); }
+      expect(shown).toBe(3);
+    });
+    it('names the fruit only where there is a tree, and works in a race until the finish', () => {
+      expect(run(new RestHint(), start(testLevel({ tree: { x: 600, y: 900 } })), 2, true)).toBe(REST_TREE_HINT);
+      const w = start(course()); expect(run(new RestHint(), w, 2, true)).toBe(REST_HINT);
+      w.copters[0]!.finish = 60; expect(run(new RestHint(), w, 2, true)).toBeNull();
+    });
+    it('the other pilot\'s bar is not mine', () => { const w = start(); expect(run(new RestHint(), w, 2, true)).not.toBeNull(); const h = new RestHint(); for (let i = 0; i < 200; i++) expect(h.update(w, 1, true)).toBeNull(); });
   });
 });
 
@@ -214,11 +240,11 @@ describe('minimap', () => {
     expect(m.scale).toBe(0.1);
     expect([m.w, m.h]).toEqual([200, 100]);
   });
-  it('shows my copter, the stone and a waiting passenger with where they want to go, as a Roman numeral', () => {
+  it('shows both copters, the stone and a waiting passenger', () => {
     const w = newWorld(level, ['a', 'b'], T);
     stepWorld(w, {}, hostSystems([]));
-    const kinds = minimap(w, 0, { x: 0, y: 0, w: 960, h: 540 }, 200, 200).markers.map(m => m.kind + (m.label ?? ''));
-    expect(kinds).toEqual(expect.arrayContaining(['me', 'friend', 'stone', 'waitingII']));
+    const kinds = minimap(w, 0, { x: 0, y: 0, w: 960, h: 540 }, 200, 200).markers.map(m => m.kind);
+    expect(kinds).toEqual(expect.arrayContaining(['me', 'friend', 'stone', 'waiting']));
   });
   it('shows a fallen fruit', () => {
     const w = newWorld(level, ['a'], T); w.fruit = { x: 500, y: 800, vy: 0, resting: true };
@@ -229,13 +255,12 @@ describe('minimap', () => {
     w.passengers[0]!.value = T.fare.start - (MOOD.impatientAfter + 1) * T.fare.decayPerSecond;
     expect(minimap(w, 0, { x: 0, y: 0, w: 960, h: 540 }, 200, 200).markers.map(m => m.kind)).toContain('impatient');
   });
-  it('once aboard, shows my rider\'s destination instead of the waiting marker', () => {
+  it('once aboard they are off the map, and where they want to go is not on it', () => {
     const w = newWorld(level, ['a'], T);
     Object.assign(w.copters[0]!, padCentre(caveByNumber(level, 1), H), { ground: true });
     for (let i = 0; i < seconds(3.5); i++) stepWorld(w, {}, hostSystems([0]));
     const kinds = minimap(w, 0, { x: 0, y: 0, w: 960, h: 540 }, 200, 200).markers.map(m => m.kind);
-    expect(kinds).toContain('destination');
-    expect(kinds).not.toContain('waiting');
+    expect(kinds.sort()).toEqual(['me', 'stone']);
   });
 });
 
@@ -243,17 +268,17 @@ describe('fares on the HUD and the results', () => {
   // Bug: co-op flies the list once per copter, but the HUD divided by the list's length: "8/4".
   it('count the list once per copter', () => {
     const level = testLevel({ fares: [{ from: 1, to: 2, weight: 'light' }, { from: 2, to: 1, weight: 'light' }], beats: [0.1, 0.2] });
-    const w = newWorld(level, ['a', 'b'], T), texts: string[] = [];
+    const w = newWorld(level, ['a', 'b'], T);
     w.delivered = 4;
-    const g = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (s: string) => texts.push(s) : () => {}), set: () => true }) as never;
-    drawHud(g, w, 0, { x: 0, y: 0, w: 960, h: 540 });
-    expect(texts[0]).toContain('fares 4/4');
+    expect(title(w)).toContain('fares 4/4');
     expect(levelLines(w.stats, fareCount(w))[0]).toContain('Fares 0/4');
   });
 });
 
 describe('the HUD', () => {
+  afterEach(() => vi.unstubAllGlobals());
   it('bug: the outline of its text made the frame on the minimap four times as thick', () => {
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) });
     const own: Record<string, unknown> = { lineWidth: 1 }, kept: unknown[] = [], widths: unknown[] = [];
     const g = new Proxy(own, { get: (_, k) => k === 'strokeRect' ? () => widths.push(own.lineWidth) : k === 'save' ? () => kept.push(own.lineWidth) : k === 'restore' ? () => { own.lineWidth = kept.pop(); } : () => {} }) as never;
     drawHud(g, newWorld(testLevel(), ['a'], T, [{ horn: 1 }]), 0, { x: 0, y: 0, w: 960, h: 540 }, 0.3);

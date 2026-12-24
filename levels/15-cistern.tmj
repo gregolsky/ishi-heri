@@ -11,7 +11,7 @@
  "tileheight": 20,
  "compressionlevel": -1,
  "nextlayerid": 7,
- "nextobjectid": 20,
+ "nextobjectid": 22,
  "tilesets": [],
  "layers": [
   {
@@ -280,6 +280,30 @@
    "objects": [
     {
      "id": 19,
+     "name": "tree",
+     "type": "",
+     "x": 160,
+     "y": 900,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 20,
+     "name": "stone",
+     "type": "",
+     "x": 40,
+     "y": 900,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 21,
      "name": "start",
      "type": "",
      "x": 460,

@@ -1,4 +1,4 @@
-import { averageWait, GONE, rank, rating, totals, type PilotStats, type Stats } from '../core/stats';
+import { averageWait, GONE, lost, rank, rating, totals, type PilotStats, type Stats } from '../core/stats';
 import type { Tuning } from '../core/tuning';
 import { fmtTime } from './cards';
 import { Layer } from './layer';
@@ -31,12 +31,15 @@ export const counted = (n: number, t: number) => Math.round(n * Math.min(1, t / 
 export const table = (rows: readonly Row[], pilots: readonly PilotStats[], t = COUNT_UP) =>
   rows.map(([label, key, sign = 1]) => ({ label, loss: sign < 0, values: pilots.map(p => { const n = counted(p[key], t); return n && sign < 0 ? `-${n}` : String(n); }) }));
 
-/** The level as a whole. Everyone who fell in the water was either rescued or drowned. */
-export const levelLines = (s: Stats, fares: number): string[] => { const lost = fares - totals(s).delivered, flooded = lost - s.drowned; return [
+/** How the passengers lost for good were lost: '1 fell', '2 drowned'. */
+export const lostWords = (s: Pick<Stats, 'fell' | 'drowned'>): string[] => [s.fell && `${s.fell} fell`, s.drowned && `${s.drowned} drowned`].filter(x => x !== 0);
+
+/** The level as a whole. Everyone who fell in the water was either rescued or drowned; 'fell' are those who hit the ground. */
+export const levelLines = (s: Stats, fares: number): string[] => { const missing = fares - totals(s).delivered, flooded = missing - lost(s); return [
   `Fares ${totals(s).delivered}/${fares} · Time ${fmtTime(s.time)} · Average wait ${fmtTime(averageWait(s))} · Impatient ${Math.round(s.impatient)}s`,
-  `Knocked off ${s.knocked} · Dunked ${s.rescued + s.drowned} · Rescued ${s.rescued} · Drowned ${s.drowned}`,
+  `Knocked off ${s.knocked} · Fell ${s.fell} · Dunked ${s.rescued + s.drowned} · Rescued ${s.rescued} · Drowned ${s.drowned}`,
   // a cave under water sends nobody out: those passengers never came
-  ...(lost > 0 ? [`${lost} passenger${lost > 1 ? 's' : ''} lost: ${[s.drowned && `${s.drowned} drowned`, flooded > 0 && `${flooded} flooded in`].filter(Boolean).join(', ')}`] : []),
+  ...(missing > 0 ? [`${missing} passenger${missing > 1 ? 's' : ''} lost: ${[...lostWords(s), ...(flooded > 0 ? [`${flooded} flooded in`] : [])].join(', ')}`] : []),
 ]; };
 
 const ROCK = ['..sss..', '.sssss.', 'sssssSs', 'ssssSSS', '.SSSSS.'];

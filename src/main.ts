@@ -6,9 +6,11 @@ import { musicLabel, Sound, soundLabel, WANT_KEY } from './app/sound';
 import { AfterRace } from './app/afterRace';
 import { drawGates, drawPairRace, drawRaceHud, raceTime } from './app/raceHud';
 import { TimesStore } from './app/raceTimes';
-import { drawHint, drawHostLeft, drawNotice, drawTitleCard, hintY, HOST_LEFT, noticeOf, OTHER_VERSION } from './app/cards';
-import { drawDebugActors, drawHud, drawPairHud, gearRefused, hudBoxes, pairBoxes, REFUSED } from './app/debugRender';
-import { Hints } from './app/hints';
+import { drawHint, drawHostLeft, drawNotice, drawTitleCard, HOST_LEFT, noticeOf, OTHER_VERSION } from './app/cards';
+import { calmly, copterBoxes, drawDebugActors, drawHud, drawPairHud, gearRefused, hudBoxes, lookedFor, mapSolid, pairBoxes, REFUSED } from './app/debugRender';
+import { Hints, RestHint } from './app/hints';
+import { HintSpot } from './app/hintPlace';
+import { drawKept, textWidth } from './app/pixelFont';
 import { blocks, KeyboardInput } from './app/keyboard';
 import { isDone, learn, Pads, rawPads } from './app/gamepad';
 import { FixedStep } from './app/loop';
@@ -110,9 +112,9 @@ function play(session: Session) {
     did(s.pick === undefined ? undefined : menuItems(true)[s.pick]);
   };
   $('join-box').hidden = true;
-  const quit = () => location.reload(), nuggets = new NuggetFx(), hints = session.crew.map(() => new Hints());
+  const quit = () => location.reload(), nuggets = new NuggetFx(), hints = session.crew.map(() => new Hints()), rests = session.crew.map(() => new RestHint());
   /** The help shown now; seconds left of each pilot's sign for a refused gear press. */
-  let hint: readonly string[] | null = null, refused = session.crew.map(() => 0);
+  let hint: readonly string[] | null = null, worn: readonly (readonly string[] | null)[] = [], refused = session.crew.map(() => 0);
   const crew: Crew | undefined = two ? { seats: () => seats, names: session.world.copters.map(c => pilotName(c.pilot)) as [string, string] } : undefined;
   const after = session.world.level.race ? new AfterRace(session, times, courseName(MAP_FILES[session.levelIndex]!), say, quit, crew) : new AfterLevel(session, purse, LEVELS.length, say, quit, crew && { ...crew, purse: purse2 }, s => sound.play({ sound: s }));
   // Any key ends the title card; after a cleared level the keys belong to the results and the workshop.
@@ -140,6 +142,10 @@ function play(session: Session) {
   // Read-only hook for tools/coop-e2e.mjs.
   if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __ugh: { world: () => session.world, ownId: () => session.ownId, intro: () => session.intro, view: () => view, terrain: () => ({ mode: terrain.mode }) } });
   keys.attach(window);
+  /** How solid the map is now (debugRender.ts mapSolid). */
+  let solid = 1;
+  /** The hint for all, and each of two pilots' own. */
+  const spots = [new HintSpot(), new HintSpot(), new HintSpot()];
   let view: View = { x: 0, y: 0, w: T.screen.w, h: T.screen.h, ...(two ? { z: 1 } : {}) }, ahead = 0, last = performance.now();
   const frame = (now: number) => {
     const { lost, strange } = pads.poll(rawPads(), document.hasFocus());
@@ -153,6 +159,7 @@ function play(session: Session) {
       session.tick(idle ? IDLE : inp, idle ? undefined : mate); events.push(...session.world.events);
       if (!after.on && pause === null && session.intro <= 0) {
         hint = session.crew.map((id, i) => hints[i]!.update(session.world, id, session.levelIndex === 0)).find(Boolean) ?? null;
+        worn = session.crew.map((id, i) => rests[i]!.update(session.world, id, (i ? mate! : inp).up));
         session.crew.forEach((id, i) => { if (gearRefused(session.world, id, i ? mate! : inp)) refused[i] = REFUSED; });
       }
       const c = copterById(session.world, session.ownId);
@@ -177,14 +184,26 @@ function play(session: Session) {
     drawWeather(wg, w, shown, me, two ? copterById(w, session.crew[1]!) : undefined); // under the sprites: passengers and bubbles stay readable
     if (sprites) sprites.marked = !!two;
     sprites?.update(w, events, ticks * T.dt);
-    sprites?.draw(wg, w, shown, two ? pairBoxes(w) : hudBoxes(w, session.ownId), g);
+    const low = two ? pairBoxes(w).at(-1)! : null, under = low ? low.y + low.h : 0; // two's own notes come below the line under their map
+    const banner = $('code-banner').textContent!, label = { x: 8, y: 514, w: textWidth(banner, 2) + 8, h: 22 };
+    const display = [...(two ? pairBoxes(w) : hudBoxes(w, session.ownId)), ...(banner ? [label] : []), ...(notice ? [{ x: 280, y: two ? under + 10 : 72, w: 400, h: 30 }] : [])];
+    const helping = pause === null && !after.on && !session.stranded && session.intro <= 0, things = [...copterBoxes(w, view), ...lookedFor(w, view), ...(sprites?.clouds ?? [])];
+    // the clouds then keep clear of them
+    const helps = helping ? (two ? [hint, ...worn] : [worn[0] ?? hint]).map((lines, i) => {
+      const at = spots[i]!.update(lines, things, display, i ? i - 1 : null, two ? under + 14 : 108, ticks * T.dt);
+      if (at) display.push(at.box);
+      return at;
+    }) : [];
+    sprites?.draw(wg, w, shown, display, g);
     terrain.drawAbove(wg, mapFile, shown);
     drawWeatherFront(wg, w, shown);
     nuggets.update(w, events, ticks * T.dt);
     nuggets.draw(wg, shown);
     if (debug || !sprites) drawDebugActors(wg, w, session.ownId, shown);
-    if (two) { if (race) drawPairRace(g, w, session.crew, view); else drawPairHud(g, w, session.crew, view, refused); }
-    else if (race) drawRaceHud(g, w, session.ownId, view); else drawHud(g, w, session.ownId, view, refused[0]);
+    solid = calmly(solid, mapSolid(w, view, sprites?.clouds ?? [], !!two), ticks * T.dt);
+    if (two) { if (race) drawPairRace(g, w, session.crew, view, solid); else drawPairHud(g, w, session.crew, view, refused, solid); }
+    else if (race) drawRaceHud(g, w, session.ownId, view, solid); else drawHud(g, w, session.ownId, view, refused[0], solid);
+    if (banner) { g.save(); g.globalAlpha = 0.7; drawKept(g, banner, label.x + 4, label.y + 4, 2, undefined, 'left'); g.restore(); }
     const n = session.levelIndex;
     if (session.intro > 0) drawTitleCard(g, race ? 'Race' : `Level ${n + 1}`, w.level.name, session.intro);
     else if (after.on) { two?.under(g, shown); after.draw(g, sprites); }
@@ -192,11 +211,12 @@ function play(session: Session) {
       drawHostLeft(g);
       say(HOST_LEFT.join('. '));
     }
-    if (notice && !session.stranded) drawNotice(g, notice, two ? 136 : undefined);
-    if (hint && pause === null && !after.on && !session.stranded && session.intro <= 0) {
-      const y = hintY(((me?.y ?? 0) - view.y) * (view.z ?? 1));
-      drawHint(g, hint, two ? Math.max(notice ? 176 : 140, y) : y);
-      if (hint !== helped) { helped = hint; say(hint.join('. ')); } // each once
+    if (notice && !session.stranded) drawNotice(g, notice, two ? under + 18 : undefined);
+    if (helping) {
+      helps.forEach((at, i) => { if (at) drawHint(g, at.lines, at.box, at.solid, i); });
+      const help = helps.find(Boolean)?.lines ?? null;
+      if (help && help !== helped) say(help.join('. ')); // each time it comes
+      helped = help;
     }
     if (notice !== told) { told = notice; if (!after.on && !session.stranded) say(notice ?? ''); } // once each way, or a screen reader hears only the first
     if (pause !== null) drawPause(g, pause.cursor, session.solo, !!pause.sure, race ? null : LEVEL_CODES[session.levelIndex]!, volumes(), two ? shared(pause) : undefined);
@@ -323,7 +343,8 @@ const menuFrame = (now: number) => {
   const s = hosted?.session ?? joining?.session;
   if (s?.otherVersion) setTrouble(`${OTHER_VERSION}. Both: get the same one.`);
   else if (joining && !trouble && now - joining.since > KNOCKING * 1000) setTrouble('Cannot reach that room. Check the code, or try another network.');
-  title.draw(g, screen, now / 1000, Math.min(0.1, (now - menuLast) / 1000), note, trouble, held);
+  const typed = { text: codeInput.value, from: codeInput.selectionStart ?? 0, to: codeInput.selectionEnd ?? 0, on: document.activeElement === codeInput };
+  title.draw(g, screen, now / 1000, Math.min(0.1, (now - menuLast) / 1000), note, trouble, held, typed);
   menuLast = now;
   sound.music.want(TITLE_TRACK);
   // Player 2 has said hello: start the hosted game for both.

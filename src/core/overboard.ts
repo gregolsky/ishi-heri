@@ -9,7 +9,7 @@ import type { Passenger, World } from './world';
 /**
  * Knocked off a pad: a copter touching a waiting or boarding passenger
  * knocks them off in a short arc. Into water they swim, and drown unless a copter floats on that water for them to
- * swim to; onto ground they are stunned, then walk back to their pad.
+ * swim to. Back on their own ledge they are stunned, then walk back to their spot; on any other ground the fall is fatal.
  */
 
 /** A passenger's body, feet at (x, y). */
@@ -22,9 +22,11 @@ export const copterReach = (c: Copter, T: World['T']): Rect =>
 
 /**
  * The copter touching this passenger, if any: flying, landing or sliding into them. One already standing still on the
- * ground does not (default), so someone who walks back under a parked copter just boards it.
+ * ground does not (default), so someone who walks back under a parked copter just boards it. Nor does one put down
+ * there: a start is a pixel above its pad, and one that flew in would have touched them higher up.
  */
-export const toucher = (w: World, p: Passenger) => w.copters.find(c => isAlive(c) && !(c.ground && Math.abs(c.vx) <= w.T.park.maxSpeed)
+export const toucher = (w: World, p: Passenger) => w.copters.find(c => isAlive(c)
+  && !((c.ground || Math.abs(c.y + w.T.copter.h / 2 - p.y) <= 1) && Math.abs(c.vx) <= w.T.park.maxSpeed)
   && overlaps(copterReach(c, w.T), bodyOf(p, w.T)));
 
 export function knock(w: World, p: Passenger, c: Copter) {
@@ -65,6 +67,27 @@ export function fall(w: World, p: Passenger) {
     return;
   }
   p.x = nx; p.y = ny;
+}
+
+/** Can they walk to `home` from where they landed: rock underfoot at their own pad's height all the way, and none in the way? */
+function canWalkBack(w: World, p: Passenger, home: number): boolean {
+  const floor = caveByNumber(w.level, p.from).floor, lo = Math.min(p.x, home), hi = Math.max(p.x, home), rocks = w.level.solids;
+  if (p.y !== floor || rocks.some(s => s.x < hi && s.x + s.w > lo && s.y < floor && s.y + s.h > floor - w.T.overboard.body.h)) return false;
+  let x = lo;
+  while (x < hi) {
+    const under = rocks.find(s => s.y === floor && s.x <= x && s.x + s.w > x);
+    if (!under) return false;
+    x = under.x + under.w;
+  }
+  return true;
+}
+
+/** Someone just landed: true if the fall was fatal, for want of a way back to their spot at `home`. */
+export function perished(w: World, p: Passenger, home: number): boolean {
+  if (p.state !== 'stunned' || canWalkBack(w, p, home)) return false;
+  w.fellAt = w.t;
+  w.events.push({ type: 'passengerFell', passenger: p.id, weight: p.weight, x: p.x, y: p.y });
+  return true;
 }
 
 /** Seconds a passenger can tread water: the best snorkels any pilot brought. */
@@ -115,11 +138,10 @@ export function swim(w: World, p: Passenger): boolean {
   return false;
 }
 
-/** Stunned on the ground, then walking back to their pad's waiting spot, where they wait again. */
+/** Stunned on their own ledge, then walking back to their waiting spot, where they wait again. */
 export function recover(w: World, p: Passenger, home: number) {
   const T = w.T;
   if (p.state === 'stunned') { if ((p.back -= T.dt) <= 0) p.state = 'walkingBack'; return; }
   p.x = approach(p.x, home, T.walk.speed * T.dt);
-  // shortcut: from lower ground they step straight back up onto their ledge; a climb or path comes with real routes
-  if (p.x === home) Object.assign(p, { state: 'waiting', y: caveByNumber(w.level, p.from).floor });
+  if (p.x === home) p.state = 'waiting';
 }

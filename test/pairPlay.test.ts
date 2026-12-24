@@ -4,19 +4,16 @@ import { IDLE, type Copter, type PilotInput } from '../src/core/copter';
 import { boxAt } from '../src/core/geom';
 import { hostSystems } from '../src/core/game';
 import { testLevel, type Level } from '../src/core/level';
-import { apart as withStarts, pairHome, pairSystems, PICTURE, reach, tethered } from '../src/core/pair';
+import { apart as withStarts, pairHome, pairSystems } from '../src/core/pair';
 import { COUNTDOWN, FALL_OUT, gateAt, passes, PER_GATE, raceClock, raceSystems, standings } from '../src/core/race';
 import { flyCopters, newWorld, stepWorld, type World } from '../src/core/world';
 import { fareCount } from '../src/core/passengers';
-import { waterNow } from '../src/core/water';
 import { LEVEL_FILES, LEVELS } from '../src/level/levels';
 import { RACES } from '../src/level/races';
 import { PairSession } from '../src/net/session';
 import { flyPair, racer } from './autopilot';
 import { course, input, seconds, T } from './helpers';
 
-const LIMIT = reach(T), apart = (w: World) => Math.abs(w.copters[0]!.y - w.copters[1]!.y);
-const tall = (over: Partial<Level> = {}) => testLevel({ height: 4000, solids: [{ x: 0, y: 3900, w: 2000, h: 100 }], caves: [{ n: 1, x: 100, w: 360, floor: 3900 }, { n: 2, x: 1560, w: 360, floor: 3900 }], fares: [], start: { x: 1000, y: 3850 }, ...over });
 const at = (w: World, id: number, set: Partial<Copter>) => Object.assign(w.copters[id]!, { ground: false, vx: 0, vy: 0, ang: 0 }, set);
 
 describe('two pilots on one computer: the session', () => {
@@ -51,47 +48,41 @@ describe('two pilots on one computer: the session', () => {
   });
 });
 
-describe('two pilots on one computer: never further apart than the picture', () => {
-  it('every level is narrower than the smallest picture, so only heights are limited', () =>
-    expect(Math.max(...LEVELS.map(l => l.width)) - T.copter.w + 2 * PICTURE.side).toBeLessThanOrEqual(T.screen.w / PICTURE.smallest));
-  const step = (w: World, inp: Record<number, PilotInput>, n: number, each = () => {}) => { const s = [tethered(flyCopters([0, 1]))]; for (let i = 0; i < n; i++) { stepWorld(w, inp, s); each(); } };
-  it('stops a climber above a parked copter, which stays where it is', () => {
-    const w = newWorld(tall(), ['a', 'b'], T);
-    at(w, 0, { ground: true }); at(w, 1, { y: 3850 - LIMIT + 400 });
-    step(w, { 1: input({ up: true }) }, seconds(6), () => { w.copters[1]!.stamina = 100; expect(apart(w)).toBeLessThanOrEqual(LIMIT + 0.01); });
-    expect(apart(w)).toBeGreaterThan(LIMIT - 60);
-    expect(w.copters[0]).toMatchObject({ x: 1000, y: 3850, ground: true, crashes: 0 });
-  });
-  it('stops a falling copter below one hovering, without a crash, and lets it come back', () => {
-    const w = newWorld(tall(), ['a', 'b'], T);
-    at(w, 0, { y: 500 }); at(w, 1, { y: 500 + LIMIT - 500 });
-    step(w, { 1: input({ down: true }) }, seconds(4), () => { Object.assign(w.copters[0]!, { y: 500, vy: 0 }); expect(apart(w)).toBeLessThanOrEqual(LIMIT + 0.01); });
-    step(w, { 1: input({ up: true }) }, seconds(2), () => Object.assign(w.copters[0]!, { y: 500, vy: 0 }));
-    expect(apart(w)).toBeLessThan(LIMIT - 50);
-    expect(w.copters[1]!.crashes).toBe(0);
-  });
-  it('changes nothing for two copters closer than that', () => {
-    const run = (sys: ReturnType<typeof hostSystems>) => { const w = newWorld(testLevel(), ['a', 'b'], T); for (let i = 0; i < seconds(20); i++) stepWorld(w, { 0: input({ up: i % 3 > 0, right: i % 200 < 100, left: i % 200 >= 100 }), 1: input({ up: i % 5 > 1, left: i % 300 < 100 }) }, sys); return JSON.stringify({ ...w, T: 0 }); };
-    expect(run(pairSystems(testLevel()))).toBe(run(hostSystems([0, 1])));
-  });
-  it('a held copter is never in rock and never gains speed, whatever both do, on every tall level', () => {
-    let seed = 1; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    for (const lv of LEVELS.filter(l => l.height > LIMIT)) {
-      const w = newWorld(lv, ['a', 'b'], T), fly = flyCopters([0, 1], pairHome); let keys: Record<number, PilotInput> = {}, free: Copter[] = [];
-      const sys = [tethered((x, i) => { fly(x, i); free = x.copters.map(c => ({ ...c })); })];
+describe('two pilots on one computer: the picture never holds a copter back', () => {
+  /** Pilot 1 parked on the highest pad; where the picture used to hold pilot 2, 1305 px from them. */
+  const TALL = LEVELS.filter(l => Math.max(...l.water.map(r => r.y), ...l.caves.map(c => c.floor)) - Math.min(...l.caves.map(c => c.floor)) > 1305);
+  const top = (lv: Level) => [...lv.caves].sort((a, b) => a.floor - b.floor)[0]!;
+  it.each(LEVELS.map(l => [l.name, l] as const))('%s: both fly as they would each on their own computer, however far apart', (_, lv) => {
+    const run = (sys: ReturnType<typeof hostSystems>) => {
+      let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+      const w = newWorld(lv, ['a', 'b'], T), out: number[] = []; let keys: Record<number, PilotInput> = {};
       for (let i = 0; i < seconds(60); i++) {
         if (i % 40 === 0) { const k = (up: number) => input({ up: rnd() < up, down: rnd() < 0.2, left: rnd() < 0.4, right: rnd() < 0.4 }); keys = { 0: k(0.95), 1: k(0.3) }; }
         w.copters[0]!.stamina = 100;
         stepWorld(w, keys, sys);
-        w.copters.forEach((c, j) => {
-          const b = free[j]!; // as it was before the picture had its say
-          if (hitAny(boxAt(c, T.copter.w - 0.02, T.copter.h - 0.02), blockers(lv))) throw new Error(`${lv.name}: in rock at ${c.x},${c.y}`);
-          if (Math.abs(c.vy) > Math.abs(b.vy) + 1e-9 || c.vx !== b.vx || c.x !== b.x || c.crashes !== b.crashes) throw new Error(`${lv.name}: pushed`);
-          if (b.ground && c.y !== b.y) throw new Error(`${lv.name}: a parked copter moved`);
-        });
+        out.push(...w.copters.flatMap(c => [c.x, c.y, c.vx, c.vy]));
       }
-    }
-  }, 60000);
+      return out;
+    };
+    expect(run(pairSystems(lv))).toEqual(run(hostSystems([0, 1])));
+  });
+  it('there are levels where it matters', () => expect(TALL.map(l => l.name)).toEqual(expect.arrayContaining(['Long Haul', 'The Chimney', 'Meltwater Shaft', 'Flash Flood'])));
+  it.each(TALL.map(l => [l.name, l] as const))('bug: %s: with the other one parked on the top pad, a worn-out copter hung in the air and could not sink to the lowest water or pad; one climbs back up too', (_, lv) => {
+    const w = newWorld(lv, ['a', 'b'], T), t = top(lv), home = { x: t.x + t.w / 2, y: t.floor - T.copter.h / 2 }, sys = pairSystems(lv);
+    const low = Math.max(...lv.water.map(r => r.y), ...lv.caves.map(c => c.floor));
+    // open air to fall through below the old limit
+    const free = (x: number, y: number) => !hitAny(boxAt({ x, y }, T.copter.w + 20, T.copter.h), blockers(lv));
+    let xs: number[] = [], y0 = home.y + 1100;
+    while (!xs.length && (y0 += 100) < low - 200) xs = Array.from({ length: Math.floor(lv.width / 20) }, (_, i) => i * 20).filter(x => { for (let y = y0; y < low - 60; y += 10) if (!free(x, y)) return false; return !lv.wind.some(z => x > z.area.x - 60 && x < z.area.x + z.area.w + 60); });
+    at(w, 0, { ...home, ground: true }); at(w, 1, { x: xs[Math.floor(xs.length / 2)]!, y: y0, stamina: 0 });
+    let deep = 0;
+    for (let i = 0; i < seconds(20); i++) { stepWorld(w, { 1: input({ up: i % 3 > 0 }) }, sys); w.copters[1]!.stamina = 0; deep = Math.max(deep, w.copters[1]!.y); if (w.copters[1]!.crashes) break; }
+    expect(deep).toBeGreaterThan(low - 110);
+    expect(deep - home.y, 'further than the old limit').toBeGreaterThan(1305);
+    expect(w.copters[0]).toMatchObject({ x: home.x, crashes: 0 });
+    for (let i = 0; i < seconds(9); i++) { w.copters[1]!.stamina = 100; at(w, 1, { x: w.copters[1]!.x, y: w.copters[1]!.y, vy: w.copters[1]!.vy, dead: 0 }); stepWorld(w, { 1: input({ up: true }) }, sys); }
+    expect(w.copters[1]!.y).toBeLessThan(deep - 200);
+  });
 });
 
 describe('two pilots on one computer: side by side at the start', () => {
@@ -118,27 +109,11 @@ describe('two pilots on one computer: side by side at the start', () => {
 });
 
 describe('two pilots on one computer: coming back after a crash', () => {
-  it('at the start while the other is near, else at a dry pad the picture can hold', () => {
-    const lv = withStarts(LEVELS.find(l => l.name === 'The Chimney')!, T), w = newWorld(lv, ['a', 'b'], T), [a, b] = w.copters as [Copter, Copter];
-    b.dead = 0.5;
-    expect(pairHome(w, b)).toMatchObject(lv.starts![1]!);
-    a.y = 200;
-    const home = pairHome(w, b);
-    expect(lv.caves.map(c => c.floor - T.copter.h / 2)).toContain(home.y);
-    expect(Math.abs(home.y - a.y)).toBeLessThan(LIMIT);
-    a.dead = 0.5; // both down: both from the start
-    expect(pairHome(w, b)).toMatchObject(lv.starts![1]!);
-  });
-  it('is always in the picture and never in rock, wherever the other one is, at any time', () => {
-    for (const lv of LEVELS) for (const t of [0, 60, 200, 900]) {
-      const w = newWorld(lv, ['a', 'b'], T); w.t = t;
-      const dry = Math.max(...lv.caves.map(c => c.floor).filter(f => !waterNow(lv, t).some(r => f > r.y && f < r.y + r.h)));
-      for (let y = 60; y < lv.height - 50; y += 40) {
-        w.copters[0]!.y = y;
-        const h = pairHome(w, w.copters[1]!);
-        expect(hitAny(boxAt(h, T.copter.w, T.copter.h - 0.1), lv.solids), `${lv.name} ${y}`).toBeUndefined();
-        if (y - LIMIT < dry) expect(Math.abs(h.y - y), `${lv.name} ${y} at ${t} s`).toBeLessThanOrEqual(LIMIT);
-      }
+  it('each at their own start, however far away the other is', () => {
+    for (const l of LEVELS) {
+      const lv = withStarts(l, T), w = newWorld(lv, ['a', 'b'], T);
+      w.copters[0]!.y = 60;
+      expect(pairHome(w, w.copters[1]!), l.name).toEqual({ ...lv.starts![1]!, stamina: T.stamina.restTo });
     }
   });
 });
@@ -147,7 +122,6 @@ describe('two autopilots on one computer clear every level (85 % rule)', () => {
   LEVELS.forEach((lv, i) => it(LEVEL_FILES[i]!.split('/').pop()!, () => {
     const r = flyPair(lv, T, 900);
     expect(r, JSON.stringify(r)).toMatchObject({ done: true, crashes: 0 });
-    expect(r.gap).toBeLessThanOrEqual(LIMIT + 0.01);
   }, 120000));
 });
 

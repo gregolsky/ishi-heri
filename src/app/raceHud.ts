@@ -1,9 +1,10 @@
 import type { Copter } from '../core/copter';
+import type { Course } from '../core/level';
 import { clamp } from '../core/geom';
-import { gateAt, lapOf, passes, placeOf, raceClock } from '../core/race';
+import { gateAt, lapGate, lapOf, placeOf, raceClock } from '../core/race';
 import { copterById, type World } from '../core/world';
 import type { View } from './camera';
-import { midPart, seeThrough, drawMap, drawStamina, enterView, inCorner } from './debugRender';
+import { drawMap, drawStamina, enterView, inCorner } from './debugRender';
 import { GOLD } from './nuggets';
 import { drawPixels } from './pixelArt';
 import { drawText, PLAIN, STONE, type TextStyle } from './pixelFont';
@@ -55,9 +56,10 @@ export function drawGates(g: CanvasRenderingContext2D, w: World, crew: readonly 
 
 const ARROW = ['y.....', 'yyy...', 'yyyyy.', 'yyyyyy', 'yyyyy.', 'yyy...', 'y.....'], BACK = ARROW.map(r => [...r].reverse().join(''));
 
-export function drawRaceHud(g: CanvasRenderingContext2D, w: World, me: number, view: View) {
+/** `solid`: how solid the map is (debugRender.ts mapSolid), for two with the clock under it. */
+export function drawRaceHud(g: CanvasRenderingContext2D, w: World, me: number, view: View, solid = 1) {
   const c = copterById(w, me), clock = raceClock(w);
-  drawMap(g, w, me, view);
+  drawMap(g, w, me, view, solid);
   if (!c) return;
   const home = c.finish > 0, mid = w.T.screen.w / 2;
   drawRacer(g, w, c);
@@ -72,7 +74,7 @@ export function drawRaceHud(g: CanvasRenderingContext2D, w: World, me: number, v
 export const lateNote = (w: World, id: number) => { const s = w.late?.[id] ?? 0; return s > 0 ? `+${Math.round(s * 10) / 10} s` : ''; };
 
 /** Two racers on one computer: their panels in the corners, the map and the clock between them. */
-export function drawPairRace(g: CanvasRenderingContext2D, w: World, crew: readonly number[], view: View) {
+export function drawPairRace(g: CanvasRenderingContext2D, w: World, crew: readonly number[], view: View, solid = 1) {
   const clock = raceClock(w);
   crew.forEach((id, i) => {
     const c = copterById(w, id)!;
@@ -87,18 +89,23 @@ export function drawPairRace(g: CanvasRenderingContext2D, w: World, crew: readon
     g.fillStyle = MARKS[i]!.cloth; g.fillRect(mark.x - 18, mark.y - 18, 36, 34);
     arrow(g, w, mark);
   });
-  g.save(); g.globalAlpha = seeThrough(w, view, midPart(w));
-  drawText(g, raceTime(Math.max(0, clock)), w.T.screen.w / 2, drawMap(g, w, crew, view) + 8, 3, STONE);
+  g.save(); g.globalAlpha = solid;
+  drawText(g, raceTime(Math.max(0, clock)), w.T.screen.w / 2, drawMap(g, w, crew, view, solid) + 8, 3, STONE);
   g.restore();
   if (clock < 1) drawCount(g, w, clock);
 }
 
+/** Lap and gate, counted within the lap: what the pilot is flying to now, not all that is behind them. */
+export function raceLine(race: Course, c: Pick<Copter, 'passed'>): string {
+  const gate = lapGate(race, c.passed);
+  return `Lap ${lapOf(race, c.passed)}/${race.laps}  ${gate ? `Gate ${gate.n}/${gate.of}` : 'Start gate'}`;
+}
 /** One racer's place, lap, gate and stamina. */
 function drawRacer(g: CanvasRenderingContext2D, w: World, c: Copter) {
   const race = w.level.race!, place = placeOf(w, c);
   if (w.copters.length > 1) drawText(g, ordinal(place), 18, 14, 4, place === 1 ? GOLD : PLAIN, 'left');
-  drawText(g, `Lap ${lapOf(race, c.passed)}/${race.laps}  Gate ${Math.min(c.passed, passes(race))}/${passes(race)}`, w.copters.length > 1 ? 110 : 18, 20, 2, PLAIN, 'left');
-  drawStamina(g, c, 52);
+  drawText(g, raceLine(race, c), w.copters.length > 1 ? 110 : 18, 20, 2, PLAIN, 'left');
+  drawStamina(g, c, 52, w.T);
 }
 function arrow(g: CanvasRenderingContext2D, w: World, mark: { x: number; y: number; dir: 1 | -1 }) {
   const bob = Math.round(Math.sin(w.t * 6) * 2) * 2 * mark.dir;

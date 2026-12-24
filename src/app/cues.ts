@@ -4,7 +4,7 @@ import { clamp, type Point } from '../core/geom';
 import { pteroAt } from '../core/ptero';
 import { tuningOf, type Purse } from '../core/upgrades';
 import { inWater, riseEnd, rumbling, waterNow } from '../core/water';
-import { sheltered, strikeNear, weatherAt } from '../core/weather';
+import { strikeNear, weatherAt } from '../core/weather';
 import type { Passenger, World } from '../core/world';
 import type { View } from './camera';
 import { castOf, LOOK, moodOf } from './look';
@@ -28,7 +28,7 @@ export interface LoopNow { level: number; rate: number; pan: number }
 /** What each event plays; null: nothing, or something `listen` picks. */
 export const OF_EVENT: Record<GameEvent['type'], Sound | null> = {
   crash: 'crash', hardLanding: 'land-hard', landed: 'land-soft', perfectLanding: 'land-perfect',
-  boarded: 'boarded', delivered: 'delivered', passengerLost: null /* the crash */, passengerKnocked: null /* a voice */, passengerRescued: null /* boarded */, passengerDrowned: 'drown',
+  boarded: 'boarded', delivered: 'delivered', passengerLost: null /* the crash */, passengerKnocked: null /* a voice */, passengerRescued: null /* boarded */, passengerDrowned: 'drown', passengerFell: 'land-hard',
   pteroHit: 'ptero-hit', pteroKnockedOut: 'ptero-hit', stoneGrabbed: 'stone-grab', stoneDropped: null /* a throw */, stoneSunk: 'stone-sunk',
   fruitFell: 'tree-shake', fruitEaten: 'eat', fruitKept: null, snack: 'eat', gearUsed: null, zapped: null /* the thunder */, levelClear: 'level-clear', levelFailed: 'level-fail',
 };
@@ -76,15 +76,14 @@ export class Ears {
 
   /** Take-off, rock, water and the crank; returns the copters that hit rock, and how fast. */
   private fly(w: World, events: readonly GameEvent[], dt: number, cues: Cue[]) {
-    const bumped = new Map<number, number>(), water = waterNow(w.level, w.t), T = w.T, now = weatherAt(w.level, T, w.t);
+    const bumped = new Map<number, number>(), water = waterNow(w.level, w.t), T = w.T;
     for (const c of w.copters) {
       const was = this.flights.get(c.id), wet = inWater({ x: c.x, y: c.y + T.copter.h * 0.4 }, water), at = pos(c);
       const n: Flight = { vx: c.vx, vy: c.vy, stamina: c.stamina, ground: c.ground, dead: c.dead, wet, air: c.ground || !isAlive(c) ? 0 : (was?.air ?? 0) + dt, flew: was?.air ?? 0, pedal: Math.max(0, (was?.pedal ?? 0) - dt), crank: (was?.crank ?? 0) - dt };
       this.flights.set(c.id, n);
       if (!was || !isAlive(c) || was.dead > 0) continue;
-      // pedalling is not sent over the network, but its cost shows. shortcut: another pilot in falling ash may sound busier than they are, until pedalling is a shared field
-      const burnt = now?.kind === 'ash' && now.phase === 'full' && !sheltered(w.level, c.x, c.y - T.copter.h / 2) ? T.weather.ashBurn * now.strength * dt : 0;
-      if (was.stamina - c.stamina - burnt > 0.3 * tuningOf(w, c.id).stamina.tire * dt || (c.stamina === 0 && !c.ground && !c.unwind)) n.pedal = 0.12; // over the gaps between snapshots
+      // pedalling is not sent over the network, but its cost shows (falling ash burns only while pedalling, so it adds to it)
+      if (was.stamina - c.stamina > 0.3 * tuningOf(w, c.id).stamina.tire * dt || (c.stamina === 0 && !c.ground && !c.unwind)) n.pedal = 0.12; // over the gaps between snapshots
       if (n.pedal > 0 && n.crank <= 0) { n.crank = EVERY.crank; cues.push({ sound: 'pedal', at }); }
       if (was.ground && !c.ground && c.vy < 0) cues.push({ sound: 'take-off', at });
       if (wet && !was.wet && was.vy > SPLASH) cues.push({ sound: 'splash', at, gain: clamp(was.vy / 300, 0.3, 1) });
@@ -100,7 +99,7 @@ export class Ears {
 
   private event(w: World, e: GameEvent, bumped: Map<number, number>, cues: Cue[]) {
     const c = 'copter' in e ? w.copters.find(k => k.id === e.copter) : undefined, p = 'passenger' in e ? w.passengers.find(k => k.id === e.passenger) : undefined;
-    const thing = e.type === 'fruitFell' ? w.fruit : e.type === 'stoneSunk' || e.type === 'pteroKnockedOut' ? w.stone : null, from = c ?? p ?? thing, at = from ? pos(from) : undefined;
+    const thing = e.type === 'fruitFell' ? w.fruit : e.type === 'stoneSunk' || e.type === 'pteroKnockedOut' ? w.stone : e.type === 'passengerFell' ? e : null, from = c ?? p ?? thing, at = from ? pos(from) : undefined;
     const say = (sound: Sound, more: Partial<Cue> = {}) => cues.push({ sound, ...(at ? { at } : {}), ...more });
     const voice = (who: Passenger | undefined, saying: Saying, delay = 0) => { if (who) cues.push({ ...speak(castOf(who), saying), at: pos(who), delay }); };
     const sound = OF_EVENT[e.type];

@@ -1,6 +1,6 @@
 import type { Copter, PilotInput } from '../core/copter';
-import { caveByNumber } from '../core/level';
-import type { Rect } from '../core/geom';
+import { caveByNumber, type Level } from '../core/level';
+import { overlaps, type Rect } from '../core/geom';
 import { payment } from '../core/fare';
 import { tally } from '../core/goal';
 import { isLeaving, ridersOf } from '../core/passengers';
@@ -16,10 +16,11 @@ import { FRUIT, ICONS } from './gearArt';
 import { drawAmount } from './nuggets';
 import { RED } from './failed';
 import { drawPixels } from './pixelArt';
-import { drawKept, drawText as drawPixelText, PLAIN, textWidth } from './pixelFont';
+import { drawKept, drawText as drawPixelText, PLAIN, textWidth, type TextStyle } from './pixelFont';
 import { pilotName } from './menu';
 import { MARKS } from './pilotMarks';
-import { mapScale, minimap, type MarkerKind } from './minimap';
+import { passengerPose } from './look';
+import { besideWidth, DOT, mapScale, minimap, type MarkerKind } from './minimap';
 
 /** Moves the context into world coordinates for one view; undo with g.restore(). */
 export function enterView(g: CanvasRenderingContext2D, view: View) {
@@ -54,11 +55,10 @@ export function drawWorld(g: CanvasRenderingContext2D, w: World, view: View, cle
   g.fillStyle = 'rgba(60,120,200,0.7)';
   for (const r of waterNow(lv, w.t)) g.fillRect(r.x, r.y, r.w, r.h);
 
-  g.font = 'bold 20px monospace'; g.textAlign = 'center';
   for (const c of lv.caves) {
     g.fillStyle = '#e8c070'; g.fillRect(c.x, c.floor - 4, c.w, 4);
     g.fillStyle = '#1a1420'; g.fillRect(c.x + c.w / 2 - 35, c.floor - 120, 70, 120);
-    g.fillStyle = '#e8c070'; g.fillText(toRoman(c.n), c.x + c.w / 2, c.floor - 128);
+    drawPixelText(g, toRoman(c.n), c.x + c.w / 2, c.floor - 144, 2, PLAIN);
   }
   g.restore();
 }
@@ -83,13 +83,12 @@ export function drawDebugActors(g: CanvasRenderingContext2D, w: World, me: numbe
     g.fillStyle = '#b05030'; g.fillRect(p.x - T.ptero.w / 2, p.y - 8, T.ptero.w, 16);
     g.fillRect(p.x + p.dir * 50 - 15, p.y - 25, 30, 25);
   }
-  g.font = 'bold 20px monospace'; g.textAlign = 'center';
   for (const p of w.passengers) {
     if (p.state === 'riding' || p.state === 'walking') continue;
     const c = caveByNumber(lv, isLeaving(p) ? p.to : p.from), x = p.x;
     g.fillStyle = p.weight === 'heavy' ? '#d070d0' : p.weight === 'light' ? '#f0a0a0' : '#f0d0a0';
     g.fillRect(x - 12, c.floor - 80, 24, 80);
-    if (p.state === 'waiting') { g.fillStyle = '#fff'; g.fillText(`→${toRoman(p.to)}`, x, c.floor - 90); }
+    if (p.state === 'waiting') drawPixelText(g, `>${toRoman(p.to)}`, x, c.floor - 104, 2, PLAIN);
   }
   for (const c of w.copters) {
     if (c.dead > 0) continue;
@@ -107,14 +106,18 @@ export function drawDebugActors(g: CanvasRenderingContext2D, w: World, me: numbe
   g.restore();
 }
 
-const MARK: Record<MarkerKind, string> = { me: '#e0a040', friend: '#40a0e0', waiting: '#f0d0a0', impatient: '#ff6040', destination: '#60ff60', stone: '#c0c0c0', fruit: '#e04040', ptero: '#b05030', flood: '#80e0ff' };
+const MARK: Record<MarkerKind, string> = { me: '#e0a040', friend: '#40a0e0', waiting: '#f0d0a0', impatient: '#ff6040', swimming: '#ffffff', stone: '#c0c0c0', fruit: '#e04040', ptero: '#b05030', flood: '#80e0ff' };
 
 /** The minimap's largest size and its gap to the screen's edges. */
 const MAP = { w: 240, h: 140, gap: 12 };
 /** For two on one computer: top centre, small, with their panels in the corners. */
-const PAIR = { w: 240, h: 76, side: 346 };
+const PAIR = { w: 240, h: 100, panel: 346 };
+/** The most room for two's map, and the room at each side for the caves' numbers: on so small a map they would crowd. A race's has none. */
+export const pairMap = (lv: Level) => ({ w: PAIR.w, h: PAIR.h, side: lv.race ? 0 : besideWidth(lv) });
+/** The caves' numbers on the map: no colour a dot has. */
+const STATION: TextStyle = { fill: '#cfc6f2', outline: '#241a1c' };
 /** The level, the fares, and how many passengers may still be lost. */
-const title = (w: World) => {
+export const title = (w: World) => {
   const { total, spare } = tally(w);
   return `${w.level.name}   fares ${w.delivered}/${total}   ${spare < 0 ? 'too many lost' : spare ? `may lose ${spare}` : 'lose nobody'}`;
 };
@@ -123,7 +126,7 @@ const title = (w: World) => {
 export function hudBoxes(w: World, me: number): Rect[] {
   const s = mapScale(w.level, MAP.w, MAP.h), mw = w.level.width * s, mh = w.level.height * s, riders = ridersOf(w, me).length;
   return [
-    { x: 10, y: 8, w: title(w).length * 11 + 12, h: 26 }, // bold 18 px monospace: under 11 px a letter
+    { x: 10, y: 8, w: textWidth(title(w), 2) + 12, h: 26 },
     { x: 10, y: 34, w: 330, h: 34 }, // stamina, nuggets, bumpers, pouch, the gear key's item
     ...(riders ? [{ x: 10, y: 60, w: 180, h: 30 + (riders - 1) * 26 }] : []),
     { x: w.T.screen.w - mw - MAP.gap - 4, y: MAP.gap - 4, w: mw + 8, h: mh + 8 },
@@ -132,12 +135,13 @@ export function hudBoxes(w: World, me: number): Rect[] {
 
 /** The same for two on one computer. */
 export function pairBoxes(w: World): Rect[] {
-  const m = w.T.screen.w, s = mapScale(w.level, PAIR.w, PAIR.h), mw = w.level.width * s + 8, mh = w.level.height * s, tw = (w.level.race ? 180 : textWidth(pairTitle(w), 2)) + 8;
-  const panel = (id: number, x: number) => { const n = ridersOf(w, id).length; return [{ x: x + 10, y: 6, w: 328, h: 64 }, ...(n ? [{ x: x + 10, y: 70, w: 180, h: 20 + (n - 1) * 26 }] : [])]; };
-  return [...panel(0, 0), ...panel(1, m - PAIR.side), { x: (m - mw) / 2, y: MAP.gap - 4, w: mw, h: mh + 8 }, { x: (m - tw) / 2, y: MAP.gap + mh + 4, w: tw, h: 26 }];
+  const m = w.T.screen.w, box = pairMap(w.level), s = mapScale(w.level, box.w, box.h), mw = w.level.width * s + 8 + 2 * box.side, mh = w.level.height * s, tw = (w.level.race ? 180 : textWidth(pairTitle(w), 2)) + 8;
+  const panel = (id: number, x: number) => { const n = ridersOf(w, id).length; return [{ x: x + 10, y: 6, w: 328, h: w.level.race ? 90 : 64 }, // a race's bar is lower
+     ...(n ? [{ x: x + 10, y: 70, w: 180, h: 20 + (n - 1) * 26 }] : [])]; };
+  return [...panel(0, 0), ...panel(1, m - PAIR.panel), { x: (m - mw) / 2, y: MAP.gap - 4, w: mw, h: mh + 8 }, { x: (m - tw) / 2, y: MAP.gap + mh + 4, w: tw, h: 26 }];
 }
 
-/** How solid a part of two players' display is: see-through with a copter behind it (far apart, the picture has no room to spare above), solid again 40 px away. */
+/** How solid a part of the display is: see-through with a copter behind it, solid again 40 px away. */
 export function seeThrough(w: World, view: View, part: Rect): number {
   const z = view.z ?? 1, half = w.T.copter.drawn / 2 * z;
   const gap = Math.min(...w.copters.map(c => { // up to its flag, which keeps its size, and down to its skids
@@ -147,43 +151,58 @@ export function seeThrough(w: World, view: View, part: Rect): number {
   return Math.min(1, Math.max(0.35, 0.35 + gap / 60));
 }
 
+/** What else a pilot looks for, on the screen: the tree, the stone, a fruit and everyone on foot or in the water. */
+export function lookedFor(w: World, view: View): Rect[] {
+  const T = w.T, z = view.z ?? 1, leaves = canopy(w.level, T), out: Rect[] = [];
+  if (leaves && w.level.tree) out.push({ ...leaves, h: w.level.tree.y - leaves.y });
+  if (w.stone && w.stone.gone <= 0) out.push({ x: w.stone.x - T.stone.w / 2, y: w.stone.y - T.stone.h / 2, w: T.stone.w, h: T.stone.h });
+  if (w.fruit) out.push({ x: w.fruit.x - 12, y: w.fruit.y - 12, w: 24, h: 24 });
+  for (const p of w.passengers) { const q = passengerPose(p, w); if (q.copter === null) out.push({ x: q.x - 20, y: q.y - 84, w: 40, h: 84 }); }
+  return out.map(r => ({ x: (r.x - view.x) * z, y: (r.y - view.y) * z, w: r.w * z, h: r.h * z }));
+}
+/** The copters on the screen, up to their flags and down to their skids. */
+export const copterBoxes = (w: World, view: View): Rect[] => w.copters.map(c => {
+  const z = view.z ?? 1, half = w.T.copter.drawn / 2 * z;
+  return { x: (c.x - view.x) * z - half, y: (c.y - view.y) * z - 100 * z - (view.z ? 30 : 0), w: 2 * half, h: 175 * z + (view.z ? 30 : 0) };
+});
+/** How solid the map should be: see-through with a copter behind it, and half so with anything else that matters, the `clouds` (screen px) too. `two`: with the line under it. */
+export function mapSolid(w: World, view: View, clouds: readonly Rect[], two: boolean): number {
+  const parts = two ? pairBoxes(w).slice(-2) : hudBoxes(w, -1).slice(-1), hides = [...lookedFor(w, view), ...clouds].some(r => parts.some(p => overlaps(r, p)));
+  return Math.min(hides ? 0.5 : 1, seeThrough(w, view, two ? midPart(w) : parts[0]!));
+}
+/** The map's next solidity on its way to `to`: quickly out of the way, slowly back, so that what comes and goes does not make it flicker. */
+export const calmly = (now: number, to: number, dt: number): number => to < now ? Math.max(to, now - 4 * dt) : Math.min(to, now + 0.8 * dt);
+
 /** Did this tick's press of the gear key come to nothing: still recovering, or nothing for it to do (gearKey.ts)? */
 export const gearRefused = (w: World, me: number, inp: Pick<PilotInput, 'useGear'>) =>
   inp.useGear && !!tuningOf(w, me).active && !w.events.some(e => e.type === 'gearUsed' && e.copter === me);
 /** Seconds the gear icon shakes, crossed out, after a refused press. */
 export const REFUSED = 0.5;
 
-/** HUD text, readable over a pale sky too. */
-function outlined(g: CanvasRenderingContext2D, text: string, x: number, y: number) {
-  g.save(); g.strokeStyle = '#241a1c'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeText(text, x, y); g.restore();
-  g.fillStyle = '#fff'; g.fillText(text, x, y);
-}
-
-/** `refused`: seconds left of the sign for a refused gear press. */
-export function drawHud(g: CanvasRenderingContext2D, w: World, me: number, view: View, refused = 0) {
-  g.textAlign = 'left'; g.font = 'bold 18px monospace';
-  outlined(g, title(w), 16, 28);
+/** `refused`: seconds left of the sign for a refused gear press; `solid`: how solid the map is. */
+export function drawHud(g: CanvasRenderingContext2D, w: World, me: number, view: View, refused = 0, solid = 1) {
+  drawKept(g, title(w), 16, 14, 2, PLAIN, 'left');
   drawPanel(g, w, me, refused);
   drawFailing(g, w);
-  drawMap(g, w, me, view);
+  drawMap(g, w, me, view, solid);
 }
 const drawFailing = (g: CanvasRenderingContext2D, w: World) => { if (w.failing > 0) drawPixelText(g, 'Too many passengers lost!', w.T.screen.w / 2, 150, 4, RED); };
 
 const pairTitle = (w: World) => { const { total, spare } = tally(w); return `Fares ${w.delivered}/${total} · ${spare < 0 ? 'too many lost' : spare ? `may lose ${spare}` : 'lose nobody'}`; };
 /** Two pilots on one computer: pilot 1's panel top left, pilot 2's top right, the map between them. `refused`: as above, for each. */
-export function drawPairHud(g: CanvasRenderingContext2D, w: World, crew: readonly number[], view: View, refused: readonly number[]) {
-  crew.forEach((id, i) => inCorner(g, w, view, i, () => { g.textAlign = 'left'; g.font = 'bold 18px monospace'; drawPanel(g, w, id, refused[i]); }));
+export function drawPairHud(g: CanvasRenderingContext2D, w: World, crew: readonly number[], view: View, refused: readonly number[], solid = 1) {
+  crew.forEach((id, i) => inCorner(g, w, view, i, () => drawPanel(g, w, id, refused[i])));
   drawFailing(g, w);
-  g.save(); g.globalAlpha = seeThrough(w, view, midPart(w));
-  drawKept(g, pairTitle(w), w.T.screen.w / 2, drawMap(g, w, crew, view) + 6, 2, PLAIN);
+  g.save(); g.globalAlpha = solid;
+  drawKept(g, pairTitle(w), w.T.screen.w / 2, drawMap(g, w, crew, view, solid) + 6, 2, PLAIN);
   g.restore();
 }
 /** The map and the line under it. */
 export const midPart = (w: World): Rect => { const [map, line] = pairBoxes(w).slice(-2) as [Rect, Rect]; return { x: Math.min(map.x, line.x), y: map.y, w: Math.max(map.w, line.w), h: line.y + line.h - map.y }; };
 /** Pilot `i`'s name on their colour, and what `draw` puts under it, as if in the left corner. */
 export function inCorner(g: CanvasRenderingContext2D, w: World, view: View, i: number, draw: () => void) {
-  const x = i ? w.T.screen.w - PAIR.side : 0;
-  g.save(); g.globalAlpha = seeThrough(w, view, { x, y: 0, w: PAIR.side, h: 100 }); g.translate(x, 0);
+  const x = i ? w.T.screen.w - PAIR.panel : 0;
+  g.save(); g.globalAlpha = seeThrough(w, view, { x, y: 0, w: PAIR.panel, h: 100 }); g.translate(x, 0);
   const name = `${i + 1} ${pilotName(w.copters.find(c => c.id === i)?.pilot ?? '')}`;
   g.fillStyle = '#241a1c'; g.fillRect(14, 8, textWidth(name, 2) + 16, 24);
   g.fillStyle = MARKS[i]!.cloth; g.fillRect(16, 10, textWidth(name, 2) + 12, 20);
@@ -218,30 +237,39 @@ function drawPanel(g: CanvasRenderingContext2D, w: World, me: number, refused = 
     }
     if (c.pouch > 0) drawPixels(g, FRUIT, 62, 56, 2);
     for (let i = 0; i < c.plates; i++) { g.fillStyle = '#f4ead2'; g.fillRect(18 + i * 14, 58, 10, 5); }
-    drawStamina(g, c, 40);
-    ridersOf(w, me).forEach((r, i) => { outlined(g, 'to', 16, 84 + i * 26); drawText(g, toRoman(r.to), 45, 66 + i * 26, '#1a1420'); drawText(g, toRoman(r.to), 44, 65 + i * 26, '#fff6e0'); drawAmount(g, payment(r, T).total, 126, 71 + i * 26, 2); });
+    drawStamina(g, c, 40, tuningOf(w, c.id));
+    ridersOf(w, me).forEach((r, i) => { drawKept(g, 'to', 16, 70 + i * 26, 2, PLAIN, 'left'); drawText(g, toRoman(r.to), 45, 66 + i * 26, '#1a1420'); drawText(g, toRoman(r.to), 44, 65 + i * 26, '#fff6e0'); drawAmount(g, payment(r, T).total, 126, 71 + i * 26, 2); });
   }
 }
 
-export function drawStamina(g: CanvasRenderingContext2D, c: Copter, y: number) {
+/** Where on the stamina bar (px from its left end) resting stops refilling; null when a rest fills it (a race). */
+export const restNotch = (T: Pick<World['T'], 'stamina'>) => T.stamina.restTo < T.stamina.max ? 2 * T.stamina.restTo : null;
+
+export function drawStamina(g: CanvasRenderingContext2D, c: Copter, y: number, T: Pick<World['T'], 'stamina'>) {
   g.fillStyle = '#000a'; g.fillRect(16, y, 204, 14);
   g.fillStyle = c.stamina > 30 ? '#60d060' : '#e06040'; g.fillRect(18, y + 2, 2 * c.stamina, 10);
+  const notch = restNotch(T); // how far a rest refills: the rest of the bar is the tree's fruit
+  if (notch !== null) { g.fillStyle = '#fff6e0'; g.fillRect(17 + notch, y - 2, 2, 18); }
 }
 
 /** The minimap: in the top right corner, or for two on one computer top centre. Gives back the row it ends on. */
-export function drawMap(g: CanvasRenderingContext2D, w: World, me: number | readonly number[], view: View): number {
-  const two = typeof me !== 'number', box = two ? PAIR : MAP, m = minimap(w, me, view, box.w, box.h), ox = two ? Math.round((w.T.screen.w - m.w) / 2) : w.T.screen.w - m.w - MAP.gap, oy = MAP.gap;
-  g.save(); g.translate(ox, oy);
-  g.fillStyle = '#000a'; g.fillRect(-2, -2, m.w + 4, m.h + 4);
+export function drawMap(g: CanvasRenderingContext2D, w: World, me: number | readonly number[], view: View, solid = 1): number {
+  const two = typeof me !== 'number', box = two ? pairMap(w.level) : { ...MAP, side: 0 }, m = minimap(w, me, view, box.w, box.h, box.side > 0), ox = two ? Math.round((w.T.screen.w - m.w) / 2) : w.T.screen.w - m.w - MAP.gap, oy = MAP.gap;
+  g.save(); g.translate(ox, oy); g.globalAlpha = solid;
+  g.fillStyle = '#000a'; g.fillRect(-2 - box.side, -2, m.w + 4 + 2 * box.side, m.h + 4);
+  if (box.side) g.fillRect(-2, -2, m.w + 4, m.h + 4); // the level itself darker than the strips of numbers
   g.fillStyle = '#6b5a4a'; for (const r of m.rocks) g.fillRect(r.x, r.y, Math.max(1, r.w), Math.max(1, r.h));
   g.fillStyle = '#3c78c8'; for (const r of m.water) g.fillRect(r.x, r.y, r.w, r.h);
   // two pilots' picture may reach past the level: only what is of the level is framed
   const v = m.view, x0 = Math.max(0, v.x), y0 = Math.max(0, v.y);
   g.strokeStyle = '#fff6'; g.strokeRect(x0, y0, Math.min(m.w, v.x + v.w) - x0, Math.min(m.h, v.y + v.h) - y0);
-  g.font = 'bold 10px monospace'; g.textAlign = 'center';
+  // from a number beside the map to its pad
+  if (box.side) { g.fillStyle = STATION.fill; g.globalAlpha = solid * 0.5; m.stations.forEach((k, i) => { const c = w.level.caves[i]!, x = c.x * m.scale, end = (c.x + c.w) * m.scale, y = Math.round(c.floor * m.scale); if (k.x < 0) g.fillRect(-2, y, x + 2, 1); else g.fillRect(end, y, m.w + 2 - end, 1); }); }
+  for (const k of m.stations) { g.globalAlpha = solid * (k.flooded ? 0.45 : 1); drawKept(g, k.text, k.x + 1, k.y + 1, k.px, STATION, 'left'); }
+  g.globalAlpha = solid;
   for (const k of m.markers) {
-    g.fillStyle = two && (k.kind === 'me' || k.kind === 'friend') ? MARKS[k.kind === 'me' ? 0 : 1].cloth : MARK[k.kind]; g.fillRect(k.x - 3, k.y - 3, 6, 6);
-    if (k.label) g.fillText(k.label, k.x, k.y - 6);
+    g.fillStyle = '#241a1c'; g.fillRect(k.x - DOT / 2 - 1, k.y - DOT / 2 - 1, DOT + 2, DOT + 2); // stands out on a number too
+    g.fillStyle = two && (k.kind === 'me' || k.kind === 'friend') ? MARKS[k.kind === 'me' ? 0 : 1].cloth : MARK[k.kind]; g.fillRect(k.x - DOT / 2, k.y - DOT / 2, DOT, DOT);
   }
   g.restore();
   return oy + m.h;

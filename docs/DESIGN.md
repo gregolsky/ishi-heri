@@ -33,12 +33,21 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - `water`, `wind` (properties `ax`, `ay`: push in px/s²): rectangles.
 - `things`: points `start`, `stone`, `tree`.
 - `ptero`: a polyline for its flight path (property `speed`).
-- Map properties: `name`, `fares` (for example `1-3,3-2:heavy,2-1@40`; `@40` = out of the cave at 40 s), `maxWaiting`, `beats` (pacing, for the validator).
+- Map properties: `name`, `fares` (for example `1-3,3-2:heavy,2-1@40`; `@40` = out of the cave at 40 s), `maxWaiting`, `mayLose` (passengers that may be lost whatever the 85 % rule says), `beats` (pacing, for the validator).
 
 ## Game rules
 - Passengers appear at caves and wave; land on that cave's ledge to board them, then land at the cave they call out. One passenger per copter (superseded in part: see the schedule, 2026-12-22).
 - The fare starts high and drops while they wait and ride; a hard landing costs a tip.
-- Pedalling uses stamina; resting on a ledge or floating on water brings it back; fruit from the tree gives a big refill.
+- Pedalling uses stamina: a full bar is 40 s of pedalling. Resting on a ledge (or, slower, floating on water) refills it
+  slowly (1.5 a second, so about 23 s from empty) and only up to a third (34, marked by a notch on the bar), never taking
+  from a fuller bar; a fruit from the tree fills the bar at once (user, 2026-12-24: as in the original, the stone and the
+  tree are what keeps you flying; measured: with rest 3 and half a bar a fetch never paid, see variant A). Every level from 07 on has a stone and a tree; levels stay winnable on rests alone. A crashed copter comes back
+  with what it had, or 34 if that was less. Hits (hard landings 15, the pterodactyl 15, lightning 60) are shares of the
+  bar as before; falling ash burns 0.75 times the pedalling rate, only while pedalling in the open. Races keep the old short bar that a rest fills in full
+  (12.5 s, refilling 25 a second; `raceStamina`).
+- The tree (validator, `treeProblems`): no rock over the canopy unless 400 px above it, the canopy widened by a copter on
+  the side it is thrown from; the fruit lands dry on rock; waiting passengers stand at least 280 px from the trunk; the
+  stone lies off the pads with room to land beside it, a short flight from the tree; with rising water both stay dry 90 s.
 - Crashing (too fast into rock) drops the passenger, who walks home; the copter respawns at the start.
 - Only a fall at nearly terminal speed crashes: the landing-crash speed is s(130), just under terminal fall speed (s(133), about 600 px/s). Shorter drops are hard landings (over s(55)), which cost stamina and a tip. The wall crash speed is unchanged.
 - Wind pushes only a copter in the air: one resting on the ground or a pad stays put, so a pad may sit in a wind area. Wind pushes it again the moment it lifts off.
@@ -56,9 +65,14 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   warnings over them: sweat, then !, then the anger mark; the last 2 s they sink (drowning). Drowned: the fare is lost,
   counted on the stats screen, and the next fare opens. A copter floating on the same water: they swim to it
   (40 px/s, default) and climb in, paying 50 % of the fare (default).
-- **Ground.** Knocked onto ground, they are stunned for 1.5 s (default, bonk glyph), walk back to their pad and wait again,
-  20 off their fare (default; so more impatient). From lower ground they step straight back up (a shortcut for now).
-- Host-run and synced like every passenger state. Stats: knocked off, rescued from water, drowned.
+- **Ground.** On their own ledge (default: ground at their pad's height that joins it, with no gap or wall between) they are
+  stunned for 1.5 s (default, bonk glyph), walk back and wait again, 20 off their fare (default; so more impatient). Anywhere
+  else, the bottom of the level included, the fall is fatal (user, 2026-12-24): lost like the drowned. Nobody walks over air.
+- **Ghost** (`app/ghost.ts`): from the impact a ghost made of their own still, pale blue and see-through with a wisp for legs,
+  rises 120 px, swaying, and fades out in 2 s (`overboard.ghost`). A drawing only. If they fell out of the picture, it rises whole from the picture's nearest
+  edge instead (each player's own picture), and stays there while the camera moves, until the spot itself comes in. A level that is cleared meanwhile waits for it. Sound: `land-hard`.
+- **Starts.** A copter just set down within 1 px of a passenger's floor, no faster than a parked one, knocks nobody; it used to on the first tick.
+- Host-run and synced like every passenger state. Stats: knocked off, fell, rescued from water, drowned.
 - Art for now: a swimmer is their still cut at the water line, bobbing 1–2 px, with ripple pixels; the pose asks for a
   'swim' anim first, so a real swim animation only needs adding to the sprites.
 - **Biomes.** Five biomes, six levels each, in play order: plains (1–6), jungle (7–12), desert (13–18), winter (19–24),
@@ -79,7 +93,9 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   rising water stay on the level clock (`copterIdle` in src/core/passengers.ts; test/idle.test.ts checks every level).
 - `maxWaiting` (default 2, co-op one more per extra copter): a passenger due while that many are out holds in the cave until
   a slot frees; so does one due at a cave whose spot is still taken.
-- One passenger per copter (two with the second-seat upgrade). The minimap marks waiting passengers, red once impatient.
+- One passenger per copter (two with the second-seat upgrade). The minimap has every cave with its number, dimmed once
+  flooded, and a dot for everyone out of their cave and not aboard: red once impatient, white in the water. Where they want to go is only in their cloud and, once
+  aboard, on their pilot's display.
 
 ## Looks and handling, checked 2026-12-22
 - The rotor at full speed shows a new blur phase every tick, of 4, in a scrambled order 0,2,1,3 (the painted blur frames
@@ -138,17 +154,19 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 
 ## Nuggets, results and workshop, 2026-12-22 ("default" marks a number open to tuning)
 - **Pay.** One rule, `core/fare.ts` `payment`: 100 goodwill is 10 nuggets, one lost per 5 s of waiting or riding (from the pad on),
-  1 per hard landing with them aboard, 2 when knocked onto ground; the least is 2. Rescued from water: half. A perfect landing
+  1 per hard landing with them aboard, 2 when knocked onto their own ledge; the least is 2. Rescued from water: half. A perfect landing
   after a ride with no mishap: +2 tip. Nuggets are the only money; the HUD counts this level's, and shows what each rider would pay now.
 - **Cleared or failed** (`core/goal.ts`): a level is cleared only with at least 85 % of its passengers delivered,
-  in whole numbers: up to 6 passengers all of them, 7 need 6, 8 need 7, 12 need 11. Delivered after a rescue counts. The drowned are
-  lost; a rider dropped in a crash walks home and can still be delivered. Defaults: fares that never came out of a
+  in whole numbers: up to 6 passengers all of them, 7 need 6, 8 need 7, 12 need 11. Levels 1 to 3, where new players
+  learn to land, allow one lost passenger (map property `mayLose`, user 2026-12-24): the larger of the two counts, so two
+  players, with 8 or 10 passengers, may lose one there as before. Delivered after a rescue counts. The drowned and the
+  fallen are lost; a rider dropped in a crash walks home and can still be delivered. Defaults: fares that never came out of a
   flooded cave leave the total; once 85 % is out of reach the level ends 2.5 s later, with no nuggets, no level word and
   no workshop; "Level failed" shows delivered, total and needed, with Try again and Leave. The HUD says how many may still be lost.
   Co-op: the same share of the doubled passengers, the host decides, and a retry waits for both. When a guest leaves, their
   passengers still to come leave the total, but the losses allowed until then stay allowed: leaving never fails the level.
-- **Results** (`app/results.ts`), after a cleared level: pay breakdown and flying numbers, a column per pilot; time, average wait, knocked off, dunked,
-  rescued, drowned; one to three stones for the share of full fares earned (from 40 % and 70 %); the level word. Any key skips the count-up, then Enter or Space goes on; Esc asks "Leave?" and a second Esc leaves.
+- **Results** (`app/results.ts`), after a cleared level: pay breakdown and flying numbers, a column per pilot; time, average wait, knocked off, fell, dunked,
+  rescued, drowned, and how the lost were lost; one to three stones for the share of full fares earned (from 40 % and 70 %); the level word. Any key skips the count-up, then Enter or Space goes on; Esc asks "Leave?" and a second Esc leaves.
   Leave asks once more everywhere (menu, failed level, after a race: "Leave? Enter again", or a second click); moving off it takes the question back, and a held key counts once.
 - **Drawing** (`app/layer.ts`): cards are painted once and kept, and the game behind them is not drawn: 4 ms a frame on the results
   and 7 ms in the workshop in headless Firefox (a level: 18 ms).
@@ -168,7 +186,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   | Hook line | hover slowly up to 110 px over a passenger, on a pad or in water, with no rock in between, to pull them up | 170 |
   | Reed snorkels | +6 s of breath per level; the best pair on either copter counts | 20, 50 |
   | Log pontoons | float higher, leave the water sooner | 50 |
-  | Fruit pouch | packed with one fruit each level, eaten at 15 stamina (+50); an empty pouch keeps a tree's fruit that would be half wasted | 80 |
+  | Fruit pouch | packed with one fruit each level, eaten at 15 stamina (fills the bar); an empty pouch keeps a tree's fruit more than half of which would be wasted (above 50) | 80 |
   | Better sling | scoop a stone up to 60 px below the skids in flight, carry it at half the weight, throw it 1.5x as fast | 40 |
   | Turbo pedals (gear key) | 1.5x lift for 1.5 s, worn out or not; every 12 s | 100 |
   | Timer whistle (gear key) | everyone not on board loses no patience for 8 s; every 30 s | 80 |
@@ -204,19 +222,22 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   are accepted only with known ids and existing levels; that they were paid for is not checked.
 
 ## Two pilots on one computer (src/core/pair.ts, src/app/camera.ts followPair, src/app/pairCanvas.ts)
-- **One picture, never split**: it holds both copters, from full size down to a third, shrinking quickly and
+- **One picture, never split**: it holds both copters, from full size down to what the level needs, shrinking quickly and
   growing back slowly, with no sudden change. Rules, passengers and pay as in online co-op; each pilot has their own purse and character.
-- **At the limit** (default): only height can run out (every level fits the smallest picture's width). A copter flying away from the
-  other is braked over the last 150 px and held at 1305 px; it is never pulled, and a standing copter is never moved, so the flying one waits.
+- **No limit** (default): the picture never holds a copter back. It gets as small as one copter against the level's roof and the
+  other on its floor need (`smallest`): a third in levels up to 1460 px high, less in taller ones, 1/6.5 in The Chimney.
 - **Start** (default): side by side on the start pad, clear of the waiting passenger; alone and online everyone starts on the level's one start.
-- **After a crash** (default) you come back at your own start, or if that is out of the picture, on the nearest dry pad within reach of the other.
+- **After a crash** (default) you come back at your own start.
 - **Beside a small level** (default) the picture shows rock in the biome's colours.
 - **Telling them apart** (default): pilot 1 red, pilot 2 blue (wings, tail, rotor tips), and a numbered flag on each mast.
 - **Choosing** (menu.ts `pair`, seats.ts): both choose at once with their own keys, never the same pilot; then their key caps light up
   while they hold them together, so a key the keyboard loses is seen before the flight. A pad takes pilot 2 with its first press and
   pilot 1 gets the whole keyboard; two pads fly one each. An unplugged pad pauses and the keyboard is shared again; plugged in again,
   its first press in the pause menu takes the seat back.
-- **Display**: pilot 1's stamina, nuggets, gear and destination top left, pilot 2's top right, the map top centre; always at screen size.
+- **Display**: pilot 1's stamina, nuggets, gear and destination top left, pilot 2's top right, the map top centre, with the caves' numbers large beside it, each on a faint line to its pad; always at screen size.
+- **The map gives way** (`mapSolid`, alone and for two): see-through with a copter behind it, half with the tree, the stone, a fruit, a passenger or a thought cloud; it goes quickly and comes back slowly, so it does not flicker.
+- **Rest hint** (`RestHint`, src/app/hints.ts; alone, for two, online for the own copter, and in races): after 1 s of pedalling on a bar of 10 or less, until they rest or eat; once per level or race and three times a session.
+- **Where a hint goes** (`placeHint`, src/app/hintPlace.ts; every hint): at the bottom, else near the top, else half way up, wherever it covers no copter, tree, stone, fruit, passenger, cloud or part of the display. It stays there while it shows, half see-through if something comes behind it. Two pilots' own hints have their number and colour, at their own side while there is room.
 - **Agreeing** (`stepShared`): either pauses, moves the cursor and carries on; restarting, leaving, trying again, racing again and going
   on to the workshop need the stone key of both. The mouse asks but cannot agree with itself. Screens ignore keys for their first 0.5 s.
 - **Workshop by turns**, pilot 1 first; the other one's keys do nothing meanwhile. Purses: `ugh2.purse` and `ugh2.purse2`.

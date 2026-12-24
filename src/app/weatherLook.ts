@@ -249,7 +249,8 @@ export function drawWeatherFront(g: CanvasRenderingContext2D, w: World, view: Vi
       g.fillStyle = '#b8dcf8'; g.globalAlpha = 0.9;
       for (let k = 0; k < Math.round(7 * share); k++) g.fillRect(x - 50 + rnd(k, 9) * 100, y + 48 + ((t * 90 + k * 23) % 36), 2, 4);
     }
-    if (now.kind === 'ash' && now.phase === 'full' && !sheltered(w.level, c.x, c.y - T.copter.h / 2)) {
+    // shortcut: pedalling is not a shared field, so a gliding copter puffs too; landed ones (which burn nothing) do not
+    if (now.kind === 'ash' && now.phase === 'full' && !c.ground && !sheltered(w.level, c.x, c.y - T.copter.h / 2)) {
       // singe puffs: it is burning, which is why stamina drops
       for (let k = 0; k < 6; k++) {
         const p = (t * 0.9 + k / 6) % 1;

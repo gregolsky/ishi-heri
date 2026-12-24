@@ -149,6 +149,13 @@ describe('loops', () => {
     const idle = ears.loops(w, VIEW)['rotor-loop']!, hard = pedal(w, ears, [0]);
     expect(hard.level).toBeGreaterThan(idle.level); expect(hard.rate).toBeGreaterThan(idle.rate);
   });
+  it('in falling ash, pedalling (which burns more) still sounds like pedalling, and a parked copter does not', () => {
+    const w = world({ weather: { kind: 'ash', start: 0 } }), ears = new Ears();
+    w.t = T.weather.warn + 1; ears.listen(w, [], T.dt);
+    const idle = ears.loops(w, VIEW)['rotor-loop']!;
+    for (let i = 0; i < 10; i++) { w.t += T.dt; w.copters[0]!.stamina -= (1 + T.weather.ashBurn) * T.stamina.tire * T.dt; ears.listen(w, [], T.dt); }
+    expect(ears.loops(w, VIEW)['rotor-loop']!.level).toBeGreaterThan(idle.level);
+  });
   it('two rotors side by side are no louder than one', () => {
     const one = world(), two = world({}, ['hero-b', 'hero-c']), a = new Ears(), b = new Ears();
     two.copters[1]!.x = one.copters[0]!.x; a.listen(one, [], T.dt); b.listen(two, [], T.dt);

@@ -4,6 +4,7 @@ import { believed, COUNTDOWN, gateAt, LAST, legDir, lapOf, passes, raceClock, pl
 import { pteroAt } from '../src/core/ptero';
 import { newWorld, stepWorld, type World } from '../src/core/world';
 import { course, H, input, seconds, T } from './helpers';
+import { restNotch } from '../src/app/debugRender';
 
 const world = (level = course(), n = 1) => newWorld(level, ['a', 'b'].slice(0, n), T);
 const run = (w: World, n: number, ...inp: Partial<PilotInput>[]) => { const sys = raceSystems(w.copters.map(c => c.id)); for (let i = 0; i < n; i++) stepWorld(w, Object.fromEntries(w.copters.map((c, k) => [c.id, input(inp[k])])), sys); };
@@ -138,5 +139,18 @@ describe('standings', () => {
     b!.passed = 2; expect(order()).toEqual([0, 1]);
     Object.assign(b!, { passed: 9, finish: 50 }); expect(order()).toEqual([1, 0]);
     Object.assign(a!, { passed: 9, finish: 49.9 }); expect(order()).toEqual([0, 1]);
+  });
+});
+
+describe('stamina in a race', () => {
+  it('keeps the short bar that a rest fills in full (the level rework of 2026-12-24 is not for courses)', () => {
+    const w = newWorld(course(), ['a'], T);
+    expect(w.T.stamina).toEqual({ max: 100, tire: 8, rest: 25, restTo: 100, exhaustedLift: 0.4, floatRest: 0.2 });
+    expect(newWorld(course(), ['a'], T).T).toBe(w.T);
+    expect(w.T.weather.ashBurn * w.T.stamina.tire).toBe(6);
+  });
+  it('so its stamina bar has no rest notch; a level\'s bar marks where resting stops', () => {
+    expect(restNotch(newWorld(course(), ['a'], T).T)).toBeNull();
+    expect(restNotch(T)).toBe(2 * T.stamina.restTo);
   });
 });

@@ -27,7 +27,7 @@ Press Escape and try again. Then check, on both computers:
   `media.peerconnection.ice.obfuscate_host_addresses` to false. Chromium: start it with
   `--disable-features=WebRtcHideLocalIpsWithMdns`. Turn it back on afterwards.
 
-**Worth knowing before you play.** A level is cleared when at least 85% of its passengers are delivered; otherwise it
+**Worth knowing before you play.** A level is cleared when at least 85% of its passengers are delivered (one may be lost in levels 1 to 3); otherwise it
 fails, the screen says how many were needed, and you can try again or leave. Escape during a level opens a menu: alone
 it pauses (Carry on, Restart level, Leave); in co-op the game goes on behind it (Carry on, Leave). **New: races.** Race,
 pick a course, then Against a friend: two copters through the gates of a long course, laps against each other.

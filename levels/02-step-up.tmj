@@ -386,6 +386,11 @@
    "name": "water",
    "type": "string",
    "value": "a hilltop pond in a hollow: the first float, nobody at risk"
+  },
+  {
+   "name": "mayLose",
+   "type": "int",
+   "value": 1
   }
  ]
 }

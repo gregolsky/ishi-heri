@@ -28,7 +28,8 @@ course. A good pilot flies the race line at about 500 px/s and rests about 4 s f
   same x, so both are the same distance from gate 1. 3 s count-down; the copters are held until "go".
 - **Gates:** numbered stone-post gates, one per screen, 40 px wide and as tall as the opening. A gate counts when the
   copter box touches it. The order is 1, 2..n, then n−1..1, and the same again for lap 2; the far gate and gate 1 count
-  once at each turn. A missed gate must be gone back for.
+  once at each turn. A missed gate must be gone back for. The display counts within the lap (`Lap 2/2  Gate 3/14`, `lapGate`): the
+  gate being flown to, of the 14 passes a lap has; before gate 1 it says `Start gate`.
 - **Copters pass through each other.** Passing means a better line, not shoving. Every screen has at least one place wide
   enough for both: a free vertical run of 260 px across a strip of copter width + 40.
 - **A crash costs time, never the race:** the copter comes back after 1 s at the centre of the last gate it passed, with

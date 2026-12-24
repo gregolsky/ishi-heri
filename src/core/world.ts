@@ -14,7 +14,7 @@ import { stepWeather, windNow } from './weather';
  * leaving (walking from the copter to the cave door) → thanking → entering (fading into the door) → gone.
  * walking: dropped in a crash, on their way back.
  * Touched by a copter while waiting or boarding: knocked (a fall arc) → in water: swimming → drowning (the last
- * seconds) → gone, unless they reach a floating copter (hopIn); on ground: stunned → walkingBack → waiting.
+ * seconds) → gone, unless they reach a floating copter (hopIn); on their own ledge: stunned → walkingBack → waiting; on other ground: gone.
  */
 export type PassengerState = 'emerging' | 'waiting' | 'boarding' | 'hopIn' | 'riding' | 'hopOut' | 'leaving' | 'thanking' | 'entering' | 'walking'
   | 'knocked' | 'swimming' | 'drowning' | 'stunned' | 'walkingBack';
@@ -82,6 +82,8 @@ export interface World {
   /** The level's run so far, for the stats screen. */
   stats: Stats;
   events: Events;
+  /** When someone last fell to their death; the host's only, so a level is not cleared before their ghost is gone. */
+  fellAt?: number;
   /** Two racers on one computer: seconds added to a copter's time for being brought back behind the leader (race.ts bringBack). */
   late?: Record<number, number>;
 }
@@ -96,9 +98,14 @@ export const inputOf = (inputs: Inputs, id: number): PilotInput => inputs[id] ??
 /** Where a copter begins. */
 export const startOf = (level: Level, id: number): Point => (level.race?.starts ?? level.starts)?.[id] ?? level.start;
 
+const raced = new WeakMap<Tuning, Tuning>();
+/** A race's tuning: the short stamina bar that resting fills (one object per table, so tuningOf's cache holds). */
+export const forRace = (T: Tuning): Tuning => { let r = raced.get(T); if (!r) raced.set(T, r = { ...T, stamina: T.raceStamina }); return r; };
+
 /** `gears`: each pilot's upgrades, in the pilots' order; a race is flown without. */
 export function newWorld(level: Level, pilots: string[], T: Tuning, gears: readonly Gear[] = []): World {
   const gear = level.race ? {} : { ...gears };
+  if (level.race) T = forRace(T);
   return {
     level, T, gear, t: 0,
     copters: pilots.map((p, i) => newCopter(i, p, startOf(level, i), tuningOf({ T, gear }, i))),
@@ -115,8 +122,8 @@ export const copterById = (w: World, id: number): Copter | undefined => w.copter
 /** Flies the copters this machine simulates; the others arrive over the network. `home`: where a crashed one comes back, if not at the start. */
 export const flyCopters = (ids: readonly number[], home?: (w: World, c: Copter) => Home): System => (w, inputs) => {
   for (const c of w.copters) if (ids.includes(c.id)) {
-    if (isAlive(c)) stepWeather(c, w.level, w.T, w.t, w.events);
     const inp = inputOf(inputs, c.id);
+    if (isAlive(c)) stepWeather(c, w.level, w.T, w.t, w.events, inp.up);
     if (inp.useGear) pressGear(w, c);
     stepCopter(c, inp, w.level, tuningOf(w, c.id), w.events, waterNow(w.level, w.t), windNow(w.level, w.T, w.t), home?.(w, c));
   }

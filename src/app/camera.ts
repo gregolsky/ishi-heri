@@ -1,16 +1,16 @@
 import type { Copter } from '../core/copter';
 import { approach, clamp, type Point } from '../core/geom';
-import { PICTURE, placeIn } from '../core/pair';
+import { PICTURE, placeIn, smallest } from '../core/pair';
 import { legDir, standings } from '../core/race';
 import { rumbling } from '../core/water';
 import type { World } from '../core/world';
 
 /**
  * The part of the world shown. Two pilots on one computer see it at size `z` (1 when missing), drawn at `s` canvas pixels
- * to the world's one: 1, or SMALL once more would not show on the screen (pairCanvas.ts).
+ * to the world's one: 1, or SMALL or TINY once more would not show on the screen (pairCanvas.ts).
  */
 export interface View { x: number; y: number; w: number; h: number; z?: number; s?: number }
-export const SMALL = 2 / 3;
+export const SMALL = 2 / 3, TINY = 1 / 2;
 
 /**
  * Follows a point, easing towards it, and never shows past the level's edges.
@@ -32,7 +32,7 @@ const EASE = { look: 15, out: 0.08, back: 0.015, dead: 1.06, most: 0.02, slide: 
 
 /**
  * One picture for two pilots on one computer (never split, never sudden): big enough for both, from
- * full size down to PICTURE.smallest. It shrinks quickly and grows back slowly, and not at all for a small change, so
+ * full size down to the level's `smallest`. It shrinks quickly and grows back slowly, and not at all for a small change, so
  * it does not pump. A crashed copter counts where it will come back. In a race it goes with the leader, and on with the
  * other one once the leader has finished.
  */
@@ -42,11 +42,13 @@ export function followPair(view: View, w: World): View {
   const ahead = race ? [at[0]!.x + legDir(race, cs[0]!.passed) * (AHEAD - PICTURE.side)] : [];
   const span = (ps: readonly Point[]) => {
     const xs = [...ps.map(p => p.x), ...ahead], ys = ps.map(p => p.y);
-    return { x0: Math.min(...xs) - PICTURE.side, x1: Math.max(...xs) + PICTURE.side, y0: Math.min(...ys) - PICTURE.top, y1: Math.max(...ys) + PICTURE.bottom };
+    return { x0: Math.min(...xs) - PICTURE.side, x1: Math.max(...xs) + PICTURE.side, y0: Math.min(...ys) - PICTURE.top, y1: Math.min(Math.max(...ys) + PICTURE.bottom, race ? Infinity : level.height) };
   };
   const now = span(at), soon = span(next), W = T.screen.w, H = T.screen.h, was = view.z ?? 1;
-  const fits = Math.min(W / (Math.max(now.x1, soon.x1) - Math.min(now.x0, soon.x0) + (race ? 0 : 2 * ROOM.x)), H / (Math.max(now.y1, soon.y1) - Math.min(now.y0, soon.y0) + 2 * ROOM.y));
-  const want = clamp(fits, PICTURE.smallest, 1), grow = Math.min(1, want === 1 ? 1 : want / EASE.dead);
+  const y0 = Math.min(now.y0, soon.y0), y1 = Math.max(now.y1, soon.y1), { flag } = PICTURE;
+  const fits = Math.min(W / (Math.max(now.x1, soon.x1) - Math.min(now.x0, soon.x0) + (race ? 0 : 2 * ROOM.x)), H / (y1 - y0 + 2 * ROOM.y),
+    (H - flag.h) / (y1 - y0 - PICTURE.top + flag.up + 2 * ROOM.y)); // very small, the flags take up more of the world
+  const want = clamp(fits, smallest(level, T), 1), grow = Math.min(1, want === 1 ? 1 : want / EASE.dead);
   const by = want < was ? (want - was) * EASE.out : grow > was ? (grow - was) * EASE.back : 0;
   let z = clamp(was + by, was * (1 - EASE.most), was * (1 + EASE.most));
   if (1 - z < 0.002 && want === 1) z = 1;
@@ -63,7 +65,7 @@ export function followPair(view: View, w: World): View {
   };
   const over = Math.max(now.y0 + PICTURE.top - CLEAR / z, now.y1 - height);
   return {
-    x: along(view.x + (view.w - width) / 2, cx, width, level.width), y: along(view.y + (view.h - height) / 2, (now.y0 + now.y1) / 2, height, level.height, over), w: width, h: height, z,
+    x: along(view.x + (view.w - width) / 2, cx, width, level.width), y: along(view.y + (view.h - height) / 2, (now.y0 + PICTURE.top - Math.max(PICTURE.top, flag.up + flag.h / z) + now.y1) / 2, height, level.height, over), w: width, h: height, z,
   };
 }
 

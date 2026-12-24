@@ -1,9 +1,11 @@
+import type { Rect } from '../core/geom';
+import { MARKS } from './pilotMarks';
 import { Layer } from './layer';
 import { drawText, PLAIN, STONE, textWidth } from './pixelFont';
 
 /** Full-screen cards over the game: the level's title card (the results after it are results.ts). */
 
-const W = 960, H = 540;
+export const W = 960, H = 540;
 const SHADE = 'rgba(16, 10, 24, 0.6)';
 
 /** The card's last this-many seconds slide it up off the screen. */
@@ -36,15 +38,21 @@ export const OTHER_VERSION = 'The other player has another version';
 /** A line at the top of the screen about the other player, or null. The game goes on under it. */
 export const noticeOf = (s: { away: boolean; otherVersion: boolean }) =>
   s.away ? 'No word from the other pilot...' : s.otherVersion ? OTHER_VERSION : null;
-/** Where a hint goes, clear of the HUD: near the top, or near the bottom while the copter (`y` on the screen) is up there. */
-export const hintY = (y: number) => (y < 260 ? 456 : 116);
-const help = new Layer();
-export function drawHint(g: CanvasRenderingContext2D, lines: readonly string[], y: number) {
-  const w = Math.max(...lines.map(l => textWidth(l, 2))) + 24;
-  help.draw(g, JSON.stringify([lines, y]), own => {
-    own.fillStyle = SHADE; own.fillRect(Math.round(W / 2 - w / 2), y - 8, w, 6 + lines.length * 24);
-    lines.forEach((l, i) => drawText(own, l, W / 2, y + i * 24, 2, PLAIN));
+/** A pilot's number at the left of a hint of their own. */
+const PLATE = 26;
+/** The size of a hint (`own`: one of two pilots'), and its box about the middle of the screen from row `y` down. */
+export const hintBox = (lines: readonly string[], y: number, own = false): Rect => { const w = Math.max(...lines.map(l => textWidth(l, 2))) + 24 + (own ? PLATE : 0); return { x: Math.round((W - w) / 2), y, w, h: 6 + lines.length * 24 }; };
+const helps = [new Layer(), new Layer(), new Layer()];
+/** In `box` (hintPlace.ts); `n`: which of those that may show at once: 0 for all, or a pilot's own. */
+export function drawHint(g: CanvasRenderingContext2D, lines: readonly string[], box: Rect, solid: number, n: number) {
+  const mark = n ? MARKS[n - 1]! : null, left = mark ? PLATE : 0;
+  g.save(); g.globalAlpha = solid;
+  helps[n]!.draw(g, JSON.stringify([lines, box]), own => {
+    own.fillStyle = SHADE; own.fillRect(box.x, box.y, box.w, box.h);
+    if (mark) { own.fillStyle = mark.cloth; own.fillRect(box.x, box.y, PLATE, box.h); drawText(own, `${n}`, box.x + PLATE / 2, box.y + box.h / 2 - 7, 2, PLAIN); }
+    lines.forEach((l, i) => drawText(own, l, box.x + (box.w + left) / 2, box.y + 8 + i * 24, 2, PLAIN));
   });
+  g.restore();
 }
 const bar = new Layer();
 /** `y`: the row it is on; lower for two pilots here, whose map is top centre, and solid there: it may lie over a screen's own text. */

@@ -7,6 +7,7 @@ import { DecorLayer } from './decorLayer';
 import { bodyPose, drawGear, drawUse, HOOK_HANG } from './gearArt';
 import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box } from './bubble';
 import { placeBubbles } from './bubblePlace';
+import { Ghosts } from './ghost';
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs';
 import { bubbleOf, copterLayers, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
 import { blueSheet, drawFlag, FLAG, SHOWN_2 } from './pilotMarks';
@@ -16,7 +17,7 @@ import { canopy, fruitAt } from '../core/stone';
 import { ridersOf } from '../core/passengers';
 import { pteroAt } from '../core/ptero';
 import { tuningOf } from '../core/upgrades';
-import { animOver, drawFrame, frameAt, frameNo, type CopterView, type Frame, type Pt, type Sprite, type SpriteSet } from './sprites';
+import { animOver, drawFrame, drawPlanted, frameAt, frameNo, type CopterView, type Frame, type Pt, type Sprite, type SpriteSet } from './sprites';
 
 /** Composite canvas for one copter, with the copter's anchor (the ground point under the mast) at (AX, AY). */
 const CW = 280, CH = 200, AX = 140, AY = 180;
@@ -63,6 +64,7 @@ export class SpriteRenderer {
   private fallen = 0;
   private world: World | null = null;
   private decor = new DecorLayer();
+  private ghosts = new Ghosts();
   /** Two pilots on this computer: each with a numbered flag, the second one's reds made blue. */
   marked = false;
   private blue: SpriteSet | null = null;
@@ -77,6 +79,7 @@ export class SpriteRenderer {
     for (const c of w.copters) this.looks.set(c.id, stepLook(this.looks.get(c.id) ?? newLook(), c, events, dt, w.T));
     if (w !== this.world) { this.world = w; this.fallen = 0; } // a new world, also when the same level starts again
     this.decor.update(w, dt);
+    this.ghosts.update(w, events, dt);
     this.fallen += events.filter(e => e.type === 'fruitFell').length;
   }
 
@@ -101,6 +104,7 @@ export class SpriteRenderer {
       }
     }
     this.decor.draw(g, w, view, true);
+    this.ghosts.draw(g, this.s, view);
     if (over !== g) { const z = view.z ?? 1; g.restore(); enterView(over, { ...view, x: view.x * z, y: view.y * z }); }
     if (this.marked) for (const c of w.copters) if (c.dead <= 0) { const at = this.flagAt(w, c); this.pin(over, at.x, at.y, (o, x, y) => drawFlag(o, c.id, x, y)); }
     for (const draw of this.later) draw(over);
@@ -115,6 +119,8 @@ export class SpriteRenderer {
     if (z === 1) draw(g, x, y); else this.later.push(over => draw(over, x * z, y * z));
   }
 
+  /** Where the clouds are on the screen, as last drawn. */
+  clouds: Box[] = [];
   /** When each passenger's bubble appeared, and what it said (a new or changed one pops). */
   private bubbles = new Map<number, { text: string; at: number }>();
   /** Thought clouds with the stops: riders' first (where to fly), then the waiting; placed together so none overlap. */
@@ -138,7 +144,9 @@ export class SpriteRenderer {
       items.push({ p, ...b, ax: ax * z, ay: ay * z, ...bubbleSize(b.text) });
     }
     if (this.marked) for (const c of w.copters) if (c.dead <= 0) { const at = this.flagAt(w, c); avoid.push({ x: at.x * z - FLAG.w / 2 - 2, y: at.y * z - FLAG.pole - FLAG.h - 2, w: FLAG.w + 4, h: FLAG.h + FLAG.pole + 4 }); }
-    const boxes = placeBubbles(items, view, avoid), seen = new Set<number>();
+    const boxes = placeBubbles(items, view, avoid);
+    this.clouds = boxes.map(b => ({ ...b, x: b.x - view.x, y: b.y - view.y }));
+    const seen = new Set<number>();
     // back to front in reverse placement: the nearest cloud, placed first, covers the farther ones' tail puffs
     items.map((it, i) => [it, i] as const).reverse().forEach(([it, i]) => {
       const was = this.bubbles.get(it.p.id);
@@ -215,7 +223,8 @@ export class SpriteRenderer {
     const tree = this.sprite('tree-a'), leaves = canopy(lv, w.T);
     if (lv.tree && leaves) {
       const a = tree.anims.idle!, fruit = this.sprite('fruit').anims.still!, t = lv.tree;
-      drawFrame(g, this.s, a, frameAt(a, w.t), t.x, t.y);
+      const f = frameAt(a, w.t);
+      drawPlanted(g, t.x, t.y, lv.solids, dy => drawFrame(g, this.s, a, f, t.x, t.y + dy));
       const pts = (tree.fruit ?? []).map(([x, y]) => ({ x: t.x + x, y: t.y + y }));
       for (const p of hangingFruit(pts, fruitAt(leaves), this.fallen)) drawFrame(g, this.s, fruit, fruit.frames[0]!, p.x, p.y);
     }

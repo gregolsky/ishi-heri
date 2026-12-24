@@ -34,7 +34,7 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: 'plates', name: 'Bone bumpers', shelf: 'Copter', line: 'Each bumper takes one crash per level for you.', prices: [70, 130],
     apply: (T, n) => { T.plates = n; }, bar: { label: 'Crashes taken', of: T => T.plates, max: 2 } },
   { id: 'frame', name: 'Light frame', shelf: 'Copter', line: 'Pedalling tires you slower.', prices: [30, 70, 120],
-    apply: (T, n) => { T.stamina.tire *= 1 - 0.15 * n; }, bar: { label: 'Seconds of pedalling', of: T => T.stamina.max / T.stamina.tire, max: 24 } },
+    apply: (T, n) => { T.stamina.tire *= 1 - 0.15 * n; }, bar: { label: 'Seconds of pedalling', of: T => T.stamina.max / T.stamina.tire, max: 80 } },
   { id: 'rudder', name: 'Wind rudder', shelf: 'Copter', line: 'Side winds push you less.', prices: [40, 90],
     apply: (T, n) => { T.windPush = 1 - 0.3 * n; }, bar: { label: 'Side wind held off', of: T => 1 - T.windPush, max: 1 } },
   { id: 'pontoons', name: 'Log pontoons', shelf: 'Copter', line: 'Float higher and leave the water sooner.', prices: [50],

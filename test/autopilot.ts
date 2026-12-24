@@ -2,12 +2,13 @@ import { blockers, hitAny } from '../src/core/collide';
 import { IDLE, submerged, type Copter, type PilotInput } from '../src/core/copter';
 import { boxAt, clamp, contains, type Point, type Rect } from '../src/core/geom';
 import { caveByNumber, padCentre, type Cave, type Level, type Weight } from '../src/core/level';
-import { isLeaving } from '../src/core/passengers';
+import { isLeaving, waitX } from '../src/core/passengers';
 import type { Tuning } from '../src/core/tuning';
-import { flightDistances, knockedLanding, rescueSpots, RULES, waterBodyAt } from '../src/level/validate';
+import { flightDistances, knockedLanding, rescueSpots, RULES, stoneSides, waterBodyAt } from '../src/level/validate';
+import { canopy } from '../src/core/stone';
 import { newWorld, stepWorld, type Passenger, type World } from '../src/core/world';
 import { hostSystems } from '../src/core/game';
-import { apart, pairSystems, reach } from '../src/core/pair';
+import { apart, pairSystems } from '../src/core/pair';
 import { isFailed } from '../src/core/goal';
 import { waterNow } from '../src/core/water';
 import { gateAt } from '../src/core/race';
@@ -26,8 +27,12 @@ const LOOKAHEAD = 40;
 const CRUISE = { x: 220, up: 200, down: 160 };
 // hover high enough to pass over a waiting passenger's head (they are knocked off by a touch)
 const LAND = { hover: 100, sink: 90, aside: 20 };
-/** Rest on whatever is below when stamina drops this low; stay grounded until it is back to REST_UNTIL. */
+/** Rest on whatever is below when stamina drops this low; stay grounded until it is back to restUntil. */
 const TIRED = 20, REST_UNTIL = 80;
+/** Resting only gets as far as restTo (levels since 2026-12-24); a race's rest fills the bar. */
+export const restUntil = (T: Tuning) => Math.min(REST_UNTIL, T.stamina.restTo - 1);
+/** With a short rest the pilot flies a rest's worth almost to empty (exhausted, it still sinks gently to land). */
+export const tired = (T: Tuning) => T.stamina.restTo < T.stamina.max ? 4 : TIRED;
 
 interface Field { cols: number; rows: number; free: Uint8Array; dist: Float64Array }
 
@@ -129,12 +134,29 @@ export function nextWaypoint(level: Level, T: Tuning, from: Point, goal: Point, 
 }
 
 /**
+ * Up and over whoever waits just right of the copter, as a careful player does: they stand at the right end of their pad, so
+ * a touch from the left sends them over the edge. (From the right it only pushes them back onto it.)
+ */
+function overThem(w: World, c: Copter, vx: number, vy: number): [number, number] {
+  const T = w.T, wide = (T.copter.drawn + T.overboard.body.w) / 2, tall = (T.copter.h + T.overboard.body.h) / 2;
+  for (const p of w.passengers) {
+    if (p.state !== 'waiting' && p.state !== 'boarding' && p.state !== 'emerging') continue;
+    const left = (p.state === 'emerging' ? waitX(w, p.from) : p.x) - c.x, over = p.y - T.overboard.body.h / 2 - c.y; // how far they are to the right, and below
+    if (left <= 0 || over < -tall || over > tall + 15 + Math.max(0, c.vy) * 0.3) continue;
+    if (left < wide + 8) { vy = Math.min(vy, -60); if (over < tall) vx = Math.min(vx, -40); }
+    else if (vx > 0 && left < wide + 14 + Math.max(0, c.vx) * 0.6) return [0, -CRUISE.up];
+  }
+  return [vx, vy];
+}
+
+/**
  * Velocity control through the copter's only two levers. It works out the push it needs (against drag, gravity and wind),
  * then the lean angle and pedal duty that give it. Sideways speed comes first: when the lean is maxed out it pedals
  * harder and climbs (into a ceiling if need be), as a player does against a headwind.
  * The duty is turned into on/off pedalling by a golden-ratio dither on the tick number, so the function stays pure.
  */
 function fly(w: World, c: Copter, vxWant: number, vyWant: number, level = false): PilotInput {
+  [vxWant, vyWant] = overThem(w, c, vxWant, vyWant);
   const T = w.T, K = 3;
   const lift = T.lift * (c.stamina > 0 ? 1 : T.stamina.exhaustedLift) / (1 + c.load + c.soak);
   let wx = 0, wy = 0;
@@ -148,17 +170,37 @@ function fly(w: World, c: Copter, vxWant: number, vyWant: number, level = false)
   return {
     ...IDLE, up: (tick * 0.6180339887) % 1 < duty,
     left: aim < -1 && c.ang > aim, right: aim > 1 && c.ang < aim,
+    // an updraft stronger than gravity holds it up even unpowered: unwind (Down) to sink through it, as a player does
+    down: fy <= 0 && wy < -T.gravity && vyWant > c.vy + 30,
   };
+}
+
+/**
+ * Stamina worth resting for before the next leg (levels since 2026-12-24 rest slowly): the flight to `cave` at a cautious
+ * speed and a high pedal duty, plus the reserve. A race's quick rest fills the bar, as before.
+ */
+function needed(w: World, c: Copter, cave: Cave): number {
+  const T = w.T;
+  if (T.stamina.restTo >= T.stamina.max) return Infinity;
+  const pad = padCentre(cave, T.copter.h), f = fieldTo(w.level, T, { x: pad.x, y: pad.y - RULES.flyMargin - 1 }, w.t), i = nearestFree(f, c, true);
+  const dist = i < 0 ? Infinity : f.dist[i]! * G; // the field counts grid steps
+  const ash = w.level.weather?.kind === 'ash' ? T.weather.ashBurn : 0; // pedalling in falling ash burns more
+  return tired(T) + 4 + dist / 100 * T.stamina.tire * (1 + c.load + c.soak + ash);
 }
 
 /** One tick of input that takes copter `c` to the pad of `cave` and parks it there. */
 /** `shun`: keep out of the pterodactyl's way where the level has room for it. */
 export function autopilot(w: World, c: Copter, cave: Cave, shun = false): PilotInput {
-  const T = w.T;
-  // Floating rests too, bobbing or not, until rested; the 15 of slack lets it climb out without stopping on the first pedal.
-  const resting = c.ground || (submerged(c, waterNow(w.level, w.t), T) > 0 && (c.vy >= 0 || c.stamina < REST_UNTIL - 15));
-  if ((resting && c.stamina < REST_UNTIL) || (c.ground && onPad(c, cave, T))) return IDLE;
-  if (c.stamina < TIRED) {
+  // on a pad (a fare's stop) it rests only for what the next leg takes; an emergency rest elsewhere fills up to restTo
+  const T = w.T, rescue = cave.n === 0 && w.passengers.some(p => p.state === 'swimming' || p.state === 'drowning');
+  // a swimmer cannot wait for a rest: go with what is left
+  const until = rescue ? tired(T) + 2 : c.ground && w.level.caves.some(k => onPad(c, k, T)) ? Math.min(restUntil(T), needed(w, c, cave)) : restUntil(T);
+  // Floating rests too, bobbing or not, until rested; the slack lets it climb out without stopping on the first pedal.
+  // (no rest where it does not refill: afloat in falling ash, the burn outdoes the rest)
+  const gaining = c.stamina > (lastStamina.get(c) ?? -1) || c.stamina >= until; lastStamina.set(c, c.stamina);
+  const resting = c.ground || (submerged(c, waterNow(w.level, w.t), T) > 0 && gaining && (c.vy >= 0 || c.stamina < until - Math.min(15, until / 3)));
+  if ((resting && c.stamina < until) || (c.ground && onPad(c, cave, T))) return IDLE;
+  if (c.stamina < tired(T)) {
     // worn out in an updraft: it would hold the copter up forever with no ground to rest on, so drift out sideways
     const up = w.level.wind.find(z => z.ay < 0 && contains(z.area, c));
     if (!up) return fly(w, c, 0, LAND.sink, true);
@@ -177,6 +219,71 @@ export function autopilot(w: World, c: Copter, cave: Cave, shun = false): PilotI
   const vyWant = Math.abs(dx) > slack ? clamp((hover.y - c.y) * 2, -CRUISE.up, CRUISE.down) : LAND.sink;
   const vxWant = clamp(dx * 1.5, -150, 150);
   return fly(w, c, vxWant, vyWant, pad.y - c.y < 30);
+}
+
+const lastStamina = new WeakMap<Copter, number>();
+/**
+ * The fetch pays: its flight (to the stone, over the tree, down to the fruit, and the extra way on to the next stop) takes
+ * less time than resting for what the fruit gives. Waiting passengers lose goodwill either way, so time is the measure.
+ */
+function worthIt(w: World, c: Copter): boolean {
+  const T = w.T, s = w.stone!, tree = w.level.tree!, side = stoneSides({ ...w.level, stone: { x: s.x, y: s.y + T.stone.h / 2 } }, T)[0], leaves = canopy(w.level, T)!;
+  if (!side) return false;
+  const from = (p: Point) => { const f = fieldTo(w.level, T, p, w.t), i = nearestFree(f, c, true); return i < 0 ? Infinity : f.dist[i]! * G; };
+  const over = { x: tree.x, y: leaves.y - 80 }, toStone = from({ x: side.x, y: side.y - RULES.flyMargin }), toTree = flightDistances(w.level, T, { x: side.x, y: side.y - RULES.flyMargin })(over);
+  if (toTree < 0 || !Number.isFinite(toStone)) return false;
+  const next = fareCave(w, c), pad = next && padCentre(next, T.copter.h), goal = pad && { x: pad.x, y: pad.y - RULES.flyMargin - 1 };
+  const detour = goal ? Math.max(0, flightDistances(w.level, T, over)(goal) - from(goal)) : 0;
+  const fetch = (toStone + toTree + 400 + detour) / CRUISE_AVG + 4, gain = Math.min(T.tree.fruitRefill, T.stamina.max - c.stamina);
+  const enough = c.stamina >= tired(T) + 4 + (toStone + toTree) / 100 * T.stamina.tire; // or it rests halfway through the fetch
+  return enough && fetch < gain / T.stamina.rest;
+}
+/** The autopilot's average speed over a trip, take-off and landing included (px/s). */
+const CRUISE_AVG = 120;
+
+/** Below this, with nobody aboard, a pilot who uses the tree goes for a fruit. */
+const FETCH_AT = 40;
+
+/** A stand-in pad one copter wide whose touchdown point (the autopilot lands LAND.aside left of a pad's middle) is x. */
+const spotAt = (x: number, floor: number, T: Tuning): Cave => ({ n: 0, x: x + LAND.aside - T.copter.w / 2, w: T.copter.w, floor });
+
+/** Human precision over the canopy (coordinator, 2026-12-24: about ±25 px and ±40 px/s): where and how fast it lets go. */
+export interface Aim { dx: number; vx: number; vy: number }
+
+/**
+ * Fetches a fruit the way a player does: lands beside the stone, picks it up, flies over the canopy, lets go there (off by
+ * `aim`), then flies into the fruit at the foot of the tree. One tick of input; IDLE while the stone is away.
+ */
+export function fruitPilot(w: World, c: Copter, aim: Aim = { dx: 0, vx: 0, vy: 0 }): PilotInput {
+  const T = w.T, s = w.stone!, tree = w.level.tree!, leaves = canopy(w.level, T)!;
+  if (w.fruit) { // it only has to touch it: fly down onto it, steering into any wind
+    const f = w.fruit, goal = { x: f.x, y: tree.y - T.copter.h / 2 - RULES.flyMargin - 1 }, dx = f.x - c.x;
+    const wp = Math.abs(dx) < 80 && Math.abs(goal.y - c.y) < 250 ? undefined : nextWaypoint(w.level, T, c, goal, w.t);
+    if (wp && !wp.final) return fly(w, c, clamp((wp.at.x - c.x) * 1.5, -CRUISE.x, CRUISE.x), clamp((wp.at.y - c.y) * 2, -CRUISE.up, CRUISE.down));
+    return fly(w, c, clamp(dx * 2, -150, 150), Math.abs(dx) < 40 ? LAND.sink : clamp((goal.y - LAND.hover - c.y) * 2, -CRUISE.up, CRUISE.down));
+  }
+  if (s.heldBy === c.id) {
+    if (c.ground && c.stamina < tired(T) + 6) return IDLE; // holding it, worn out: rest first
+    // it comes in at the aim's speed from 40 px before the release point, and lets go passing it
+    const goal = { x: tree.x + aim.dx, y: leaves.y + 10 - T.copter.h / 2 - T.stone.rope - T.stone.h / 2 } /* the stone just inside the leaves' top */, run = Math.sign(aim.vx) * 40;
+    const dx = goal.x - c.x, dy = goal.y - c.y, near = Math.abs(dy) < 40 && Math.abs(dx) < 50;
+    if (near && Math.abs(dx) < 5) return { ...fly(w, c, aim.vx, aim.vy), left: false, right: false, drop: true }; // a plain drop: no lean, or it is a throw
+    if (near && (aim.vx === 0 || Math.sign(dx) === Math.sign(aim.vx))) return fly(w, c, aim.vx || clamp(dx * 1.5, -60, 60), aim.vy + clamp(dy * 2, -40, 40));
+    const start = { x: goal.x - run, y: goal.y }, sx = start.x - c.x, sy = start.y - c.y;
+    const wp = Math.abs(sx) < 60 && Math.abs(sy) < 60 ? undefined : nextWaypoint(w.level, T, c, start, w.t);
+    if (wp && !wp.final) return fly(w, c, clamp((wp.at.x - c.x) * 1.5, -CRUISE.x, CRUISE.x), clamp((wp.at.y - c.y) * 2, -CRUISE.up, CRUISE.down));
+    return fly(w, c, clamp(sx * 1.5, -150, 150), clamp(sy * 2, -CRUISE.up, CRUISE.down));
+  }
+  if (s.heldBy === null && s.resting && s.gone <= 0) {
+    // beside where it lies now (a miss may have carried it off its spot)
+    const floor = s.y + T.stone.h / 2, here = { ...w.level, stone: { x: s.x, y: floor } };
+    const side = stoneSides(here, T).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
+    if (!side) return IDLE;
+    const spot = spotAt(side.x, floor, T);
+    if (c.ground && onPad(c, spot, T)) return { ...IDLE, drop: true };
+    return autopilot(w, c, spot);
+  }
+  return IDLE;
 }
 
 const onPad = (c: Copter, cave: Cave, T: Tuning) =>
@@ -203,40 +310,42 @@ export function fareCave(w: World, c: Copter, taken?: Set<Passenger>): Cave | un
 
 /** Flies a level's whole fare list in single player with the autopilot. Returns what happened, for the failure message. */
 /** `t0`: the game clock at takeoff (rising water stands where it would then; fares due by then are out at once). */
-export function flyLevel(level: Level, T: Tuning, limit: number, t0 = 0) {
+/** `fruit`: with nobody aboard and stamina under FETCH_AT, it fetches a fruit with the stone (counted in `fruits`) instead of resting. */
+export function flyLevel(level: Level, T: Tuning, limit: number, t0 = 0, fruit = false, watch?: (w: World, fetching: boolean) => void) {
   const w = newWorld(level, ['hero-b'], T), c = w.copters[0]!, systems = hostSystems([0]), crashes: string[] = [];
+  let fetching = false, fruits = 0, fetchedAt = 0;
   w.t = t0;
   for (let i = 0; i < Math.round(limit / T.dt) && !w.done; i++) {
     const cave = fareCave(w, c);
-    const inp = cave ? autopilot(w, c, cave) : IDLE;
+    if (fetching && w.t - fetchedAt > 45) fetching = false; // shortcut: a fetch that drags on is given up, as a player would
+    if (fruit && level.tree && !fetching && c.stamina < FETCH_AT && w.stone?.resting && !w.passengers.some(p => p.copter === c.id || (p.state === 'waiting' && onPad(c, caveByNumber(w.level, p.from), T))) && worthIt(w, c)) { fetching = true; fetchedAt = w.t; }
+    const inp = fetching ? fruitPilot(w, c) : cave ? autopilot(w, c, cave, !!level.ptero) : IDLE;
     const before = { x: Math.round(c.x), y: Math.round(c.y), vx: Math.round(c.vx), vy: Math.round(c.vy) };
     stepWorld(w, { 0: inp }, systems);
     if (w.events.some(e => e.type === 'crash')) crashes.push(`t=${w.t.toFixed(1)} at ${JSON.stringify(before)}${w.events.some(e => e.type === 'pteroHit') ? ' ptero' : ''}`);
+    if (w.events.some(e => e.type === 'fruitEaten')) { fetching = false; fruits++; }
+    watch?.(w, fetching);
   }
   const target = fareCave(w, c);
   return {
-    done: w.done && !isFailed(w), crashes, t: Math.round(w.t), delivered: `${w.delivered}/${level.fares.length}`,
+    done: w.done && !isFailed(w), crashes, t: Math.round(w.t), delivered: `${w.delivered}/${level.fares.length}`, fruits, nuggets: w.score,
     end: { x: Math.round(c.x), y: Math.round(c.y), stamina: Math.round(c.stamina), target: target?.n },
   };
 }
 
 /**
  * A level flown by two pilots sharing one computer (core/pair.ts), who talk to each other: neither goes for the other's
- * passenger, and when the shared picture holds one back, the one who carries nobody (else pilot 2) comes along; to one
- * hanging there worn out, the other comes back. `crashes` leaves out those within 2 s of a pterodactyl's hit (`birdCrashes`).
+ * passenger. `crashes` leaves out those within 2 s of a pterodactyl's hit (`birdCrashes`).
  * `watch` sees the world after each tick.
  */
 export function flyPair(level: Level, T: Tuning, limit: number, watch?: (w: World) => void) {
   const w = newWorld(apart(level, T), ['hero-b', 'heroine-c'], T), systems = pairSystems(level);
-  let gap = 0, crashes = 0, birdCrashes = 0, yielding = 0;
+  let gap = 0, crashes = 0, birdCrashes = 0;
   const hitAt: Record<number, number> = {};
   for (let i = 0; i < Math.round(limit / T.dt) && !w.done; i++) {
     const [a, b] = w.copters as [Copter, Copter], taken = new Set<Passenger>();
-    const goals = [a, b].map(c => fareCave(w, c, taken)), carrying = (c: Copter) => w.passengers.some(p => p.copter === c.id);
-    const far = Math.abs(a.y - b.y);
-    gap = Math.max(gap, far);
-    if (far > reach(T) - 60) yielding = seconds(6, T);
-    if (yielding > 0) { yielding--; const worn = [a, b].findIndex(c => !c.ground && c.stamina < TIRED), k = worn >= 0 ? 1 - worn : carrying(a) && !carrying(b) ? 1 : carrying(b) && !carrying(a) ? 0 : 1; if (goals[1 - k]) goals[k] = goals[1 - k]; }
+    const goals = [a, b].map(c => fareCave(w, c, taken));
+    gap = Math.max(gap, Math.abs(a.y - b.y));
     stepWorld(w, Object.fromEntries([a, b].map((c, k) => [c.id, goals[k] ? autopilot(w, c, goals[k], !!level.ptero) : IDLE])), systems);
     for (const e of w.events) if (e.type === 'pteroHit') hitAt[e.copter] = w.t;
     for (const e of w.events) if (e.type === 'crash') { if (w.t - (hitAt[e.copter] ?? -9) < 2) birdCrashes++; else crashes++; }

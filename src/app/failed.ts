@@ -2,6 +2,7 @@ import { tally } from '../core/goal';
 import type { World } from '../core/world';
 import { Layer } from './layer';
 import { drawItems, SURE, wordLine } from './pause';
+import { lostWords } from './results';
 import { drawText, PLAIN, STONE, type TextStyle } from './pixelFont';
 
 /** The screen after a failed level: how many were delivered, how many it takes, the level's word, and try again or leave. */
@@ -10,7 +11,7 @@ export const FAILED_ITEMS = ['Try again', 'Leave'] as const;
 
 export const failedLines = (w: World): string[] => {
   const { total, need } = tally(w);
-  return [`Delivered ${w.delivered} of ${total}, ${need} needed.`, `${w.stats.drowned} drowned.`];
+  return [`Delivered ${w.delivered} of ${total}, ${need} needed.`, `${lostWords(w.stats).join(', ')}.`];
 };
 
 const W = 960, H = 540;

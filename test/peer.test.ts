@@ -54,7 +54,7 @@ describe('events count once', () => {
     host.world.fruit = { x: 500, y: 400, vy: 0, resting: false };
     run(12);
     expect(host.world.fruit).toBeNull();
-    expect(own(guest.world).stamina).toBeCloseTo(10 + T.tree.fruitRefill, 0);
+    expect(own(guest.world).stamina).toBeCloseTo(Math.min(T.stamina.max, 10 + T.tree.fruitRefill), 0);
   });
 });
 

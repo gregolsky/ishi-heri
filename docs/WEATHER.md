@@ -22,10 +22,10 @@ Lessons from other games:
 | jungle | downpour | heavy straight rain | the copter soaks up to +0.2 weight; the level's pools rise (existing rising water, timed to the first spell) | drops thicken for 3 s | shelter under an overhang to drip dry; carry heavy fares between spells |
 | desert | sandstorm | streaming sand, haze outside a clear circle around your copter | a steady sideways push (direction alternates by spell); you see less | sand starts streaming at the downwind edge | fly low between landmarks; the minimap shows the waiting passengers and your stop |
 | winter | blizzard | driving snow | ice builds on the rotor while you fly in the open, up to +0.2 weight | snow thickens | land (sheds fast) or fly under rock (sheds slowly) |
-| volcano | ash and embers | falling ash and glowing embers | out in the open, stamina drains 6/s, in flight or parked | ash starts to fall, a red tint | wait under rock; rest there |
+| volcano | ash and embers | falling ash and glowing embers | out in the open, pedalling tires you 1.75 times as fast (ash burns 0.75 times the pedalling rate on top, about 1.9/s); landed, floating or gliding it burns nothing (user, 2026-12-24) | ash starts to fall, a red tint | wait under rock, or land or float until it passes |
 
 How weather combines with the rest:
-- **Water.** Floating counts as out in the open: you soak or ice up, and ash burns. Swimmers are not affected, and a
+- **Water.** Floating counts as out in the open: you soak or ice up (ash burns only while you pedal, so floating waits it out). Swimmers are not affected, and a
   rescue stays possible at the worst moment (validator and autopilot rescue runs).
 - **Wind.** Gusts and sand add to the level's wind zones. Together they stay under 60% of the push a heavy-laden copter
   can make (validator).

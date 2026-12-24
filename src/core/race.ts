@@ -27,6 +27,11 @@ export function gateAt(race: Course, k: number): Rect | undefined {
 export const legDir = (race: Course, k: number): 1 | -1 => k === 0 || (k - 1) % (2 * (race.gates.length - 1)) < race.gates.length - 1 ? 1 : -1;
 /** The lap, from 1, of a pilot who has passed k gates. */
 export const lapOf = (race: Course, k: number) => clamp(Math.ceil(k / (2 * (race.gates.length - 1))), 1, race.laps);
+/** The gate of this lap a pilot who has passed k gates is flying to, from 1, of so many; null before the start gate, which opens the first lap. */
+export function lapGate(race: Course, k: number): { n: number; of: number } | null {
+  const of = 2 * (race.gates.length - 1);
+  return k > 0 ? { n: Math.min(k - (lapOf(race, k) - 1) * of, of), of } : null;
+}
 
 /** Seconds since "go"; below 0 while counting down. */
 export const raceClock = (w: Pick<World, 't'>) => w.t - COUNTDOWN;

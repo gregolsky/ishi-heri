@@ -1,14 +1,14 @@
-import { SMALL, type View } from './camera';
+import { SMALL, TINY, type View } from './camera';
 
 /** The canvas's sizes, in screens across: it only changes between these, because a new size costs a fresh canvas. */
-const SIZES = [1, 1.25, 1.5, 2];
+const SIZES = [1, 1.25, 1.5, 2, 2.75, 3.5];
 /** The size to use for `across` screens of pixels, from the present one: as big as needed, and smaller again only well below. */
 export function canvasSize(now: number, across: number): number {
   const fits = (a: number) => SIZES.find(s => s >= a - 1e-6) ?? SIZES[SIZES.length - 1]!;
   return Math.max(fits(across), Math.min(now, fits(across + 0.25)));
 }
-/** Canvas pixels to the world's one at size z: fewer below half size, where more would not show, and more again a little above it. */
-export const detail = (now: number, z: number) => z < 0.5 || (z < 0.55 && now === SMALL) ? SMALL : 1;
+/** Canvas pixels to the world's one at size z: fewer below half and quarter size, where more would not show, and more again a little above it. */
+export const detail = (now: number, z: number) => z < 0.25 || (z < 0.275 && now === TINY) ? TINY : z < 0.5 || (z < 0.55 && now < 1) ? SMALL : 1;
 
 /**
  * The world for two pilots on one computer: drawn on a canvas of its own as big as what they see, which the browser
@@ -37,7 +37,7 @@ export class PairCanvas {
     this.cv.style.imageRendering = z === 1 ? 'pixelated' : 'auto'; // hard pixels of uneven sizes would shimmer as it moves
     this.g.setTransform(s, 0, 0, s, 0, 0);
     if (s === 1) return view;
-    const whole = (v: number) => Math.round(v / 3) * 3; // whole pixels of the canvas too
+    const step = s === TINY ? 2 : 3, whole = (v: number) => Math.round(v / step) * step; // whole pixels of the canvas too
     return { ...view, x: whole(view.x), y: whole(view.y), s };
   }
 

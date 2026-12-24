@@ -11,7 +11,7 @@
  "tileheight": 20,
  "compressionlevel": -1,
  "nextlayerid": 7,
- "nextobjectid": 19,
+ "nextobjectid": 21,
  "tilesets": [],
  "layers": [
   {
@@ -26,7 +26,7 @@
      "type": "",
      "x": 0,
      "y": 900,
-     "width": 560,
+     "width": 700,
      "height": 540,
      "rotation": 0,
      "visible": true
@@ -168,9 +168,9 @@
      "id": 13,
      "name": "",
      "type": "",
-     "x": 560,
+     "x": 700,
      "y": 1260,
-     "width": 1600,
+     "width": 1460,
      "height": 180,
      "rotation": 0,
      "visible": true,
@@ -241,9 +241,9 @@
      "id": 16,
      "name": "1",
      "type": "",
-     "x": 140,
+     "x": 20,
      "y": 800,
-     "width": 400,
+     "width": 360,
      "height": 100,
      "rotation": 0,
      "visible": true
@@ -273,9 +273,33 @@
    "objects": [
     {
      "id": 18,
+     "name": "tree",
+     "type": "",
+     "x": 650,
+     "y": 900,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 19,
+     "name": "stone",
+     "type": "",
+     "x": 540,
+     "y": 900,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 20,
      "name": "start",
      "type": "",
-     "x": 300,
+     "x": 200,
      "y": 849,
      "width": 0,
      "height": 0,

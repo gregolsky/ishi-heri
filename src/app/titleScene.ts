@@ -13,6 +13,7 @@ import { pilotSprite } from './look';
 import { PAD_ACTIONS, type Setup } from './gamepad';
 import { CONTROLS, CREDIT_LINES, EITHER_SIDE, itemLabels, itemRects, LAYOUT, padLines, PILOT_NAMES, PILOTS, pilotX, type Screen } from './menu';
 import { MARKS } from './pilotMarks';
+import type { Rect } from '../core/geom';
 import { caps, stoneKey } from './seats';
 import { drawText, PLAIN, STONE, textHeight, textWidth, type TextStyle } from './pixelFont';
 import { SpriteRenderer } from './spriteRender';
@@ -76,14 +77,29 @@ export function titleFlight(t: number, period = 14) {
 /** The pilot under the cursor hops: pixels up at time t (whole pixels, never down). */
 export const hop = (t: number) => Math.round(Math.abs(Math.sin(t * 5)) * 10);
 
-/** Flat darkening behind the text, so it reads over the level: [top, bottom] rows per screen, plus the title and the hint row. */
-const SHADE = 'rgba(16, 10, 24, 0.45)';
-const TEXT_BANDS: Record<Screen['s'], [number, number]> = { title: [218, 484], course: [200, 478], race: [200, 410], pair: [140, 484], pilot: [140, 440], host: [160, 476], join: [160, 380], code: [160, 380], controls: [160, 488], sound: [160, 498], pad: [160, 476] };
+/** The board under each screen's texts: [top, bottom, width]. Solid, so that nothing of the level behind runs into a word; the level shows all around it. */
+const BOARDS: Record<Screen['s'], [number, number, number]> = { title: [214, 484, 580], course: [200, 482, 580], race: [200, 408, 580], pair: [146, 486, 952], pilot: [146, 442, 740], host: [156, 480, 580], join: [156, 380, 580], code: [156, 380, 580], controls: [156, 489, 936], sound: [156, 489, 936], pad: [156, 476, 780] };
+/** All boards of a screen: the title's, its own (wider for a long message), and the hint row's. */
+export function boards(sc: Screen, message: string, hint: string): Rect[] {
+  const [top, bottom, least] = BOARDS[sc.s], mid = (w: number, y: number, h: number): Rect => ({ x: W / 2 - w / 2, y, w, h });
+  return [mid(380, 20, 124), mid(Math.max(least, textWidth(message, 2) + 48), top, bottom - top), mid(Math.min(952, textWidth(hint, 2) + 40), 490, 34)];
+}
+function board(g: CanvasRenderingContext2D, r: Rect) {
+  g.fillStyle = '#241a1c'; g.fillRect(r.x, r.y, r.w, r.h);
+  g.fillStyle = '#3a2c34'; g.fillRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+  g.fillStyle = '#4a3840'; g.fillRect(r.x + 4, r.y + 4, r.w - 8, 4);
+}
+
+/** The code box and its button; index.html lays the real ones over them. */
+export const CODE_BOX = { x: 289, y: 259, w: 250, h: 44, bx: 551, bw: 120, pad: 12 } as const;
+/** What is typed in the code box, the part of it that is marked (or where the cursor stands), and whether the keys go there. */
+export interface Typed { text: string; from: number; to: number; on: boolean }
 
 export class TitleScene {
   private bands: HTMLCanvasElement | null = null;
   private renderer: SpriteRenderer | null = null;
   private world: World;
+  private waiting: Passenger[];
   private set: SpriteSet | null = null;
 
   private terrain = new TerrainImages();
@@ -92,7 +108,7 @@ export class TitleScene {
   /** `mapFile`: the level's map, for its baked terrain image (without one, the debug rectangles). */
   constructor(level: Level, T: Tuning, private mapFile?: string) {
     this.world = newWorld(level, [PILOTS[0]!], T);
-    this.world.passengers = waitingAt(level);
+    this.waiting = waitingAt(level);
   }
 
   /** The level's biome backdrop (the scenic level is winter), before the fallback sky. */
@@ -101,7 +117,7 @@ export class TitleScene {
   useSprites(s: SpriteSet) { this.set = s; this.renderer = new SpriteRenderer(s); }
 
   /** `note`: a line in the hint row (the level a code chose), on the title screen, or the best time on a course; `trouble`: why the co-op room cannot be reached; `held`: the keys down now, for two to try theirs. */
-  draw(g: CanvasRenderingContext2D, sc: Screen, t: number, dt: number, note = '', trouble = '', held: ReadonlySet<string> = new Set()) {
+  draw(g: CanvasRenderingContext2D, sc: Screen, t: number, dt: number, note = '', trouble = '', held: ReadonlySet<string> = new Set(), typed: Typed = { text: '', from: 0, to: 0, on: false }) {
     g.imageSmoothingEnabled = false;
     const lv = this.world.level, view: View = { x: panX(t, lv.width - W), y: Math.max(0, lv.height - H), w: W, h: H };
     this.world.t = t;
@@ -109,31 +125,31 @@ export class TitleScene {
     const art = this.mapFile && terrainFiles(this.mapFile);
     const baked = !!art && this.terrain.draw(g, art.png, view);
     if (!baked && (!art || this.terrain.missing(art.png))) drawWorld(g, this.world, view, false); // not while it loads
-    this.actors(g, sc, view, t, dt);
+    const low = hintOf(sc, note), message = (sc.s !== 'title' && 'error' in sc && sc.error) || (sc.s === 'host' || sc.s === 'join' ? trouble : ''), all = boards(sc, message, low);
+    this.actors(g, sc, view, t, dt, all);
     if (baked) { this.water.draw(g, lv, view, dt, undefined, t); this.terrain.draw(g, art.fringe, view, undefined, true); } // see-through water over the actors
-    g.fillStyle = SHADE;
-    for (const [y0, y1] of [[22, 142], TEXT_BANDS[sc.s], [490, 522]]) g.fillRect(0, y0!, W, y1! - y0!);
+    for (const r of all) board(g, r);
+    drawText(g, low, W / 2, 500, 2, sc.s === 'title' && note ? GOLD : DIM);
     drawText(g, 'Ishi-heri', W / 2, 34, 6, STONE);
     drawText(g, 'Flying Taxi!', W / 2, 92, 4, WOOD);
     switch (sc.s) {
-      case 'title': this.items(g, sc, sc.cursor, t); if (note) drawText(g, note, W / 2, 500, 2, GOLD); else hint(g, WAKE); break;
+      case 'title': this.items(g, sc, sc.cursor, t); break;
       case 'course': case 'race':
         drawText(g, sc.s === 'race' ? RACES[sc.course]!.name : 'Choose a course', W / 2, 216, 3, STONE);
         this.items(g, sc, sc.cursor, t);
         if (sc.s === 'race' && sc.error) drawText(g, sc.error, W / 2, 382, 2, ERROR); else if (note) drawText(g, note, W / 2, sc.s === 'race' ? 382 : 454, 2, GOLD);
-        hint(g, `${CHOOSE} · Esc: back`);
         break;
       case 'pair': this.pair(g, sc, t, held); break;
       case 'pilot': this.pilots(g, sc.cursor, sc.mode, t); break;
       case 'host': this.host(g, sc, t); if (trouble) drawText(g, trouble, W / 2, 368, 2, ERROR); break;
-      case 'join': this.codeBox(g, 'Join a friend', 'Type or paste the room code', sc.error ?? (trouble || null), 'join'); break;
-      case 'code': this.codeBox(g, 'Enter code', 'Type a level word', sc.error, 'go'); break;
+      case 'join': this.codeBox(g, 'Join a friend', 'Type or paste the room code', sc.error ?? (trouble || null), 'Join', typed, sc.connecting && `Connecting to ${sc.connecting}...`); break;
+      case 'code': this.codeBox(g, 'Enter code', 'Type a level word', sc.error, 'Go', typed); break;
       case 'controls': this.controls(g, sc, sc.cursor, t); break;
       case 'sound':
         drawText(g, note, W / 2, 178, 4, GOLD);
         this.items(g, sc, sc.cursor, t);
         CREDIT_LINES.forEach((line, i) => drawText(g, line, W / 2, 406 + i * 22, 2, DIM));
-        hint(g, 'Left/Right: softer, louder · M: on or off, anywhere · Esc: back'); break;
+        break;
       case 'pad': this.pad(g, sc.setup); break;
     }
   }
@@ -153,13 +169,16 @@ export class TitleScene {
   }
 
   /** The level's fares breathing at their caves, and the title copter flying across the screen over them. */
-  private actors(g: CanvasRenderingContext2D, sc: Screen, view: View, t: number, dt: number) {
+  private actors(g: CanvasRenderingContext2D, sc: Screen, view: View, t: number, dt: number, over: readonly Rect[]) {
     if (!this.renderer) return;
     const c = this.world.copters[0]!, f = titleFlight(t);
     c.pilot = sc.s === 'pilot' ? PILOTS[sc.cursor]! : sc.s === 'pair' ? PILOTS[sc.at[0]]! : 'pilot' in sc ? sc.pilot : PILOTS[0]!;
     Object.assign(c, f, { x: view.x + f.x, y: view.y + f.y, ground: false });
+    // who is off the screen or behind a board has no cloud to stick out from under it
+    const seen = (p: Passenger) => { const x = p.x - view.x, y = p.y - view.y; return x > 30 && x < W - 30 && !over.some(r => x + 30 > r.x && x - 30 < r.x + r.w && y - 40 > r.y && y - 40 < r.y + r.h); };
+    this.world.passengers = this.waiting.filter(seen);
     this.renderer.update(this.world, [], dt);
-    this.renderer.draw(g, this.world, view);
+    this.renderer.draw(g, this.world, view, over);
   }
 
   /** Text items with a highlight bar and a flint cursor on the chosen one. */
@@ -179,7 +198,6 @@ export class TitleScene {
   private pilots(g: CanvasRenderingContext2D, cursor: number, mode: string, t: number) {
     drawText(g, mode === 'solo' ? 'Choose your pilot' : `Choose your pilot (${mode === 'host' ? 'host' : 'join'})`, W / 2, 150, 3, PLAIN);
     this.lineUp(g, i => i === cursor, t);
-    hint(g, 'Left/Right: choose · Enter: fly · Esc: back');
   }
 
   /** The four pilots; those `on` hop. */
@@ -219,7 +237,6 @@ export class TitleScene {
         at += w + 6;
       }
     });
-    hint(g, sc.trying ? 'Hold pedal and lean, both, then your stone. Dark keys are lost: use a gamepad' : 'Left/Right: choose · Esc: back · Gamepad: press a button for pilot 2');
   }
 
   private host(g: CanvasRenderingContext2D, sc: Extract<Screen, { s: 'host' }>, t: number) {
@@ -230,15 +247,18 @@ export class TitleScene {
     drawText(g, sc.code, W / 2, 222, 9, STONE);
     drawText(g, 'Waiting for player 2' + '...'.slice(0, Math.floor(t * 2) % 4), W / 2 - textWidth('Waiting for player 2', 3) / 2, 320, 3, DIM, 'left');
     this.items(g, sc, 0, t);
-    hint(g, 'Enter: start alone · Esc: back');
   }
 
-  /** Around the HTML code box (main.ts shows it on these screens). */
-  private codeBox(g: CanvasRenderingContext2D, heading: string, prompt: string, error: string | null, verb: string) {
+  /** The code box and its button, with what is typed (the real ones, main.ts shows them on these screens, are clear). */
+  private codeBox(g: CanvasRenderingContext2D, heading: string, prompt: string, error: string | null, verb: string, typed: Typed, busy = '') {
     drawText(g, heading, W / 2, 170, 3, GOLD);
     drawText(g, prompt, W / 2, 214, 2, PLAIN);
-    if (error) drawText(g, error, W / 2, 352, 2, ERROR);
-    hint(g, `Enter: ${verb} · Esc: back`);
+    const B = CODE_BOX, ty = B.y + 8, at = (n: number) => B.x + B.pad + n * 24;
+    for (const [x, w] of [[B.x, B.w], [B.bx, B.bw]] as const) { g.fillStyle = '#d8c8a8'; g.fillRect(x, B.y, w, B.h); g.fillStyle = '#241a1c'; g.fillRect(x + 4, B.y + 4, w - 8, B.h - 8); }
+    if (typed.on) { g.fillStyle = typed.to > typed.from ? '#8a5a30' : '#ffe890'; g.fillRect(at(typed.from) - 4, ty - 2, typed.to > typed.from ? (typed.to - typed.from) * 24 + 4 : 3, 32); }
+    drawText(g, typed.text || 'Code', at(0), ty, 4, typed.text ? PLAIN : { ...DIM, fill: '#7a6a78' }, 'left');
+    drawText(g, verb, B.bx + B.bw / 2, ty, 4, PLAIN);
+    if (error || busy) drawText(g, error || busy, W / 2, 352, 2, error ? ERROR : PLAIN);
   }
 
   private pad(g: CanvasRenderingContext2D, s: Setup) {
@@ -251,7 +271,6 @@ export class TitleScene {
       drawText(g, a.ask, 250, 290 + i * 26, 2, on ? GOLD : x ? PLAIN : DIM, 'left');
       drawText(g, !x ? on ? '...' : '-' : 'b' in x ? `Button ${x.b}` : `Axis ${x.a} ${x.dir > 0 ? '+' : '-'}`, 580, 290 + i * 26, 2, on ? GOLD : x ? PLAIN : DIM, 'left');
     });
-    hint(g, s.got.length === PAD_ACTIONS.length ? 'Stone or Enter: title' : 'Esc on the keyboard: back');
   }
 
   private controls(g: CanvasRenderingContext2D, sc: Screen, cursor: number, t: number) {
@@ -261,7 +280,6 @@ export class TitleScene {
     drawText(g, 'Right pilot', right, 170, 3, GOLD, 'left');
     CONTROLS.forEach((row, i) => row.forEach((text, k) => drawText(g, text, CONTROL_X[k]!, 204 + i * 30, 3, k ? PLAIN : DIM, 'left')));
     this.items(g, sc, cursor, t);
-    hint(g, `${EITHER_SIDE} · M: sound on or off · Esc: back`);
   }
 }
 
@@ -272,4 +290,18 @@ const CHOOSE = 'Up/Down: move · Enter: choose';
 export const WAKE = `${CHOOSE} · Gamepad: press a button`;
 /** The title's note for a pad the browser knows. */
 export const PAD_READY = 'Gamepad: d-pad or stick flies · A: stone, choose · B: gear · Start: menu';
-const hint = (g: CanvasRenderingContext2D, text: string) => drawText(g, text, W / 2, 500, 2, DIM);
+/** The row at the bottom: the keys, or on the title screen a `note`. */
+export function hintOf(sc: Screen, note = ''): string {
+  switch (sc.s) {
+    case 'title': return note || WAKE;
+    case 'course': case 'race': return `${CHOOSE} · Esc: back`;
+    case 'pilot': return 'Left/Right: choose · Enter: fly · Esc: back';
+    case 'pair': return sc.trying ? 'Hold pedal and lean, both, then your stone. Dark keys are lost: use a gamepad' : 'Left/Right: choose · Esc: back · Gamepad: press a button for pilot 2';
+    case 'host': return 'Enter: start alone · Esc: back';
+    case 'join': return 'Enter: join · Esc: back';
+    case 'code': return 'Enter: go · Esc: back';
+    case 'controls': return `${EITHER_SIDE} · M: sound on or off · Esc: back`;
+    case 'sound': return 'Left/Right: softer, louder · M: on or off, anywhere · Esc: back';
+    case 'pad': return sc.setup.got.length === PAD_ACTIONS.length ? 'Stone or Enter: title' : 'Esc on the keyboard: back';
+  }
+}

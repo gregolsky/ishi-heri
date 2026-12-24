@@ -9,8 +9,9 @@ WebRTC (no server of our own).
 
 Land beside a waiting passenger; the cloud over their head shows their stop as a Roman numeral. Take them there quickly
 and gently: they pay in gold nuggets, less for waiting and bumps, with a tip for a perfect landing. Pedalling tires you;
-rest on the ground or on water. Touch a passenger in flight and you knock them off; if they fall in water, float near
-them before they drown. Between levels, spend nuggets on upgrades in the workshop. Each cleared level gives a word that
+rest on the ground or on water, but resting only brings back a third of your strength: for the rest, drop the stone
+on the tree and fly into the fruit that falls: it fills the bar. Touch a passenger in flight and you knock them off; if they fall in water, float near
+them before they drown, and if they fall onto lower ground they are lost for good. At least 85 % of a level's passengers must arrive, or it fails; the first three levels allow one loss. Between levels, spend nuggets on upgrades in the workshop. Each cleared level gives a word that
 brings you back to the next one.
 
 | Does | Left pilot | Right pilot |

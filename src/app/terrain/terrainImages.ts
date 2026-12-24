@@ -1,5 +1,5 @@
 import type { Rect } from '../../core/geom';
-import type { View } from '../camera';
+import { SMALL, TINY, type View } from '../camera';
 import { shrunk } from '../shrunk';
 import { imageParts } from './key';
 
@@ -64,11 +64,11 @@ export class TerrainImages {
     const parts = (width === undefined ? [{ url, x: 0, w: Infinity }] : imageParts(url, width)).map(p => ({ ...p, x: p.x * k, w: p.w * k }));
     const shown = parts.filter(p => p.x < vx + vw && p.x + p.w > vx), waiting = parts.filter(p => !this.ready(p.url));
     if (parts.length > 1) for (const p of parts) if (!waiting.includes(p)) this.prepare(this.images.get(p.url)!, sparse);
-    if (view.z !== undefined) for (const p of parts) if (!waiting.includes(p)) this.used(shrunk(this.images.get(p.url)!)); // before it is needed
+    if (view.z !== undefined) for (const p of parts) if (!waiting.includes(p)) for (const s of [SMALL, TINY]) this.used(shrunk(this.images.get(p.url)!, s)); // before it is needed
     if (shown.some(p => waiting.includes(p))) return false;
     if (k !== 1) { g.save(); g.scale(1 / k, 1 / k); g.imageSmoothingEnabled = false; } // the shrunk image, pixel for pixel
     for (const p of shown) {
-      const whole = this.images.get(p.url)!, img = k === 1 ? whole : shrunk(whole), from = k === 1 ? this.decoded.get(whole) ?? whole : shrunk(whole);
+      const whole = this.images.get(p.url)!, img = k === 1 ? whole : shrunk(whole, k), from = k === 1 ? this.decoded.get(whole) ?? whole : img;
       for (const r of sparse ? this.used(img) : [{ x: 0, y: 0, w: whole.naturalWidth, h: whole.naturalHeight }]) {
         const sx = Math.max(r.x, vx - p.x), sy = Math.max(r.y, vy);
         const sw = Math.min(r.x + r.w, vx + vw - p.x) - sx, sh = Math.min(r.y + r.h, vy + vh) - sy;

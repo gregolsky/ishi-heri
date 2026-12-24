@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { followPair, type View } from '../src/app/camera';
-import { boxAt } from '../src/core/geom';
+import { boxAt, clamp } from '../src/core/geom';
 import { testLevel } from '../src/core/level';
-import { pairSystems, PICTURE } from '../src/core/pair';
+import { pairSystems, PICTURE, smallest } from '../src/core/pair';
 import { COUNTDOWN, passes } from '../src/core/race';
 import { newWorld, stepWorld, type World } from '../src/core/world';
 import { LEVEL_FILES, LEVELS } from '../src/level/levels';
@@ -20,10 +20,10 @@ const holds = (v: View, c: { x: number; y: number }) => { const b = boxAt(c, T.c
 describe('one picture for two pilots', () => {
   it('is full size while they are close, and the usual 960 by 540', () =>
     expect(settle(two(big, [1000, 1000], [1150, 1050]))).toMatchObject({ z: 1, w: 960, h: 540 }));
-  it('holds both when they are apart, down to a third and no further', () => {
+  it('holds both when they are apart, and no smaller than the level needs', () => {
     for (const [a, b] of [[[400, 400], [1300, 700]], [[1000, 300], [1000, 1600]], [[60, 60], [2040, 1390]]] as const) {
       const w = two(big, [...a], [...b]), v = settle(w);
-      expect(v.z).toBeGreaterThanOrEqual(PICTURE.smallest);
+      expect(v.z).toBeGreaterThanOrEqual(smallest(big, T));
       expect(v.w * v.z!).toBeCloseTo(960, 6);
       for (const c of w.copters) expect(holds(v, c), JSON.stringify([v, c.x, c.y])).toBe(true);
     }
@@ -34,7 +34,38 @@ describe('one picture for two pilots', () => {
     expect(v.x + v.w / 2).toBeCloseTo(480, 0);
     expect(v.y + v.h / 2).toBeCloseTo(300, 0);
   });
-  it.each(LEVELS.map((lv, i) => [LEVEL_FILES[i]!.split('/').pop()!, lv] as const))('%s: the smallest picture holds its whole width, so nothing limits how far apart they fly sideways', (_, level) => {
+  it.each(LEVELS.map((lv, i) => [LEVEL_FILES[i]!.split('/').pop()!, lv] as const))('%s: holds both with their flags wherever they fly, roof to floor and wall to wall', (_, level) => {
+    const xs = [60, level.width - 60], ys = [50, ...level.caves.map(c => c.floor - 50), ...level.water.map(r => r.y), level.height - 50];
+    let least = 1;
+    for (const y0 of ys) for (const y1 of ys) {
+      const w = two(level, [xs[0]!, y0], [xs[1]!, y1]), v = settle(w, FIRST, 400); least = Math.min(least, v.z!);
+      for (const c of w.copters) {
+        expect(holds(v, c), JSON.stringify([v, c.x, c.y])).toBe(true);
+        expect((c.y - 116 - v.y) * v.z! - 30, `flag ${JSON.stringify([v, c.y])}`).toBeGreaterThanOrEqual(-0.5);
+      }
+    }
+    expect(least).toBeGreaterThanOrEqual(smallest(level, T));
+    if (level.height > 1500) expect(least).toBeCloseTo(smallest(level, T), 2); // and no room to spare
+    if (level.height <= 1440) expect(smallest(level, T)).toBe(1 / 3);
+  });
+  it('is no smaller than two copters as far apart as they are need', () => {
+    const lv = LEVELS.find(l => l.name === 'The Chimney')!, w = two(lv, [480, 1500], [480, 2500]);
+    expect(settle(w).z).toBeGreaterThan(0.39);
+    expect(smallest(lv, T)).toBeGreaterThan(0.15);
+  });
+  it('goes all the way out and back without a jerk', () => {
+    const lv = LEVELS.find(l => l.name === 'The Chimney')!, w = two(lv, [400, 1500], [560, 1500]); let v = settle(w), rate = 0, worst = 0, flips = 0;
+    // as fast as copters fly: 400 px/s each way, a stop, and back
+    for (let i = 0; i < seconds(18); i++) {
+      const k = clamp(i / 60 < 9 ? i / 60 * 400 : (15 - i / 60) * 400, 0, 1400), vy = i / 60 < 3.5 ? 400 : i / 60 > 11.5 && i / 60 < 15 ? -400 : 0;
+      Object.assign(w.copters[0]!, { y: 1500 - k, vy: -vy }); Object.assign(w.copters[1]!, { y: 1500 + k, vy });
+      const n = followPair(v, w), now = Math.log(n.z! / v.z!); v = n;
+      for (const c of w.copters) expect(holds(v, c), `${i} ${JSON.stringify([v, c.y])}`).toBe(true);
+      worst = Math.max(worst, Math.abs(now - rate)); if (now * rate < 0) flips++; rate = now;
+    }
+    expect(v.z).toBeGreaterThan(0.9); expect(flips).toBeLessThanOrEqual(1); expect(worst, 'change of speed in one tick').toBeLessThan(0.008);
+  });
+  it.each(LEVELS.map((lv, i) => [LEVEL_FILES[i]!.split('/').pop()!, lv] as const))('%s: the smallest picture holds its whole width', (_, level) => {
     expect(level.width).toBeLessThanOrEqual(T.screen.w / PICTURE.smallest);
     const y = level.height / 2, w = two(level, [T.copter.w / 2, y], [level.width - T.copter.w / 2, y]), v = settle(w);
     for (const c of w.copters) expect(holds(v, c), JSON.stringify([v, c.x])).toBe(true);

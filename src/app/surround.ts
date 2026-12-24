@@ -10,7 +10,7 @@ type RGB = [number, number, number];
 
 /** A square of rough stones that repeats without a seam: each pixel its nearest stone's tone, dark in the joints. */
 export function stoneTile(ramp: readonly RGB[]): Uint8ClampedArray<ArrayBuffer> {
-  const n = TILE / CELL, px = new Uint8ClampedArray(TILE * TILE * 4); // a size that is whole at SMALL too
+  const n = TILE / CELL, px = new Uint8ClampedArray(TILE * TILE * 4); // a size that is whole at SMALL and TINY too
   const stone = (i: number, j: number) => { const a = (i + n) % n, b = (j + n) % n, h = hash(a + 1, b * 7 + 3); return { x: (i + 0.2 + (h % 60) / 100) * CELL, y: (j + 0.2 + (h >>> 8) % 60 / 100) * CELL, tone: (h >>> 16) % 3 }; };
   for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
     let d1 = Infinity, d2 = Infinity, near = { x: 0, y: 0, tone: 0 };

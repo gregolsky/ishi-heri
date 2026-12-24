@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { testLevel } from '../src/core/level';
-import { courseProblems, knockedLanding, minPad, rescueSeconds, validateLevel, waterBodyAt } from '../src/level/validate';
+import { courseProblems, knockedLanding, minPad, rescueSeconds, treeProblems, validateLevel, waterBodyAt } from '../src/level/validate';
 import { T } from './helpers';
 
 const problems = (over: Parameters<typeof testLevel>[0] = {}) => validateLevel(testLevel(over), T);
@@ -51,6 +51,57 @@ describe('level rules', () => {
     expect(problems({ wind: [{ area: { x: 400, y: 0, w: 200, h: 500 }, ax: 0, ay: -700 }] })).toEqual([]); // updrafts go anywhere
   });
   it('the stone stands on rock', () => expect(problems({ stone: { x: 500, y: 500 } }).join()).toContain('stone does not stand on rock'));
+});
+
+// user, 2026-12-24: "make sure the tree is accessible enough and not right below the platform"; coordinator's play test of 07:
+// a ledge 30 px over the canopy made every throw pass under the leaves, and a passenger waiting by the trunk was stunned.
+describe('stone and tree rules', () => {
+  const tree = { x: 900, y: 900 }, stone = { x: 700, y: 900 }, ground = testLevel().solids;
+  const trees = (over: Parameters<typeof testLevel>[0] = {}) => treeProblems(testLevel({ tree, stone, ...over }), T);
+  it('a tree in the open with its stone nearby passes', () => expect(trees()).toEqual([]));
+  it('the two come together', () => {
+    expect(trees({ stone: null }).join()).toContain('needs a stone');
+    expect(trees({ tree: null }).join()).toContain('a stone without a tree');
+  });
+  it('no rock over the canopy unless 400 px above it, the canopy widened by a copter on one side', () => {
+    // the canopy spans x 825..975, its top is at y 650
+    expect(trees({ solids: [...ground, { x: 800, y: 500, w: 400, h: 40 }] }).join()).toContain('rock above or beside it');
+    expect(trees({ solids: [...ground, { x: 800, y: 200, w: 400, h: 40 }] })).toEqual([]);
+    expect(trees({ solids: [...ground, { x: 1000, y: 500, w: 400, h: 40 }] })).toEqual([]); // thrown from the left
+    expect(trees({ solids: [...ground, { x: 1000, y: 500, w: 400, h: 40 }, { x: 400, y: 500, w: 400, h: 40 }] }).join()).toContain('rock above or beside it'); // and no room on the left
+  });
+  it('no rock right beside the trunk either', () => expect(trees({ solids: [...ground, { x: 980, y: 700, w: 40, h: 200 }] }).join()).toContain('rock above or beside it'));
+  it('the sky over the map top is air', () => expect(trees({ tree: { x: 900, y: 600 }, stone: { x: 700, y: 600 }, solids: [...ground, { x: 500, y: 600, w: 600, h: 40 }] })).toEqual([]));
+  it('the fruit lands on rock, not in water or over a crack', () => {
+    expect(trees({ water: [{ x: 910, y: 880, w: 200, h: 20 }] }).join()).toContain('water over it or where the fruit lands');
+    expect(trees({ solids: [{ x: 0, y: 900, w: 910, h: 100 }, { x: 930, y: 900, w: 1070, h: 100 }] }).join()).toContain('need rock under them');
+  });
+  it('a waiting passenger stands clear of the throwing line', () => {
+    expect(trees({ tree: { x: 600, y: 900 }, stone: { x: 800, y: 900 } }).join()).toContain("pad 1's waiting passenger stands");
+    expect(trees({ tree: { x: 760, y: 900 }, stone: { x: 900, y: 900 } })).toEqual([]);
+  });
+  // play test (Cistern): the stone lay by a pad's waiting spot, so landing beside it knocked the passenger off the ledge
+  it('a copter landing beside the stone touches no waiting passenger', () => {
+    expect(trees({ stone: { x: 560, y: 900 } }).join()).toContain("pad 1's waiting passenger");
+    expect(trees({ stone: { x: 700, y: 900 } })).toEqual([]);
+    // the near side counts even where the ground under it is two rock rects
+    expect(trees({ stone: { x: 560, y: 900 }, solids: [{ x: 0, y: 900, w: 520, h: 100 }, { x: 520, y: 900, w: 1480, h: 100 }] }).join()).toContain("pad 1's waiting passenger");
+  });
+  it('the tree and the stone stay off the pads', () => {
+    expect(trees({ tree: { x: 1500, y: 900 } }).join()).toContain('stands on pad 2');
+    expect(trees({ stone: { x: 300, y: 900 } }).join()).toContain('lies on pad 1');
+  });
+  it('the stone lies where a copter lands beside it', () => expect(trees({ solids: [...ground, { x: 560, y: 800, w: 120, h: 100 }, { x: 720, y: 800, w: 120, h: 100 }] }).join()).toContain('no room to land beside it'));
+  it('the stone is a short flight from the tree', () => expect(trees({ width: 4000, solids: [{ x: 0, y: 900, w: 4000, h: 100 }], stone: { x: 2500, y: 900 } }).join()).toContain('px from the tree, at most'));
+  it('the tree is a short detour from a pad', () => {
+    const far = { width: 4000, solids: [{ x: 0, y: 900, w: 4000, h: 100 }], caves: [{ n: 1, x: 100, w: 360, floor: 900 }, { n: 2, x: 460, w: 360, floor: 900 }] };
+    expect(trees({ ...far, tree: { x: 3000, y: 900 }, stone: { x: 2800, y: 900 } }).join()).toContain('from the nearest pad, the detour is at most');
+  });
+  it('with rising water, the fruit and the stone stay dry for a good part of the level', () => {
+    const flood = (delay: number) => trees({ water: [{ x: 0, y: 990, w: 2000, h: 10, rise: { to: 860, speed: 10, delay } }] }).join();
+    expect(flood(10)).toContain('goes under the rising water');
+    expect(flood(100)).not.toContain('rising water');
+  });
 });
 
 describe('water rescue rule (wherever there is water there is a way to land on it)', () => {

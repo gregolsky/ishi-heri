@@ -8,7 +8,7 @@ import { LEVEL_FILES, LEVELS } from '../level/levels';
 import { terrainFiles } from './terrain/key';
 import { devilAt, dustDevil, sandLift, sparks, steam, type Dot } from './decorMotion';
 import { nearCopter, sceneFigures, type Figure } from './scenes';
-import { frameAt, type SpriteSet } from './sprites';
+import { drawPlanted, frameAt, type SpriteSet } from './sprites';
 
 /** Art fetched as images (stills) rather than drawn in code; each loads on first use. */
 export const IMAGES: Partial<Record<Decor['kind'], string>> = {
@@ -218,7 +218,11 @@ export class DecorLayer {
       const w = src.naturalWidth, h = src.naturalHeight;
       img = this.hazed(f.sprite, src, { x: 0, y: 0, w, h, ax: w >> 1, ay: h }, f.face < 0);
     }
-    g.globalAlpha = 0.9; blit(g, img, f.x - img.ax!, f.y - img.ay!, this.s); g.globalAlpha = 1;
+    g.globalAlpha = 0.9;
+    const put = (dy: number) => blit(g, img, f.x - img.ax!, f.y - img.ay! + dy, this.s);
+    if (sp && this.level) drawPlanted(g, f.x, f.y, this.level.solids, put); // the fruit tree, as in play
+    else put(0);
+    g.globalAlpha = 1;
   }
 
   /** A fishing rod from the seated angler's hands, its line down to the water with a bobbing float. */

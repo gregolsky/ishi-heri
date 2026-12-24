@@ -11,7 +11,7 @@
  "tileheight": 20,
  "compressionlevel": -1,
  "nextlayerid": 7,
- "nextobjectid": 24,
+ "nextobjectid": 28,
  "tilesets": [],
  "layers": [
   {
@@ -112,6 +112,28 @@
      "id": 9,
      "name": "",
      "type": "",
+     "x": 0,
+     "y": 900,
+     "width": 400,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 10,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 940,
+     "width": 320,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 11,
+     "name": "",
+     "type": "",
      "x": 840,
      "y": 1600,
      "width": 440,
@@ -120,7 +142,7 @@
      "visible": true
     },
     {
-     "id": 10,
+     "id": 12,
      "name": "",
      "type": "",
      "x": 840,
@@ -131,7 +153,7 @@
      "visible": true
     },
     {
-     "id": 11,
+     "id": 13,
      "name": "",
      "type": "",
      "x": 200,
@@ -142,7 +164,7 @@
      "visible": true
     },
     {
-     "id": 12,
+     "id": 14,
      "name": "",
      "type": "",
      "x": 210,
@@ -153,7 +175,7 @@
      "visible": true
     },
     {
-     "id": 13,
+     "id": 15,
      "name": "",
      "type": "",
      "x": 210,
@@ -176,7 +198,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 14,
+     "id": 16,
      "name": "",
      "type": "",
      "x": 0,
@@ -187,7 +209,7 @@
      "visible": true
     },
     {
-     "id": 15,
+     "id": 17,
      "name": "",
      "type": "",
      "x": 60,
@@ -198,7 +220,7 @@
      "visible": true
     },
     {
-     "id": 16,
+     "id": 18,
      "name": "",
      "type": "",
      "x": 840,
@@ -209,7 +231,7 @@
      "visible": true
     },
     {
-     "id": 17,
+     "id": 19,
      "name": "",
      "type": "",
      "x": 900,
@@ -243,7 +265,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 18,
+     "id": 20,
      "name": "1",
      "type": "",
      "x": 20,
@@ -254,7 +276,7 @@
      "visible": true
     },
     {
-     "id": 19,
+     "id": 21,
      "name": "3",
      "type": "",
      "x": 1020,
@@ -265,7 +287,7 @@
      "visible": true
     },
     {
-     "id": 20,
+     "id": 22,
      "name": "2",
      "type": "",
      "x": 860,
@@ -276,7 +298,7 @@
      "visible": true
     },
     {
-     "id": 21,
+     "id": 23,
      "name": "4",
      "type": "",
      "x": 530,
@@ -299,7 +321,31 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 22,
+     "id": 24,
+     "name": "tree",
+     "type": "",
+     "x": 320,
+     "y": 900,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 25,
+     "name": "stone",
+     "type": "",
+     "x": 40,
+     "y": 900,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 26,
      "name": "start",
      "type": "",
      "x": 160,
@@ -323,7 +369,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 23,
+     "id": 27,
      "name": "",
      "type": "",
      "x": 0,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SMALL } from '../src/app/camera';
+import { SMALL, TINY } from '../src/app/camera';
 import { pairBoxes, pinned, seeThrough } from '../src/app/debugRender';
 import { canvasSize, detail } from '../src/app/pairCanvas';
 import { redToBlue } from '../src/app/pilotMarks';
@@ -50,13 +50,17 @@ describe('the picture for two pilots', () => {
   it('the canvas always holds the whole view, and does not change size to and fro', () => {
     let size = 0, s = 1, changes = 0;
     for (let i = 0; i <= 2000; i++) {
-      const z = 2 / 3 + Math.cos(i / 159) / 3, before = size;
+      const z = 0.575 + Math.cos(i / 159) * 0.425, before = size;
       s = detail(s, z); size = canvasSize(size, s / z);
-      expect(size).toBeGreaterThanOrEqual(s / z - 1e-6); expect(size).toBeLessThanOrEqual(2);
+      expect(size).toBeGreaterThanOrEqual(s / z - 1e-6); expect(size).toBeLessThanOrEqual(3.5);
       if (size !== before) changes++;
     }
-    expect(changes).toBeLessThan(16); // two rounds from full size to a third and back
+    expect(changes).toBeLessThan(28); // two rounds from full size to the tallest level's smallest and back
     expect(detail(SMALL, 0.52)).toBe(SMALL); expect(detail(1, 0.52)).toBe(1);
+    expect(detail(SMALL, 0.26)).toBe(SMALL); expect(detail(TINY, 0.26)).toBe(TINY); expect(detail(TINY, 0.3)).toBe(SMALL); expect(detail(SMALL, 0.2)).toBe(TINY);
+  });
+  it('is drawn with a canvas pixel or more for each pixel of a 1920 px wide screen, at every size', () => {
+    for (let z = 0.15; z <= 1; z += 0.001) for (const now of [1, SMALL, TINY]) expect(detail(now, z) / z, String(z)).toBeGreaterThanOrEqual(z > 0.5 ? 1 : z > 0.25 ? 1.2 : 1.8);
   });
   it('makes red cloth blue and leaves wood and skin alone', () => {
     const px = new Uint8ClampedArray([200, 30, 28, 255, 150, 96, 60, 255, 240, 180, 140, 255]);

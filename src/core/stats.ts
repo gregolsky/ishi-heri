@@ -20,16 +20,17 @@ export interface Stats {
   impatient: number;
   /** Passenger-seconds spent waiting at all. */
   waited: number;
-  /** Passengers knocked off a pad by a copter, fished out of the water, and drowned (a failed fare). */
+  /** Passengers knocked off a pad by a copter, fished out of the water, and drowned or fallen onto lower ground (failed fares). */
   knocked: number;
   rescued: number;
   drowned: number;
+  fell: number;
   pilots: PilotStats[];
   /** Who dropped the stone last, so its hit is theirs. */
   dropper: number | null;
 }
 
-export const newStats = (): Stats => ({ time: 0, impatient: 0, waited: 0, knocked: 0, rescued: 0, drowned: 0, pilots: [], dropper: null });
+export const newStats = (): Stats => ({ time: 0, impatient: 0, waited: 0, knocked: 0, rescued: 0, drowned: 0, fell: 0, pilots: [], dropper: null });
 
 export const PILOT_STAT_KEYS = ['delivered', 'nuggets', 'fares', 'slow', 'rough', 'rescue', 'tips', 'hardLandings', 'perfectLandings', 'crashes', 'stoneDrops', 'stoneHits', 'fruit', 'pteroHits'] as const;
 
@@ -60,12 +61,15 @@ export function rank(s: Stats): string | null {
   return t.crashes === 0 && t.delivered > 0 && t.perfectLandings >= t.delivered ? 'Stone-cold pro!' : null;
 }
 
-/** Seconds a passenger stood waiting, on average, over everyone who came out. */
-export const averageWait = (s: Stats) => s.waited / Math.max(1, totals(s).delivered + s.drowned);
+/** Passengers lost for good. */
+export const lost = (s: Pick<Stats, 'drowned' | 'fell'>) => s.drowned + s.fell;
 
-/** One to three stones: the share of full fares the service earned, counting the drowned as unpaid. */
+/** Seconds a passenger stood waiting, on average, over everyone who came out. */
+export const averageWait = (s: Stats) => s.waited / Math.max(1, totals(s).delivered + lost(s));
+
+/** One to three stones: the share of full fares the service earned, counting the lost as unpaid. */
 export function rating(s: Stats, T: Tuning): 1 | 2 | 3 {
-  const t = totals(s), full = (t.delivered + s.drowned) * (T.fare.start / T.fare.nugget), share = full ? t.nuggets / full : 0;
+  const t = totals(s), full = (t.delivered + lost(s)) * (T.fare.start / T.fare.nugget), share = full ? t.nuggets / full : 0;
   return share >= T.rating[1] ? 3 : share >= T.rating[0] ? 2 : 1;
 }
 
@@ -95,6 +99,7 @@ export const stats: System = (w: World) => {
       case 'passengerKnocked': s.knocked++; break;
       case 'passengerRescued': s.rescued++; break;
       case 'passengerDrowned': s.drowned++; break;
+      case 'passengerFell': s.fell++; break;
       case 'pteroKnockedOut': case 'fruitFell': if (s.dropper !== null) pilotStats(s, s.dropper).stoneHits++; break;
     }
   }

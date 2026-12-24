@@ -6,7 +6,7 @@ import { IDLE } from '../src/core/copter';
 import { newWorld, stepWorld } from '../src/core/world';
 import { LEVEL_FILES, LEVELS } from '../src/level/levels';
 import { spellStart } from '../src/core/weather';
-import { autopilot, fareCave, flyLevel as fly, knockedOffIntoWater, rescueRun, tripAt } from './autopilot';
+import { autopilot, fareCave, flyLevel as fly, knockedOffIntoWater, rescueRun, tired, tripAt } from './autopilot';
 import { seconds, T } from './helpers';
 import { riseEnd } from '../src/core/water';
 
@@ -35,12 +35,12 @@ describe('the autopilot', () => {
   it('lands level to rest when tired in a wind, instead of leaning against it and never touching down', () => {
     const wind = [{ area: { x: 0, y: 0, w: 2000, h: 1000 }, ax: -300, ay: 0 }];
     const w = newWorld(testLevel({ wind }), ['hero-b'], T), c = w.copters[0]!;
-    Object.assign(c, { y: 500, stamina: 10 });
+    Object.assign(c, { y: 500, stamina: tired(T) - 1 });
     for (let i = 0; i < seconds(10) && !c.ground; i++) stepWorld(w, { 0: autopilot(w, c, caveByNumber(w.level, 2)) }, hostSystems([0]));
     expect(c.ground).toBe(true);
   });
   it('rests on the ground when tired and still finishes', () => {
-    const level = testLevel({ width: 5000, caves: [{ n: 1, x: 100, w: 200, floor: 900 }, { n: 2, x: 4600, w: 200, floor: 900 }], solids: [{ x: 0, y: 900, w: 5000, h: 100 }] });
+    const level = testLevel({ width: 5000, caves: [{ n: 1, x: 100, w: 360, floor: 900 }, { n: 2, x: 4440, w: 360, floor: 900 }], solids: [{ x: 0, y: 900, w: 5000, h: 100 }] });
     expect(flyLevel(level, 120)).toMatchObject({ done: true, crashes: [] });
   });
 });

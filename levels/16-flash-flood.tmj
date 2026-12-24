@@ -11,7 +11,7 @@
  "tileheight": 20,
  "compressionlevel": -1,
  "nextlayerid": 7,
- "nextobjectid": 20,
+ "nextobjectid": 24,
  "tilesets": [],
  "layers": [
   {
@@ -146,6 +146,28 @@
      "name": "",
      "type": "",
      "x": 700,
+     "y": 700,
+     "width": 340,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 13,
+     "name": "",
+     "type": "",
+     "x": 780,
+     "y": 740,
+     "width": 260,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 14,
+     "name": "",
+     "type": "",
+     "x": 700,
      "y": 2010,
      "width": 60,
      "height": 150,
@@ -165,7 +187,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 13,
+     "id": 15,
      "name": "",
      "type": "",
      "x": 0,
@@ -216,7 +238,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 14,
+     "id": 16,
      "name": "1",
      "type": "",
      "x": 20,
@@ -227,7 +249,7 @@
      "visible": true
     },
     {
-     "id": 15,
+     "id": 17,
      "name": "2",
      "type": "",
      "x": 1060,
@@ -238,7 +260,7 @@
      "visible": true
     },
     {
-     "id": 16,
+     "id": 18,
      "name": "3",
      "type": "",
      "x": 20,
@@ -249,7 +271,7 @@
      "visible": true
     },
     {
-     "id": 17,
+     "id": 19,
      "name": "4",
      "type": "",
      "x": 1060,
@@ -260,7 +282,7 @@
      "visible": true
     },
     {
-     "id": 18,
+     "id": 20,
      "name": "5",
      "type": "",
      "x": 20,
@@ -283,7 +305,31 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 19,
+     "id": 21,
+     "name": "tree",
+     "type": "",
+     "x": 800,
+     "y": 700,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 22,
+     "name": "stone",
+     "type": "",
+     "x": 1000,
+     "y": 700,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 23,
      "name": "start",
      "type": "",
      "x": 160,

@@ -15,12 +15,13 @@
     /* Under the game canvas: the biome backdrop (src/app/backdrop.ts). Same size, same scaling. */
     #back { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
     /* The room-code box sits over the canvas on the join screen. */
-    #join-box { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); display: flex; gap: 1.2cqw; }
-    #join-box input, #join-box button { font: bold 3.4cqw monospace; color: #f4ead2; background: #241a1c; border: 0.4cqw solid #d8c8a8; padding: 0.6cqw 1.2cqw; }
-    #join-box input { width: 9.5ch; text-transform: uppercase; letter-spacing: 0.3ch; }
-    #join-box button { cursor: pointer; }
+    /* Lies unseen on the box and button that titleScene.ts draws in the game's own letters: places as CODE_BOX there, 1cqw = 9.6 px. */
+    #join-box { position: absolute; inset: 0; }
+    #join-box input, #join-box button { position: absolute; top: 26.979cqw; height: 4.583cqw; box-sizing: border-box; margin: 0; border: 0; padding: 0 1.25cqw; font: 4.16cqw monospace; color: transparent; background: transparent; caret-color: transparent; }
+    #join-box input { left: 30.104cqw; width: 26.042cqw; text-transform: uppercase; }
+    #join-box input::placeholder, #join-box input::selection { color: transparent; background: transparent; }
+    #join-box button { left: 57.396cqw; width: 12.5cqw; cursor: pointer; }
     #join-box :focus-visible { outline: 0.4cqw solid #ffe890; }
-    #code-banner { position: fixed; bottom: 8px; left: 8px; opacity: 0.7; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     [hidden] { display: none !important; }
   </style>
@@ -35,7 +36,7 @@
     </div>
   </div>
   <p id="menu-say" class="sr" aria-live="polite"></p>
-  <div id="code-banner"></div>
+  <div id="code-banner" class="sr"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -129,7 +129,7 @@ describe('results', () => {
     expect(rows[1]).toMatchObject({ label: 'Slow service', loss: true, values: ['-6', '0'] });
     expect(rows.at(-1)).toMatchObject({ label: 'Nuggets', values: ['14', '12'] });
   });
-  it('everyone dunked was rescued or drowned', () => expect(levelLines(Object.assign(newStats(), { knocked: 4, rescued: 2, drowned: 1 }), 5)[1]).toBe('Knocked off 4 · Dunked 3 · Rescued 2 · Drowned 1'));
+  it('everyone dunked was rescued or drowned', () => expect(levelLines(Object.assign(newStats(), { knocked: 4, rescued: 2, drowned: 1 }), 5)[1]).toBe('Knocked off 4 · Fell 0 · Dunked 3 · Rescued 2 · Drowned 1'));
   it('the numbers count up to their value', () => {
     expect([0, COUNT_UP / 2, COUNT_UP, 99].map(t => counted(10, t))).toEqual([0, 5, 10, 10]);
   });

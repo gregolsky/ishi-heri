@@ -297,6 +297,11 @@
    "name": "water",
    "type": "string",
    "value": "none on purpose: a dry terraced hill, flight only"
+  },
+  {
+   "name": "mayLose",
+   "type": "int",
+   "value": 1
   }
  ]
 }

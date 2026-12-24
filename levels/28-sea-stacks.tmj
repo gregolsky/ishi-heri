@@ -68,9 +68,9 @@
      "id": 5,
      "name": "",
      "type": "",
-     "x": 1080,
+     "x": 920,
      "y": 700,
-     "width": 480,
+     "width": 640,
      "height": 40,
      "rotation": 0,
      "visible": true
@@ -258,7 +258,7 @@
      "id": 18,
      "name": "tree",
      "type": "",
-     "x": 1100,
+     "x": 1040,
      "y": 700,
      "width": 0,
      "height": 0,
@@ -270,8 +270,8 @@
      "id": 19,
      "name": "stone",
      "type": "",
-     "x": 380,
-     "y": 600,
+     "x": 950,
+     "y": 700,
      "width": 0,
      "height": 0,
      "rotation": 0,
@@ -314,7 +314,7 @@
      "visible": true,
      "polyline": [
       {
-       "x": 600,
+       "x": 1250,
        "y": 500
       },
       {

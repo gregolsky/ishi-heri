@@ -354,7 +354,7 @@ describe('fruit', () => {
     const w = world(); const c = w.copters[0]!;
     c.stamina = 10; w.fruit = { x: c.x, y: c.y, vy: 0, resting: true };
     expect(run(w, 1)).toContain('fruitEaten');
-    expect(c.stamina).toBeCloseTo(10 + T.tree.fruitRefill, 0);
+    expect(c.stamina).toBeCloseTo(Math.min(T.stamina.max, 10 + T.tree.fruitRefill), 0);
   });
   it('a fruit that falls into water is lost', () => {
     const w = world(testLevel({ water: [{ x: 200, y: 700, w: 300, h: 200 }] }));

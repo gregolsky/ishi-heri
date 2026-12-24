@@ -11,7 +11,7 @@
  "tileheight": 20,
  "compressionlevel": -1,
  "nextlayerid": 7,
- "nextobjectid": 26,
+ "nextobjectid": 30,
  "tilesets": [],
  "layers": [
   {
@@ -195,6 +195,28 @@
      "height": 40,
      "rotation": 0,
      "visible": true
+    },
+    {
+     "id": 17,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 580,
+     "width": 320,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 18,
+     "name": "",
+     "type": "",
+     "x": 0,
+     "y": 620,
+     "width": 240,
+     "height": 40,
+     "rotation": 0,
+     "visible": true
     }
    ],
    "opacity": 1,
@@ -209,7 +231,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 17,
+     "id": 19,
      "name": "",
      "type": "",
      "x": 420,
@@ -220,7 +242,7 @@
      "visible": true
     },
     {
-     "id": 18,
+     "id": 20,
      "name": "",
      "type": "",
      "x": 480,
@@ -231,7 +253,7 @@
      "visible": true
     },
     {
-     "id": 19,
+     "id": 21,
      "name": "",
      "type": "",
      "x": 1160,
@@ -242,7 +264,7 @@
      "visible": true
     },
     {
-     "id": 20,
+     "id": 22,
      "name": "",
      "type": "",
      "x": 1220,
@@ -276,7 +298,7 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 21,
+     "id": 23,
      "name": "3",
      "type": "",
      "x": 1240,
@@ -287,7 +309,7 @@
      "visible": true
     },
     {
-     "id": 22,
+     "id": 24,
      "name": "4",
      "type": "",
      "x": 1220,
@@ -298,7 +320,7 @@
      "visible": true
     },
     {
-     "id": 23,
+     "id": 25,
      "name": "1",
      "type": "",
      "x": 20,
@@ -309,7 +331,7 @@
      "visible": true
     },
     {
-     "id": 24,
+     "id": 26,
      "name": "2",
      "type": "",
      "x": 800,
@@ -332,7 +354,31 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 25,
+     "id": 27,
+     "name": "tree",
+     "type": "",
+     "x": 220,
+     "y": 580,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 28,
+     "name": "stone",
+     "type": "",
+     "x": 40,
+     "y": 580,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 29,
      "name": "start",
      "type": "",
      "x": 160,

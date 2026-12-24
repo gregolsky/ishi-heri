@@ -119,15 +119,17 @@ describe('the ones that always work', () => {
       expect([c.pouch, newCopter(0, 'a', testLevel().start, T).pouch]).toEqual([1, 0]);
       const r = fly({ y: 500, pouch: 1, stamina: T.snackAt + 1 }, { up: true }, seconds(0.5));
       expect(r.c.pouch).toBe(0);
-      expect(r.c.stamina).toBeGreaterThan(T.tree.fruitRefill);
+      expect(r.c.stamina).toBeGreaterThan(Math.min(T.stamina.max, T.snackAt + T.tree.fruitRefill) - 5);
       expect(r.count('snack')).toBe(1);
       expect(fly({ y: 500, pouch: 1 }, { up: true }, 30).c.pouch).toBe(1);
     });
-    it('keeps a fruit that would be wasted on a rested pilot; a tired one, a full pouch or none eats at once', () => {
+    it('keeps a fruit more than half of which would be wasted on a rested pilot; a tired one, a full pouch or none eats at once', () => {
       expect(touch({ pouch: 1 }, { pouch: 0, stamina: 90 }).copters[0]!).toMatchObject({ pouch: 1 });
       expect(touch({ pouch: 1 }, { pouch: 0, stamina: 90 }).copters[0]!.stamina).toBeLessThanOrEqual(90);
       for (const [gear, over] of [[{ pouch: 1 }, { pouch: 0, stamina: 40 }], [{ pouch: 1 }, { pouch: 1, stamina: 70 }], [{}, { stamina: 70 }]] as const)
         expect(touch(gear, over).events.some(e => e.type === 'fruitEaten')).toBe(true);
+      expect(touch({ pouch: 1 }, { pouch: 0, stamina: T.stamina.max - T.tree.fruitRefill / 2 - 1 }).copters[0]!.pouch).toBe(0);
+      expect(touch({ pouch: 1 }, { pouch: 0, stamina: T.stamina.max - T.tree.fruitRefill / 2 + 1 }).copters[0]!.pouch).toBe(1);
     });
   });
 });

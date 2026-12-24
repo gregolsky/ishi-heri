@@ -39,7 +39,13 @@ export const TUNING = {
   /** A waiting passenger turns impatient after this many seconds' worth of fare decay (counted in the level stats). */
   impatientAfter: 10,
 
-  stamina: { max: 100, tire: 8, rest: 25, exhaustedLift: 0.4, floatRest: 0.2 },
+  /**
+   * A full bar is 40 s of pedalling. Resting (landed, or at floatRest's share afloat) refills it slowly and only up to
+   * `restTo`, never lowering a fuller bar: the rest comes from the tree's fruit (user, 2026-12-24). Hits are shares of the bar.
+   */
+  stamina: { max: 100, tire: 2.5, rest: 1.5, restTo: 34, exhaustedLift: 0.4, floatRest: 0.5 },
+  /** Races keep the short bar that a rest fills in full (no trees on a course). */
+  raceStamina: { max: 100, tire: 8, rest: 25, restTo: 100, exhaustedLift: 0.4, floatRest: 0.2 },
   /** Extra weight as a share of the empty copter. */
   weight: { light: 0.15, normal: 0.25, heavy: 0.4, stone: 0.3 },
 
@@ -65,25 +71,26 @@ export const TUNING = {
   /**
    * Knocked off a pad: a passenger's body box,
    * the knock's push (px/s) and fall gravity; in water they tread for `drown` s (the last `warn` s drowning), swim to a
-   * copter floating on the same water at `speed`, and pay `rescueShare` of the fare; on ground they are stunned for
-   * `stun` s, walk back, and lose `knockCost` of the fare (more impatient).
+   * copter floating on the same water at `speed`, and pay `rescueShare` of the fare; on their own ledge they are
+   * stunned for `stun` s, walk back, and lose `knockCost` of the fare (more impatient); on other ground they die, and a ghost
+   * rises for `ghost` s.
    */
-  overboard: { body: { w: 40, h: 80 }, knockVx: s(27), knockVy: s(45), gravity: s(200), drown: 12, warn: 2, speed: 40, rescueShare: 0.5, stun: 1.5, knockCost: 20 },
+  overboard: { body: { w: 40, h: 80 }, knockVx: s(27), knockVy: s(45), gravity: s(200), drown: 12, warn: 2, speed: 40, rescueShare: 0.5, stun: 1.5, knockCost: 20, ghost: 2 },
 
   /** Down (unwinding) adds this share of gravity, up to the free-fall terminal speed (0.5 is the default). */
   unwind: 0.5,
   /** The stone; `scoop`: how far below the skids a copter in the air can reach it (0: only a landed one can); `throw` is its sideways speed (px/s) when let go while leaning (on top of the copter's), `toss` its lift. */
   stone: { w: 24, h: 22, rope: 22, gravity: s(200), grabReach: 30, scoop: 0, sinkReturn: 2, throw: s(40), toss: s(15) },
-  tree: { canopy: { w: 150, h: 110 }, height: 250, fruitRefill: 50 },
+  tree: { canopy: { w: 150, h: 110 }, height: 250, fruitRefill: 100 },
   fruit: { size: 16, gravity: s(200) },
   /**
    * Weather (docs/WEATHER.md; defaults): spells of `warn` s warning, `spell` s weather, `calm` s calm, the first warning
    * at `start` s. Pushes in px/s² (storm gusts pulse up to `gust`), `soak` weight as a share of the empty copter (rain soaks
-   * at soakRate, dries at `dry`; ice builds at iceRate in flight, sheds landed or under rock), ash burns stamina/s, lightning
+   * at soakRate, dries at `dry`; ice builds at iceRate in flight, sheds landed or under rock), ash burns stamina at ashBurn times the pedalling rate while the pilot pedals, lightning
    * strikes every strikeEvery s of a spell after a strikeWarn s glow, within strikeRadius px, taking `zap` stamina.
    */
   weather: { warn: 3, spell: 12, calm: 15, start: 20, gust: 220, sand: 200, soakMax: 0.2, soakRate: 0.04, dry: 0.05,
-    iceRate: 0.025, shedLanded: 0.1, shedShelter: 0.05, ashBurn: 6, strikeEvery: 4.5, strikeWarn: 1.8, strikeRadius: 100, zap: 60 },
+    iceRate: 0.025, shedLanded: 0.1, shedShelter: 0.05, ashBurn: 0.75, strikeEvery: 4.5, strikeWarn: 1.8, strikeRadius: 100, zap: 60 },
   /** What only workshop upgrades change (upgrades.ts): crashes a bumper takes per level, seats, the share of side wind felt, the hook line. */
   plates: 0,
   seats: 1,

@@ -1,4 +1,5 @@
 import type { Pay } from './fare';
+import type { Weight } from './level';
 
 /** Things that happened during one tick, for sound, effects and the HUD. Cleared every tick. */
 export type GameEvent =
@@ -12,6 +13,8 @@ export type GameEvent =
   | { type: 'passengerKnocked'; copter: number; passenger: number }
   | { type: 'passengerRescued'; copter: number; passenger: number }
   | { type: 'passengerDrowned'; passenger: number }
+  /** Gone the moment it happens: `weight`, `x` and `y` are for their ghost. */
+  | { type: 'passengerFell'; passenger: number; weight: Weight; x: number; y: number }
   | { type: 'pteroHit'; copter: number; dir: 1 | -1 }
   | { type: 'pteroKnockedOut' }
   | { type: 'stoneGrabbed'; copter: number }

@@ -113,7 +113,7 @@ add(new L('01-first-flight', 'First Flight', 'plains', 1280, 1280, 'none on purp
   .mass(0, 1280, 1200).steps(480, [80, 1160])
   .cliff('R', [700, 440], [760, 460], [860, 520], [960, 600], [1060, 680])
   .cliff('L', [340, 520], [380, 440], [420, 340], [460, 260], [520, 180], [600, 120], [680, 0])
-  .cave(1, 40, 1200, 400).cave(2, 860, 700, 400).cave(3, 20, 340, 480).start(200, 1200)
+  .cave(1, 40, 1200, 400).cave(2, 860, 700, 400).cave(3, 20, 340, 480).start(200, 1200).prop('mayLose', 1)
   .fares(['1-2:light', '2-3:light', '3-1:light@20', '1-2'], [0.1, 0.2, 0.2, 0.3]);
 
 // 2 a pond in a hollow on the hilltop between its rims: the first float, on the far side of the pads
@@ -122,7 +122,7 @@ add(new L('02-step-up', 'Step Up', 'plains', 1440, 1440, 'a hilltop pond in a ho
   .basin(1020, [700, 1040, 120], [740, 980, 160], [800, 900, 220]).steps(1040, [400, 1000])
   .corbel(3, 'L', 0, 640, 520)
   .cliff('R', [320, 520], [360, 440], [400, 340], [440, 220], [480, 0])
-  .cave(1, 40, 1300, 400).cave(2, 1060, 1000, 360).cave(4, 940, 320, 480).start(200, 1300)
+  .cave(1, 40, 1300, 400).cave(2, 1060, 1000, 360).cave(4, 940, 320, 480).start(200, 1300).prop('mayLose', 1)
   .fares(['1-2', '3-4@8', '2-3', '4-1@30', '1-4'], [0.1, 0.3, 0.3, 0.4, 0.3]);
 
 // 3 a lake running off the right edge under an exposed headland: the first rescue; a sea cave under the right cliff
@@ -133,7 +133,7 @@ add(new L('03-first-splash', 'First Splash', 'plains', 1440, 1440, 'a lake runni
   .cliff('R', [640, 380], [760, 300], [860, 220], [960, 140], [1040, 0])
   .cliff('L', [560, 520], [600, 440], [640, 360], [680, 260], [720, 160], [780, 0])
   .corbel(4, 'R', 1440, 240, 520)
-  .cave(1, 340, 1000, 400).cave(2, 1070, 640, 360).cave(3, 20, 560, 480).start(420, 1000)
+  .cave(1, 340, 1000, 400).cave(2, 1070, 640, 360).cave(3, 20, 560, 480).start(420, 1000).prop('mayLose', 1)
   .fares(['1-2', '2-3', '3-1@16', '4-1@24', '1-4'], [0.1, 0.3, 0.4, 0.3, 0.4]);
 
 // 4 a flooded passage under a stalactite roof, open to the sky by a shaft on the right
@@ -180,11 +180,11 @@ add(new L('06b-thunderhead', 'Thunderhead', 'plains', 1760, 1760, 'a pond in the
 // 7 the stone and the tree on a ledge; a river along the floor under an exposed root ledge
 add(new L('07-stone-and-tree', 'The Stone and the Tree', 'jungle', 1440, 2000, 'a jungle river along the floor, under a root ledge that juts over it'))
   .steps(0, [520, 1760]).basin(1800, [520, 1440, 140], [600, 1320, 200]).rock(1000, 1770, 60, 170)
-  .corbel(3, 'L', 0, 1400, 560)
+  .corbel(0, 'L', 0, 1400, 700).cave(3, 320, 1400, 380)
   .cliff('R', [1300, 480], [1340, 420], [1400, 340], [1460, 260], [1520, 0])
   .cliff('R', [700, 600], [740, 520], [780, 420], [820, 0]).hang(1000, 60, 120, 820)
   .corbel(5, 'R', 1440, 300, 520)
-  .tree(1320, 700).stone(880, 700)
+  .tree(200, 1400).stone(40, 1400)
   .cave(1, 40, 1760, 400).cave(2, 980, 1300, 400).cave(4, 860, 700, 400).start(200, 1760)
   .fares(['1-4', '4-2', '2-3@20', '3-5', '5-1@50'], [0.1, 0.3, 0.4, 0.5, 0.4]);
 
@@ -194,7 +194,7 @@ add(new L('08-heavy-load', 'Heavy Load', 'jungle', 1280, 2160, 'a cenote: a deep
   .cliff('L', [1400, 860], [1440, 840], [1800, 860], [1840, 820])
   .rock(1220, 2040, 60, 120).steps(820, [460, 2040])
   .corbel(2, 'R', 1280, 640, 520).hang(1100, 60, 100, 760)
-  .corbel(4, 'R', 1280, 260, 520)
+  .corbel(4, 'R', 1280, 260, 520).corbel(0, 'L', 0, 500, 400, 2).tree(300, 500).stone(40, 500)
   .cave(1, 860, 2040, 380).cave(3, 20, 1000, 380).start(1000, 2040)
   .fares(['1-3', '3-4:heavy@8', '4-1', '2-3:heavy@30', '3-2', '1-4:heavy'], [0.2, 0.5, 0.3, 0.6, 0.4, 0.6]);
 
@@ -202,8 +202,8 @@ add(new L('08-heavy-load', 'Heavy Load', 'jungle', 1280, 2160, 'a cenote: a deep
 add(new L('09-the-chimney', 'The Chimney', 'jungle', 960, 3240, 'the shaft floor is a pool that slowly rises to the lowest ledge: float higher, rest closer'))
   .basin(3060, [0, 960, 180]).rise(2960, 2, 30)
   .corbel(1, 'L', 0, 2860, 440).corbel(2, 'R', 960, 2440, 440).corbel(3, 'L', 0, 2120, 440).corbel(4, 'R', 960, 1640, 440)
-  .corbel(5, 'L', 0, 1160, 440).corbel(6, 'R', 960, 680, 440).corbel(7, 'L', 0, 240, 440)
-  .start(160, 2860)
+  .corbel(5, 'L', 0, 1160, 440).corbel(6, 'R', 960, 800, 440).corbel(0, 'L', 0, 420, 740).cave(7, 20, 420, 400)
+  .tree(700, 420).stone(580, 420).start(160, 2860)
   .fares(['1-3', '3-2', '2-5@30', '5-4', '4-7@70', '7-6', '6-1'], [0.1, 0.3, 0.4, 0.6, 0.4, 0.7, 0.4]);
 
 // 10 a gorge river with a gravel bar, under the first pterodactyl
@@ -212,7 +212,7 @@ add(new L('10-pterodactyl-gorge', 'Pterodactyl Gorge', 'jungle', 1600, 1920, 'a 
   .cliff('R', [700, 480], [760, 440], [820, 400], [900, 480])
   .corbel(4, 'R', 1120, 1450, 440)
   .corbel(3, 'L', 0, 1000, 400)
-  .stone(1180, 700).bird(300, [600, 1150], [1100, 1150])
+  .corbel(0, 'L', 0, 680, 320, 2).tree(220, 680).stone(40, 680).bird(300, [600, 1150], [1100, 1150])
   .cave(1, 100, 1400, 400).cave(2, 1180, 700, 380).start(260, 1400)
   .fares(['1-2', '2-3@10', '3-4', '4-1@40', '1-3', '2-4'], [0.2, 0.5, 0.5, 0.4, 0.5, 0.6]);
 
@@ -222,8 +222,8 @@ add(new L('11-vine-tunnels', 'Vine Tunnels', 'jungle', 1600, 1920, 'nearly dry o
   .cliff('L', [1400, 1200], [1440, 1100], [1480, 0]).hang(900, 60, 120, 1480)
   .cliff('R', [960, 1200], [1000, 1100], [1040, 0]).hang(700, 60, 120, 1040)
   .cliff('L', [520, 1200], [560, 1100], [600, 0]).hang(1000, 60, 100, 600)
-  .tree(760, 1400).stone(560, 1400)
-  .cave(1, 60, 1800, 400).cave(2, 1220, 1800, 360).cave(3, 100, 1400, 400).cave(4, 1100, 960, 400).cave(5, 100, 520, 400).cave(6, 640, 520, 400)
+  .tree(1480, 960).stone(1300, 960)
+  .cave(1, 60, 1800, 400).cave(2, 1220, 1800, 360).cave(3, 100, 1400, 400).cave(4, 700, 960, 400).cave(5, 100, 520, 400).cave(6, 640, 520, 400)
   .start(200, 1800)
   .weather('downpour', 40, 0.5)
   .fares(['1-4', '3-5@6', '4-2', '5-6', '6-1@50', '2-3'], [0.2, 0.4, 0.5, 0.4, 0.6, 0.4]);
@@ -237,7 +237,7 @@ add(new L('12-canopy', 'Canopy', 'jungle', 1760, 1760, "root pools: separate swa
   .rock(900, 820, 480, 40).rock(900, 860, 380, 40)
   .corbel(5, 'L', 0, 420, 520)
   .cliff('R', [300, 440], [340, 380], [380, 300], [420, 0])
-  .tree(1330, 1600).stone(1360, 820).bird(320, [300, 1000], [1500, 1000])
+  .tree(900, 600).stone(740, 600).bird(320, [300, 1000], [1500, 1000])
   .cave(1, 40, 1600, 380).cave(2, 1380, 1600, 360).cave(3, 400, 1200, 360).cave(4, 940, 820, 420).cave(6, 1340, 300, 400)
   .start(200, 1600)
   .fares(['1-3', '2-5:heavy@6', '3-6', '5-4:heavy', '4-1@60', '6-2'], [0.2, 0.4, 0.5, 0.6, 0.4, 0.6]);
@@ -245,7 +245,7 @@ add(new L('12-canopy', 'Canopy', 'jungle', 1760, 1760, "root pools: separate swa
 // 12b weather: a monsoon downpour soaks the copter, and the gorge pool climbs while it rains
 add(new L('12b-monsoon', 'Monsoon', 'jungle', 1440, 1920, 'monsoon rain fills the gorge pool: it climbs towards the lowest ledge, under the right-hand ledges'))
   .basin(1800, [0, 1440, 120]).rise(1600, 1.5, 23)
-  .corbel(1, 'L', 0, 1480, 480).corbel(0, 'L', 0, 1000, 360, 2)
+  .corbel(1, 'L', 0, 1480, 480).corbel(0, 'L', 0, 1000, 360, 2).tree(280, 1000).stone(40, 1000)
   .corbel(2, 'R', 1440, 1200, 480).corbel(4, 'R', 1440, 860, 520, 2).corbel(3, 'R', 1440, 520, 480, 2).corbel(5, 'R', 1440, 180, 520, 2)
   .start(1200, 1200)
   .weather('downpour', 20)
@@ -258,6 +258,7 @@ add(new L('13-crosswind', 'Crosswind', 'desert', 1840, 1600, 'an oasis spring at
   .basin(1480, [1040, 1360, 100], [1100, 1300, 120])
   .cliff('R', [500, 480], [900, 520], [1200, 480])
   .corbel(4, 'L', 0, 300, 520).corbel(0, 'R', 1840, 300, 240, 1)
+  .rock(600, 700, 400, 40).rock(600, 740, 240, 40).tree(900, 700).stone(720, 700)
   .blow(560, 0, 1280, 300, -250, 0)
   .cave(1, 120, 700, 420).cave(2, 1380, 500, 360).cave(3, 620, 1260, 400).start(260, 700)
   .fares(['1-3', '3-2', '2-4@24', '4-1', '1-2@50'], [0.1, 0.3, 0.5, 0.5, 0.4]);
@@ -266,7 +267,7 @@ add(new L('13-crosswind', 'Crosswind', 'desert', 1840, 1600, 'an oasis spring at
 add(new L('14-big-drop', 'Big Drop', 'desert', 2080, 1480, 'dry on purpose: mesas and deep trenches, long drops'))
   .cliff('L', [360, 440], [1000, 480]).steps(480, [400, 1380])
   .steps(840, [40, 1000], [400, 820], [40, 1000]).steps(1320, [380, 1380])
-  .cliff('R', [560, 400])
+  .cliff('R', [560, 400]).rock(1000, 400, 360, 40).tree(1260, 400).stone(1060, 400)
   .cave(1, 20, 360, 400).cave(2, 1700, 560, 360).cave(3, 890, 820, 380).cave(4, 1320, 1380, 360).cave(5, 480, 1380, 360)
   .start(200, 360)
   .fares(['1-4', '3-5@8', '5-2', '2-3@40', '4-1'], [0.2, 0.4, 0.5, 0.4, 0.6]);
@@ -276,7 +277,7 @@ add(new L('15-cistern', 'Cistern', 'desert', 1760, 1760, 'a cistern: a flooded c
   .rock(0, 900, 700, 300).rock(1000, 900, 760, 300).rock(1500, 1200, 260, 560)
   .steps(0, [640, 1540]).basin(1600, [640, 1500, 120], [720, 1400, 160]).rock(1180, 1570, 60, 190)
   .corbel(3, 'R', 1760, 380, 560)
-  .rock(1000, 860, 80, 40)
+  .rock(1000, 860, 80, 40).tree(160, 900).stone(40, 900)
   .blow(0, 0, 900, 600, 200, 0)
   .cave(1, 240, 900, 360).cave(2, 1120, 900, 400).cave(4, 220, 1540, 400).start(460, 900)
   .weather('sandstorm', 40, 0.5)
@@ -286,6 +287,7 @@ add(new L('15-cistern', 'Cistern', 'desert', 1760, 1760, 'a cistern: a flooded c
 add(new L('16-flash-flood', 'Flash Flood', 'desert', 1440, 2160, 'a flash flood fills the slot canyon from the floor: the two low alcoves drown first, so fly their fares early'))
   .rock(0, 300, 400, 500).rock(0, 1100, 400, 500).corbel(0, 'L', 0, 1900, 400, 2).rock(400, 260, 20, 120).rock(400, 1060, 20, 120)
   .rock(1040, 0, 400, 400).rock(1040, 700, 400, 500).corbel(0, 'R', 1440, 1500, 400, 3)
+  .rock(700, 700, 340, 40).rock(780, 740, 260, 40).tree(800, 700).stone(1000, 700)
   .basin(2040, [0, 1440, 120]).rise(1380, 6, 30).rock(700, 2010, 60, 150)
   .cave(1, 20, 1900, 360).cave(2, 1060, 1500, 360).cave(3, 20, 1100, 360).cave(4, 1060, 700, 360).cave(5, 20, 300, 360)
   .start(160, 1100)
@@ -296,7 +298,7 @@ add(new L('17-stormy-ridge', 'Stormy Ridge', 'desert', 2000, 1520, 'a salt pan a
   .steps(0, [400, 1400]).basin(1420, [400, 700, 100])
   .steps(700, [60, 1200], [60, 900], [60, 700], [360, 520], [60, 700], [60, 900], [60, 1200])
   .basin(1420, [1420, 1720, 100]).steps(1720, [280, 1400])
-  .corbel(0, 'L', 0, 600, 600).corbel(3, 'R', 2000, 1000, 440).corbel(5, 'R', 2000, 400, 480, 2)
+  .corbel(0, 'L', 0, 600, 600).tree(130, 600).stone(40, 600).corbel(3, 'R', 2000, 1000, 440).corbel(5, 'R', 2000, 400, 480, 2)
   .blow(0, 0, 700, 560, 260, 0)
   .bird(320, [300, 380], [1700, 380])
   .cave(1, 880, 520, 360).cave(2, 20, 1400, 360).cave(4, 240, 600, 360).start(160, 1400)
@@ -307,8 +309,8 @@ add(new L('18-dune-sea', 'Dune Sea', 'desert', 2080, 1480, 'a waterhole at the b
   .cliff('L', [400, 440], [900, 480]).steps(480, [380, 1340], [440, 1000])
   .basin(1360, [1300, 1660, 120], [1360, 1600, 120]).steps(1660, [420, 1340])
   .corbel(0, 'R', 2080, 360, 600)
-  .blow(900, 0, 1180, 300, -240, 0).blow(520, 500, 300, 700, 0, -650)
-  .bird(330, [500, 760], [1900, 760]).stone(1240, 1000)
+  .blow(900, 0, 1180, 300, -240, 0).blow(520, 500, 300, 400, 0, -650)
+  .bird(330, [500, 760], [1900, 760]).tree(760, 1340).stone(520, 1340)
   .cave(1, 40, 400, 400).cave(2, 1680, 1340, 380).cave(3, 900, 1000, 380).cave(4, 1480, 360, 360).start(200, 400)
   .fares(['1-3', '2-4@6', '3-2:heavy', '4-1', '1-2@60', '3-4'], [0.2, 0.5, 0.6, 0.4, 0.6, 0.5]);
 
@@ -317,6 +319,7 @@ add(new L('18b-haboob', 'Haboob', 'desert', 2000, 1480, 'an oasis pool between t
   .steps(0, [400, 1300]).basin(1360, [400, 800, 120]).rock(740, 1340, 40, 140)
   .steps(800, [80, 1100], [480, 800]).steps(1360, [640, 1400])
   .corbel(3, 'R', 2000, 1020, 440).corbel(4, 'R', 2000, 560, 520, 2)
+  .corbel(0, 'L', 0, 980, 400, 2).tree(300, 980).stone(40, 980)
   .cave(1, 20, 1300, 360).cave(2, 900, 800, 400).cave(5, 1500, 1400, 400).start(1700, 1020)
   .weather('sandstorm', 20)
   .fares(['3-1', '1-2', '2-4@20', '4-5', '5-3@50', '1-4'], [0.2, 0.4, 0.5, 0.4, 0.6, 0.5]);
@@ -324,7 +327,7 @@ add(new L('18b-haboob', 'Haboob', 'desert', 2000, 1480, 'an oasis pool between t
 // ---------------------------------------------------------------- winter: long water
 // 19 a long lake off both edges with ice shelves jutting over it and an islet
 add(new L('19-frozen-lake', 'Frozen Lake', 'winter', 2160, 1440, 'a long lake running off both edges, ice shelves jutting over it'))
-  .basin(1240, [0, 2160, 140], [200, 1900, 200]).rock(900, 1100, 400, 240).rock(1600, 1210, 60, 130)
+  .basin(1240, [0, 2160, 140], [200, 1900, 200]).rock(900, 1100, 400, 240).rock(720, 1100, 180, 240).rock(1600, 1210, 60, 130).tree(820, 1100).stone(870, 1100)
   .corbel(1, 'L', 0, 1000, 560).corbel(2, 'R', 2160, 1000, 560)
   .corbel(4, 'L', 0, 560, 440).corbel(5, 'R', 2160, 520, 600)
   .hang(360, 40, 80, 1120).hang(1800, 40, 80, 1120)
@@ -334,7 +337,8 @@ add(new L('19-frozen-lake', 'Frozen Lake', 'winter', 2160, 1440, 'a long lake ru
 // 20 a meltwater shaft with a pool at its foot (it lifts you once rising water lands), ledges on alternating walls
 add(new L('20-meltwater-shaft', 'Meltwater Shaft', 'winter', 1200, 2560, 'meltwater fills the shaft and lifts you: the two low ledges drown, the climb gets shorter'))
   .basin(2400, [0, 1200, 160]).rise(1560, 5, 40).rock(900, 2370, 60, 190)
-  .corbel(1, 'L', 0, 2240, 520).corbel(2, 'R', 1200, 1900, 520).corbel(3, 'L', 0, 1400, 600).corbel(4, 'R', 1200, 900, 520).corbel(5, 'L', 0, 400, 600)
+  .corbel(1, 'L', 0, 2240, 520).corbel(2, 'R', 1200, 1900, 520).corbel(3, 'L', 0, 1400, 600).corbel(4, 'R', 1200, 900, 520).corbel(0, 'L', 0, 400, 900).cave(5, 20, 400, 560)
+  .tree(860, 400).stone(740, 400)
   .start(160, 1400)
   .fares(['3-1', '1-2', '2-5@30', '5-4', '4-3@70', '3-5'], [0.2, 0.4, 0.5, 0.5, 0.5, 0.5]);
 
@@ -343,7 +347,8 @@ add(new L('21-island-hop', 'Island Hop', 'winter', 2160, 1440, 'an island chain:
   .steps(0, [520, 1000]).basin(1240, [520, 860, 160], [600, 800, 200])
   .steps(860, [360, 860]).basin(1240, [1220, 1560, 160], [1260, 1480, 200]).steps(1560, [40, 1180])
   .steps(1600, [380, 1060], [180, 900])
-  .corbel(4, 'L', 0, 700, 400).corbel(5, 'R', 2160, 440, 560)
+  .corbel(4, 'L', 0, 700, 400).corbel(0, 'R', 2160, 440, 1040).cave(5, 1620, 440, 520)
+  .tree(1200, 440).stone(1560, 440)
   .hang(1800, 40, 80, 560)
   .cave(1, 100, 1000, 400).cave(2, 860, 860, 360).cave(3, 1610, 1060, 360).start(160, 1000)
   .fares(['1-3', '2-4@8', '3-5', '4-1', '5-2@50', '1-2'], [0.2, 0.4, 0.5, 0.6, 0.4, 0.6]);
@@ -353,6 +358,7 @@ add(new L('22-the-tower', 'The Tower', 'winter', 1440, 2160, 'a moat on both sid
   .basin(1980, [0, 600, 180], [60, 520, 180]).basin(1980, [840, 1440, 180], [900, 1380, 180])
   .rock(600, 700, 240, 1460).rock(520, 660, 400, 40)
   .corbel(1, 'L', 0, 1600, 440).corbel(3, 'R', 1440, 900, 440)
+  .corbel(0, 'L', 0, 900, 400, 2).tree(320, 900).stone(40, 900)
   .rock(840, 1600, 440, 40).rock(840, 1640, 360, 40)
   .hang(200, 40, 80, 1720)
   .cave(2, 860, 1600, 400).cave(4, 530, 660, 380).start(160, 1600)
@@ -363,7 +369,8 @@ add(new L('23-sunken-village', 'Sunken Village', 'winter', 2160, 1440, 'a high t
   .steps(0, [400, 1200]).basin(1240, [400, 1240, 140], [480, 1160, 200]).rock(840, 1210, 60, 230)
   .steps(1240, [60, 1100], [400, 960], [60, 780]).basin(800, [1760, 2100, 140], [1820, 2040, 160]).steps(2100, [60, 780])
   .rock(1700, 840, 60, 120)
-  .corbel(4, 'L', 0, 860, 560).corbel(2, 'R', 2160, 420, 560)
+  .corbel(4, 'L', 0, 860, 560).corbel(0, 'R', 2160, 420, 880).cave(2, 1620, 420, 520)
+  .tree(1380, 420).stone(1560, 420)
   .bird(320, [500, 640], [1700, 640])
   .cave(1, 20, 1200, 360).cave(3, 1320, 960, 360).start(160, 1200)
   .fares(['1-2', '3-4@8', '2-1', '4-3', '1-3@60', '2-4'], [0.2, 0.4, 0.5, 0.4, 0.6, 0.5]);
@@ -371,7 +378,8 @@ add(new L('23-sunken-village', 'Sunken Village', 'winter', 2160, 1440, 'a high t
 // 24 a deep cavern lake under a roof hung with icicles
 add(new L('24-ice-cavern', 'Ice Cavern', 'winter', 2160, 1440, 'a deep cavern lake under a roof hung with icicles'))
   .rock(0, 0, 2160, 200)
-  .steps(0, [420, 1180]).basin(1260, [420, 1740, 180], [520, 1640, 180]).steps(1740, [420, 1180])
+  .steps(0, [840, 1180]).basin(1260, [840, 1740, 180], [900, 1640, 180]).steps(1740, [420, 1180])
+  .tree(770, 1180).stone(560, 1180)
   .rock(1020, 900, 120, 540).rock(900, 860, 360, 40)
   .corbel(3, 'L', 0, 860, 520).corbel(4, 'R', 2160, 700, 520)
   .hang(560, 80, 200, 200).hang(1400, 80, 220, 200).hang(1800, 60, 160, 200)
@@ -385,7 +393,8 @@ add(new L('24b-whiteout', 'Whiteout', 'winter', 1440, 2000, 'a lake at the foot 
   .mass(0, 800, 1760).basin(1880, [800, 1440, 120]).rock(1380, 1850, 60, 150)
   .corbel(2, 'R', 1440, 1500, 520).corbel(3, 'L', 0, 1150, 520).corbel(4, 'L', 0, 800, 560, 2)
   .corbel(5, 'R', 1440, 500, 520).corbel(0, 'R', 1440, 160, 520, 2)
-  .cave(1, 420, 1760, 360).start(200, 1150)
+  .tree(700, 1760).stone(560, 1760)
+  .cave(1, 40, 1760, 360).start(200, 1150)
   .weather('blizzard', 20)
   .fares(['3-1', '1-2', '2-5@30', '5-4', '4-1:heavy@70', '1-5'], [0.2, 0.4, 0.5, 0.4, 0.6, 0.5]);
 
@@ -395,6 +404,7 @@ add(new L('25-rush-hour', 'Rush Hour', 'volcano', 1760, 1760, 'hot springs on te
   .steps(0, [420, 900]).basin(920, [420, 760, 120], [480, 700, 160]).steps(760, [40, 880])
   .steps(800, [360, 1300]).basin(1320, [1160, 1500, 120], [1220, 1440, 160]).steps(1500, [260, 1300])
   .corbel(3, 'R', 1760, 900, 540).corbel(4, 'R', 1760, 380, 560)
+  .corbel(0, 'L', 0, 580, 320, 2).tree(220, 580).stone(40, 580)
   .cave(1, 20, 900, 380).cave(2, 800, 1300, 360).start(160, 900).prop('maxWaiting', 3)
   .fares(['1-3', '2-4@0', '3-1@10', '4-2', '1-4@30', '2-3', '3-2:heavy@50', '4-1', '1-2:light@75', '2-1'], [0.2, 0.4, 0.5, 0.4, 0.6, 0.5, 0.7, 0.4, 0.5, 0.5]);
 
@@ -403,27 +413,29 @@ add(new L('26-the-vents', 'The Vents', 'volcano', 1600, 1920, 'nearly dry on pur
   .steps(0, [400, 1500], [160, 1820]).steps(560, [400, 1100]).basin(1120, [960, 1300, 120], [1020, 1240, 160])
   .steps(1300, [20, 1080], [160, 1820], [120, 1300])
   .corbel(3, 'R', 1600, 500, 560).corbel(4, 'L', 0, 800, 480)
+  .corbel(0, 'L', 0, 480, 320, 2).tree(220, 480).stone(40, 480)
   .blow(410, 1150, 140, 650, 0, -700).blow(1330, 1150, 140, 650, 0, -700)
   .cave(1, 20, 1500, 360).cave(2, 580, 1100, 380).start(160, 1500)
   .fares(['1-2', '3-4@8', '2-3', '4-1', '1-3@50', '2-4'], [0.2, 0.4, 0.5, 0.4, 0.6, 0.5]);
 
 // 27 a grotto lake under a rock curtain: rising water seals the mouth, a chimney in the roof stays open
 add(new L('27-sealed-grotto', 'Sealed Grotto', 'volcano', 2160, 1440, 'the lake rises and seals the grotto mouth under the curtain; after that the only way out is the roof chimney'))
-  .mass(0, 560, 900).basin(1260, [560, 2160, 180]).rise(940, 2, 60).rock(1500, 1230, 60, 210)
+  .mass(0, 700, 900).basin(1260, [700, 2160, 180]).rise(940, 2, 60).rock(1500, 1230, 60, 210)
   .rock(900, 220, 300, 140).rock(1400, 220, 760, 140).rock(900, 360, 120, 640)
   .rock(1020, 900, 420, 40).rock(1020, 940, 340, 40)
   .corbel(2, 'R', 2160, 700, 480).corbel(4, 'L', 0, 500, 440, 2)
-  .cave(1, 140, 900, 400).cave(3, 1040, 900, 380).start(300, 900)
+  .tree(650, 900).stone(540, 900)
+  .cave(1, 20, 900, 360).cave(3, 1040, 900, 380).start(200, 900)
   .fares(['1-3', '3-2', '2-4@30', '4-1', '1-2@60'], [0.2, 0.5, 0.5, 0.4, 0.6]);
 
 // 28 sea stacks in a crater lake: every pad is a stack top above open water
 add(new L('28-sea-stacks', 'Sea Stacks', 'volcano', 2160, 1440, 'sea stacks in a crater lake: each stack top a pad above open water'))
   .cliff('L', [600, 440], [1000, 600]).basin(1240, [600, 2160, 200])
   .rock(640, 1000, 380, 40).rock(700, 1040, 260, 400)
-  .rock(1080, 700, 480, 40).rock(1240, 740, 160, 700)
+  .rock(920, 700, 640, 40).rock(1240, 740, 160, 700)
   .rock(1500, 1060, 380, 40).rock(1560, 1100, 260, 340)
   .corbel(5, 'R', 2160, 400, 560)
-  .tree(1100, 700).stone(380, 600).bird(330, [600, 500], [1960, 500])
+  .tree(1040, 700).stone(950, 700).bird(330, [1250, 500], [1960, 500])
   .cave(1, 650, 1000, 360).cave(2, 1180, 700, 360).cave(3, 1510, 1060, 360).cave(4, 20, 600, 400).start(160, 600)
   .fares(['1-4', '2-5@6', '4-3', '5-1', '3-2:heavy@50', '1-5'], [0.2, 0.5, 0.6, 0.4, 0.6, 0.6]);
 
@@ -433,7 +445,7 @@ add(new L('29-the-big-valley', 'The Big Valley', 'volcano', 2160, 1440, 'a river
   .basin(1260, [1140, 2160, 180], [1200, 2000, 180]).rock(1240, 960, 120, 480).rock(1120, 920, 360, 40)
   .cliff('R', [700, 560], [760, 480], [800, 0]).corbel(4, 'R', 2160, 300, 560)
   .blow(0, 0, 1400, 280, 250, 0).blow(860, 340, 160, 660, 0, -650)
-  .tree(630, 420).stone(1110, 1200).bird(300, [700, 160], [1450, 300])
+  .tree(160, 420).stone(40, 420).bird(300, [700, 160], [1450, 300])
   .cave(1, 240, 420, 380).cave(2, 720, 1200, 360).cave(3, 1620, 700, 400).cave(5, 1120, 920, 360).start(340, 420)
   .fares(['1-3', '3-5@8', '5-2', '2-4:heavy', '4-5@50', '5-1'], [0.2, 0.5, 0.6, 0.4, 0.6, 0.5]);
 
@@ -441,20 +453,21 @@ add(new L('29-the-big-valley', 'The Big Valley', 'volcano', 2160, 1440, 'a river
 add(new L('29b-ashfall', 'Ashfall', 'volcano', 2160, 1440, 'a hot spring below the first pad, the only open water under the ash'))
   .steps(0, [640, 1200]).basin(1260, [640, 1000, 180]).rock(940, 1230, 40, 210)
   .steps(1000, [80, 1000], [440, 900], [80, 1000], [60, 1200]).steps(1660, [500, 1300])
-  .corbel(3, 'R', 2160, 1000, 520).corbel(4, 'R', 2160, 560, 560, 2)
+  .corbel(3, 'R', 2160, 1000, 520).corbel(0, 'R', 2160, 560, 880, 2).cave(4, 1620, 560, 520)
   .corbel(5, 'L', 0, 700, 480, 2).corbel(0, 'L', 0, 360, 520, 2)
+  .tree(1380, 560).stone(1560, 560)
   .cave(1, 220, 1200, 400).cave(2, 1100, 900, 400).start(1900, 1000)
   .weather('ash', 20)
   .fares(['3-1', '1-2', '2-4@20', '4-5', '5-3@60', '1-4'], [0.2, 0.4, 0.5, 0.4, 0.6, 0.5]);
 
 // 30 the finale: a caldera lake with a central spire; every low pad can drop someone into it
 add(new L('30-caldera', 'Caldera', 'volcano', 2160, 1440, 'a caldera lake round a central spire, every low pad above it'))
-  .cliff('L', [900, 620]).basin(1240, [620, 1540, 200], [700, 1460, 200]).cliff('R', [900, 620])
+  .cliff('L', [900, 740]).basin(1240, [740, 1540, 200], [800, 1460, 200]).cliff('R', [900, 620])
   .rock(1020, 800, 120, 640).rock(900, 760, 360, 40).rock(940, 800, 280, 40)
   .corbel(3, 'L', 0, 500, 480).corbel(0, 'R', 2160, 460, 600)
   .blow(1300, 0, 860, 600, -250, 0)
-  .tree(80, 900).stone(2100, 900).bird(380, [640, 560], [1800, 560])
-  .cave(1, 200, 900, 400).cave(2, 1560, 900, 380).cave(5, 900, 760, 360).cave(4, 1560, 460, 360).start(140, 900).prop('maxWaiting', 3)
+  .tree(690, 900).stone(540, 900).bird(380, [840, 560], [1800, 560])
+  .cave(1, 20, 900, 360).cave(2, 1560, 900, 380).cave(5, 900, 760, 360).cave(4, 1560, 460, 360).start(140, 900).prop('maxWaiting', 3)
   .fares(['1-5:heavy', '5-3', '3-2@10', '2-4:heavy', '4-1@40', '1-3', '3-5@70', '5-2:heavy'], [0.2, 0.5, 0.6, 0.4, 0.6, 0.6, 0.5, 0.7]);
 
 // ---------------------------------------------------------------- difficulty curve (docs/LEVELS-v2.md "Difficulty curve")

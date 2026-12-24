@@ -3,7 +3,7 @@ import { caveByNumber, type Cave } from './level';
 import { offend, payment } from './fare';
 import { approach, hash } from './geom';
 import { hooked } from './hook';
-import { breath, fall, floatingFor, knock, recover, rescue, rescued, seatFree, swim, toucher } from './overboard';
+import { breath, fall, floatingFor, knock, perished, recover, rescue, rescued, seatFree, swim, toucher } from './overboard';
 import { parkedAt } from './parking';
 import { tuningOf } from './upgrades';
 import { inWater, waterNow } from './water';
@@ -158,7 +158,7 @@ export const passengers: System = w => {
     if (FLOODABLE.includes(p.state) && inWater({ x: p.x, y: p.y - 1 }, waterNow(w.level, w.t))) Object.assign(p, { state: 'swimming', copter: null, vx: 0, vy: 0, air: breath(w) });
     if (p.state === 'waiting' || p.state === 'boarding') { const c = toucher(w, p); if (c) knock(w, p, c); }
     if (p.state === 'waiting' || p.state === 'swimming' || p.state === 'drowning') reel(w, p);
-    if (p.state === 'knocked') fall(w, p);
+    if (p.state === 'knocked') { fall(w, p); if (perished(w, p, waitX(w, p.from))) p.state = 'entering', p.back = 0; } // gone: the rest is a drawing (app/ghost.ts)
     else if (p.state === 'swimming' || p.state === 'drowning') { if (swim(w, p)) p.state = 'entering', p.back = 0; } // drowned: gone below
     else if (p.state === 'stunned' || p.state === 'walkingBack') recover(w, p, waitX(w, p.from));
     else onFoot(w, p);

@@ -430,6 +430,11 @@
    "name": "water",
    "type": "string",
    "value": "a lake running off the right edge under an exposed headland: the first rescue"
+  },
+  {
+   "name": "mayLose",
+   "type": "int",
+   "value": 1
   }
  ]
 }

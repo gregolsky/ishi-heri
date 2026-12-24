@@ -17,9 +17,9 @@ const wx = (kind: WeatherSpec['kind'], over: Partial<WeatherSpec> = {}): Level =
 const W = T.weather, cycle = W.warn + W.spell + W.calm;
 const at = (lv: Level, set: Partial<Copter>) => Object.assign(newCopter(0, 'hero-b', lv.start, T), { x: 1500, y: 500 }, set);
 /** Runs the weather on a copter for `secs` from time t0 (no flight), returning it and the events. */
-function weather(lv: Level, c: Copter, t0: number, secs: number) {
+function weather(lv: Level, c: Copter, t0: number, secs: number, pedalling = false) {
   const ev: Events = [];
-  for (let t = t0; t < t0 + secs; t += T.dt) stepWeather(c, lv, T, t, ev);
+  for (let t = t0; t < t0 + secs; t += T.dt) stepWeather(c, lv, T, t, ev, pedalling);
   return { c, ev };
 }
 
@@ -68,11 +68,14 @@ describe('weather effects, each kept off by shelter', () => {
     expect(weather(lv, iced, s + 4, 1).c.soak).toBeLessThan(iced.soak + 1e-9);
     expect(weather(lv, at(lv, { soak: 0.1, ground: true }), s, 1).c.soak).toBeCloseTo(0, 2);
   });
-  it('ash burns stamina out in the open, parked or flying, but not under rock or in the calm', () => {
+  // user, 2026-12-24: ash makes pedalling harder; a copter landed, floating or gliding waits it out
+  it('ash burns stamina only while the pilot pedals out in the open, not landed, gliding, under rock or in the calm', () => {
     const lv = wx('ash'), s = spellStart(lv, T);
-    expect(weather(lv, at(lv, { ground: true }), s, 2).c.stamina).toBeCloseTo(100 - 2 * W.ashBurn, 0);
-    expect(weather(lv, at(lv, { x: 200, y: 800 }), s, 2).c.stamina).toBe(100);
-    expect(weather(lv, at(lv, {}), s - W.warn - 1, 2).c.stamina).toBe(100);
+    expect(weather(lv, at(lv, {}), s, 2, true).c.stamina).toBeCloseTo(100 - 2 * W.ashBurn * T.stamina.tire, 0);
+    expect(weather(lv, at(lv, { ground: true }), s, 2).c.stamina).toBe(100);
+    expect(weather(lv, at(lv, {}), s, 2).c.stamina).toBe(100);
+    expect(weather(lv, at(lv, { x: 200, y: 800 }), s, 2, true).c.stamina).toBe(100);
+    expect(weather(lv, at(lv, {}), s - W.warn - 1, 2, true).c.stamina).toBe(100);
   });
   it('under rock ice sheds slowly, even in the air', () => {
     const lv = wx('blizzard');
@@ -87,7 +90,7 @@ describe('weather effects, each kept off by shelter', () => {
     const ice = wx('blizzard', { strength: 0.5 });
     expect(weather(ice, at(ice, {}), spellStart(ice, T), W.spell - 1).c.soak).toBeCloseTo(W.soakMax / 2);
     const lv = wx('ash', { strength: 0.5 });
-    expect(weather(lv, at(lv, {}), spellStart(lv, T), 2).c.stamina).toBeCloseTo(100 - W.ashBurn, 0);
+    expect(weather(lv, at(lv, {}), spellStart(lv, T), 2, true).c.stamina).toBeCloseTo(100 - W.ashBurn * T.stamina.tire, 0);
   });
 });
 

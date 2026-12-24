@@ -139,7 +139,7 @@ describe('the display for two', () => {
     for (const lv of [...LEVELS, ...RACES]) {
       const w = newWorld(lv, ['hero-b', 'heroine-b'], T), b = pairBoxes(w);
       expect(b.length).toBeGreaterThanOrEqual(4);
-      for (const r of b) { expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.w).toBeLessThanOrEqual(960); expect(r.y + r.h, lv.name).toBeLessThanOrEqual(130); }
+      for (const r of b) { expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.w).toBeLessThanOrEqual(960); expect(r.y + r.h, lv.name).toBeLessThanOrEqual(144); }
       b.forEach((r, i) => b.slice(i + 1).forEach(q => expect(r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h, `${lv.name} ${JSON.stringify([r, q])}`).toBe(false)));
     }
   });

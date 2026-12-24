@@ -69,3 +69,32 @@ export function drawFrame(g: CanvasRenderingContext2D, s: SpriteSet, a: Anim, f:
   g.drawImage(img, f.x, f.y, f.w, f.h, -f.ax, -f.ay, f.w, f.h);
   g.restore();
 }
+
+/**
+ * The fruit tree planted, roots in the ground (user, 2026-12-24): below `split` px over its foot the frame is drawn `sink`
+ * px lower (the trunk band just above repeats to fill the gap). Over rock the roots stop raggedly a few px under its top,
+ * where the terrain fringe (grass, sand, snow or ash tips) is drawn over them; past a ledge's end they hang over the edge,
+ * never below the ledge. The crown, face and fruit stay where they were, so the stone and fruit match what is seen.
+ */
+export const ROOTS = { split: 48, sink: 10, cut: 3 };
+/** How much higher than `cut` each 2 px column of roots stops, so they go into the ground raggedly, not cut flat. */
+const RAG = [0, 2, 1, 3, 0, 1, 3, 2, 0, 2, 3, 1];
+
+/** Each 2 px column under the tree (foot at x, y): where its roots stop. */
+export function rootColumns(solids: readonly { x: number; y: number; w: number; h: number }[], x: number, y: number): { x: number; bottom: number }[] {
+  const at = (cx: number) => solids.find(r => cx >= r.x && cx <= r.x + r.w && y >= r.y && y < r.y + r.h);
+  const trunk = at(x), under = trunk ? trunk.y + trunk.h : y; // the ledge's underside
+  return Array.from({ length: 100 }, (_, i) => {
+    const cx = Math.round(x) - 100 + 2 * i, rock = at(cx + 1);
+    return { x: cx, bottom: rock ? Math.min(y + ROOTS.cut - RAG[i % RAG.length]!, rock.y + rock.h) : under };
+  });
+}
+
+/** Draws the tree planted: `draw(dy)` draws the whole tree dy px lower; it is drawn twice, each clipped to its part. */
+export function drawPlanted(g: CanvasRenderingContext2D, x: number, y: number, solids: readonly { x: number; y: number; w: number; h: number }[], draw: (dy: number) => void) {
+  const split = Math.round(y) - ROOTS.split;
+  g.save(); g.beginPath(); g.rect(-1e6, -1e6, 2e6, 1e6 + split); g.clip(); draw(0); g.restore();
+  g.save(); g.beginPath();
+  for (const c of rootColumns(solids, x, y)) g.rect(c.x, split, 2, c.bottom - split);
+  g.clip(); draw(ROOTS.sink); g.restore();
+}

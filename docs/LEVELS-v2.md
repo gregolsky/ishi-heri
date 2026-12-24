@@ -61,6 +61,12 @@ Difficulty is the mean of the fare beats (0 easy, 1 hard).
 | 34 | Ashfall | volcano | 2160×1440 (2.3×2.7) | WEATHER ash: stamina burns in the open, rest under rock | a hot spring below the first pad, the only open water under the ash | ash | 5 | - | - maxWaiting 3 | 3-1 1-2@0 2-4@6 4-5H 5-3@22 1-4H 3-5 5-2H 2-1 | 0.50 |
 | 35 | Caldera | volcano | 2160×1440 (2.3×2.7) | finale: eight fares, three heavy, three waiting | a caldera lake round a central spire, every low pad above it | - | 5 | left | stone tree ptero maxWaiting 3 | 1-5H 5-3 3-2@10 2-4H 4-1@40 1-3 3-5@70 5-2H | 0.51 |
 
+Since 2026-12-24 every level from 07 (The Stone and the Tree) on has a stone and a fruit tree, whatever its Objects column
+says, and the levels before it have neither: resting only refills a third of the bar. Placements are in tools/make-levels.ts
+and pass `treeProblems` (src/level/validate.ts); test/trees.test.ts flies a fetch in each at human precision. Levels whose
+rock changed to give the tree open air: 07, 08, 09, 10, 11, 13, 14, 16, 18 (updraft now ends at y 900), 18b, 19, 20, 21,
+22, 23, 24, 24b, 25, 26, 27, 28, 29b, 30.
+
 ## Difficulty curve (retuned 2026-12-22)
 
 **How it is measured.**

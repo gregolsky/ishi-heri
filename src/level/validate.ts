@@ -1,6 +1,7 @@
 import { blockers, hitAny } from '../core/collide';
-import { boxAt, grow, type Point, type Rect } from '../core/geom';
+import { boxAt, grow, overlaps, type Point, type Rect } from '../core/geom';
 import { padCentre, type Level } from '../core/level';
+import { canopy, fruitAt } from '../core/stone';
 import { fall, poolOf } from '../core/overboard';
 import { doorAt } from '../core/passengers';
 import type { Tuning } from '../core/tuning';
@@ -37,6 +38,23 @@ export const RULES = {
   lineRoom: 160,
   /** Race courses: anywhere a copter fits must be this close to a line with lineRoom, or it is a trap. */
   pocketReach: 100,
+  /**
+   * The tree (user, 2026-12-24: "not right below the platform"): no rock over the canopy, widened by a copter on the side it
+   * is thrown from and `treeEdge` on the other, down to the ground, unless it is `treeAbove` over the canopy; open air
+   * `treeSide` each side of the trunk.
+   */
+  treeAbove: 400,
+  treeEdge: 20,
+  treeSide: 100,
+  /** Fetching fruit is a small detour: the flight from the nearest pad to above the tree, and from the stone to above it. */
+  treeDetour: 1400,
+  stoneReach: 1000,
+  /** With rising water, the fruit and the stone stay dry this long at least. */
+  treeDry: 90,
+  /** A waiting passenger stands this far from the trunk at least (a stone thrown at the canopy stuns whoever is under it). */
+  treeWait: 280,
+  /** Room between a copter landed beside the stone and a pad's waiting passenger (a touch knocks them off). */
+  stoneWait: 40,
 };
 
 /**
@@ -267,6 +285,65 @@ export function courseProblems(level: Level, T: Tuning): string[] {
   return out;
 }
 
+/** Where a copter lands beside the stone to pick it up (its centre), either side: all of it on the stone's rock, clear of rock. */
+export function stoneSides(level: Level, T: Tuning): Point[] {
+  const s = level.stone, C = T.copter;
+  if (!s) return [];
+  // ground under the whole copter, which may span two rock rects
+  const rocks = blockers(level), top = level.solids.filter(r => r.y === s.y);
+  const on = (x0: number, x1: number) => { for (let x = x0; x <= x1; x += 4) if (!top.some(r => r.x <= x && r.x + r.w >= x)) return false; return true; };
+  return [-1, 1].map(k => ({ x: s.x + k * (C.w / 2 + T.stone.w / 2 + 4), y: s.y - C.h / 2 - 1 }))
+    .filter(p => !hitAny(boxAt(p, C.w, C.h), rocks) && on(p.x - C.w / 2, p.x + C.w / 2));
+}
+
+/**
+ * The stone and the tree (user, 2026-12-24: "make sure the tree is accessible enough and not right below the platform").
+ * Open air above and beside the tree, the fruit landing dry on its rock where a copter can fly into it, the stone on rock
+ * with room to land beside it, both a short flight from the pads, off the pads, and dry for a good part of a flood.
+ */
+export function treeProblems(level: Level, T: Tuning): string[] {
+  const t = level.tree, s = level.stone, out: string[] = [];
+  if (!t && !s) return out;
+  if (!t || !s) return [t ? 'a tree needs a stone to shake its fruit loose' : 'a stone without a tree'];
+  const rocks = blockers(level), C = T.copter, R = RULES, wet = (r: Rect) => level.water.some(w => overlaps(r, w));
+  const name = `tree at ${t.x},${t.y}`, under = (x0: number, x1: number, y: number) => level.solids.some(r => r.y === y && r.x <= x0 && r.x + r.w >= x1);
+  const fx = fruitAt(canopy(level, T)!).x;
+  if (!under(Math.min(t.x - 20, fx - T.fruit.size), Math.max(t.x + 20, fx + T.fruit.size), t.y)) out.push(`${name}: the trunk and the fruit's landing spot need rock under them`);
+  const L = canopy(level, T)!, top = Math.max(0, L.y - R.treeAbove), // open sky over the map's top edge counts as air
+    air = { x: t.x - R.treeSide, y: L.y, w: 2 * R.treeSide, h: t.y - L.y - 1 };
+  const column = (dir: 1 | -1) => { const x0 = L.x - (dir > 0 ? R.treeEdge : C.w), x1 = L.x + L.w + (dir > 0 ? C.w : R.treeEdge); return { x: x0, y: top, w: x1 - x0, h: t.y - top - 1 }; };
+  if (hitAny(air, rocks) || ([1, -1] as const).every(d => hitAny(column(d), rocks))) out.push(`${name}: rock above or beside it (none within ${R.treeAbove} over the canopy, widened by a copter on one side, nor ${R.treeSide} beside the trunk)`);
+  if (wet(air) || wet({ x: fx - T.fruit.size / 2, y: t.y - T.fruit.size, w: T.fruit.size, h: T.fruit.size })) out.push(`${name}: water over it or where the fruit lands`);
+  const throwAt = { x: t.x, y: L.y - C.h / 2 - R.flyMargin - 1 };
+  const fromPads = Math.min(...level.caves.map(c => flightDistances(level, T, { x: c.x + c.w / 2, y: c.floor - C.h / 2 - R.flyMargin - 1 })(throwAt)).filter(d => d >= 0));
+  if (!Number.isFinite(fromPads)) out.push(`${name}: a copter cannot reach the air above it from any pad`);
+  else if (fromPads > R.treeDetour) out.push(`${name}: ${fromPads} px from the nearest pad, the detour is at most ${R.treeDetour}`);
+  for (const c of level.caves) {
+    const half = T.tree.canopy.w / 2, wx = c.x + c.w - T.walk.edgeGap;
+    if (Math.abs(wx - t.x) < R.treeWait && c.floor > L.y - 150 && c.floor < t.y + 100) out.push(`${name}: pad ${c.n}'s waiting passenger stands ${Math.round(Math.abs(wx - t.x))} px from the trunk, in the throwing line (at least ${R.treeWait})`);
+    if (c.floor === t.y && t.x + half > c.x && t.x - half < c.x + c.w) out.push(`${name}: stands on pad ${c.n}`);
+    if (c.floor === s.y && s.x + T.stone.w / 2 > c.x && s.x - T.stone.w / 2 < c.x + c.w) out.push(`stone at ${s.x},${s.y}: lies on pad ${c.n}`);
+  }
+  // the stone: on rock, a copter lands beside it (either side), and carries it to the tree in a short flight
+  const beside = stoneSides(level, T);
+  if (!under(s.x - T.stone.w / 2, s.x + T.stone.w / 2, s.y)) out.push(`stone at ${s.x},${s.y}: needs rock under it`);
+  else if (!beside.length) out.push(`stone at ${s.x},${s.y}: no room to land beside it`);
+  for (const c of level.caves) {
+    const wx = c.x + c.w - T.walk.edgeGap;
+    if (c.floor === s.y && beside.some(p => Math.abs(p.x - wx) < C.w / 2 + R.stoneWait)) out.push(`stone at ${s.x},${s.y}: a copter landing beside it touches pad ${c.n}'s waiting passenger`);
+  }
+  const carry = Math.max(...beside.map(p => flightDistances(level, T, { x: p.x, y: s.y - C.h / 2 - R.flyMargin - 1 })(throwAt)).filter(d => d >= 0), -1);
+  if (carry < 0) out.push(`stone at ${s.x},${s.y}: cannot be carried to the tree`);
+  else if (carry > R.stoneReach) out.push(`stone at ${s.x},${s.y}: ${carry} px from the tree, at most ${R.stoneReach}`);
+  // rising water: both stay dry for a good part of the level
+  for (const b of level.water) if (b.rise) for (const [what, p] of [['the fruit', { x: fx, y: t.y }], ['the stone', s]] as const) {
+    if (p.x < b.x || p.x > b.x + b.w || p.y < b.rise.to) continue;
+    const wetAt = b.rise.delay + Math.max(0, b.y - p.y) / b.rise.speed;
+    if (wetAt < R.treeDry) out.push(`${what} goes under the rising water at ${Math.round(wetAt)} s, keep it dry for ${R.treeDry} s`);
+  }
+  return out;
+}
+
 /** Problems with a level; empty means it passes. Each message names the thing to fix. */
 export function validateLevel(level: Level, T: Tuning): string[] {
   const out: string[] = [], { solids } = level, S = T.screen, C = T.copter;
@@ -299,6 +376,7 @@ export function validateLevel(level: Level, T: Tuning): string[] {
   out.push(...risingWater(level, T));
   out.push(...weatherProblems(level, T));
   out.push(...pteroProblems(level, T));
+  out.push(...treeProblems(level, T));
   for (const cave of level.caves) for (const dir of [1, -1] as const) {
     const land = knockedLanding(level, T, cave, dir);
     if (!land.water) continue;
@@ -312,6 +390,7 @@ export function validateLevel(level: Level, T: Tuning): string[] {
     if (f.from === f.to) out.push(`fare ${f.from}-${f.to}: goes nowhere`);
   }
   if (!level.fares.length) out.push('no fares');
+  if (level.mayLose !== undefined && !(Number.isInteger(level.mayLose) && level.mayLose > 0 && level.mayLose < level.fares.length)) out.push(`mayLose must be a whole number from 1 to ${level.fares.length - 1}, got ${level.mayLose}`);
 
   const b = level.beats;
   if (b.length !== level.fares.length) out.push(`beats: ${b.length} beats for ${level.fares.length} fares`);

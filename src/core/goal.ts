@@ -1,25 +1,27 @@
 import { fareCount } from './passengers';
+import { lost } from './stats';
 import type { Tuning } from './tuning';
 import type { System, World } from './world';
 
 /**
- * When a level ends, and how: cleared with at least `clearPercent` of its passengers delivered, else failed.
- * Only the drowned are lost for good; a rider dropped in a crash walks home and waits again.
+ * When a level ends, and how: cleared with at least `clearPercent` of its passengers delivered,
+ * or with no more lost than the level itself allows (its `mayLose`), else failed.
+ * Only the drowned and the fallen are lost for good; a rider dropped in a crash walks home and waits again.
  */
 
 /** The fewest deliveries that clear a level of `total` passengers. In whole numbers, so rounding cannot bite. */
 export const needed = (total: number, T: Tuning) => Math.ceil(total * T.clearPercent / 100);
 
-/** `total` leaves out fares that never came out (a flooded cave), `mayLose` stays allowed whatever the total; `spare`: how many may still be lost, below 0 once it is too late. */
+/** `total` leaves out fares that never came out (a flooded cave), the world's `mayLose` (a pilot left) stays allowed whatever the total; `spare`: how many may still be lost, below 0 once it is too late. */
 export function tally(w: Pick<World, 'level' | 'copters' | 'nextFare' | 'done' | 'skipped' | 'mayLose' | 'stats' | 'T'>) {
-  const total = fareCount(w) - w.skipped, need = Math.max(0, Math.min(needed(total, w.T), total - w.mayLose));
-  return { total, need, spare: total - need - w.stats.drowned };
+  const total = fareCount(w) - w.skipped, need = Math.max(0, Math.min(needed(total, w.T), total - Math.max(w.mayLose, w.level.mayLose ?? 0)));
+  return { total, need, spare: total - need - lost(w.stats) };
 }
 
 /** Over, and not cleared. */
 export const isFailed = (w: Pick<World, 'done' | 'failing'>) => w.done && w.failing > 0;
 
-/** Ends the level; runs after the stats, which count the drowned. */
+/** Ends the level; runs after the stats, which count the lost. */
 export const goal: System = w => {
   if (w.done) return;
   if (tally(w).spare < 0) {
@@ -30,6 +32,7 @@ export const goal: System = w => {
     return;
   }
   w.failing = 0; // a second pilot joining brings more passengers, and may save it
+  if (w.t - (w.fellAt ?? -Infinity) < w.T.overboard.ghost) return; // their ghost is still rising
   // cleared once the last passenger has gone into their cave
   if (w.nextFare >= fareCount(w) && w.passengers.length === 0) {
     w.done = true;

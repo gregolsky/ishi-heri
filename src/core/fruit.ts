@@ -5,7 +5,7 @@ import { boxAt, overlaps } from './geom';
 import { tuningOf } from './upgrades';
 import type { System } from './world';
 
-/** A fallen fruit drops to the ground; flying into it refills stamina, or fills a pouch if part of it would go to waste. Lost in water. */
+/** A fallen fruit drops to the ground; flying into it refills stamina, or fills a pouch if more than half of it would go to waste. Lost in water. */
 export const fruit: System = w => {
   const f = w.fruit;
   if (!f) return;
@@ -16,7 +16,7 @@ export const fruit: System = w => {
   const eater = w.copters.find(c => isAlive(c) && overlaps(box, boxAt(c, T.copter.w, T.copter.h)));
   if (!eater) return;
   w.fruit = null;
-  if (eater.pouch < tuningOf(w, eater.id).pouch && eater.stamina > T.stamina.max - T.tree.fruitRefill) {
+  if (eater.pouch < tuningOf(w, eater.id).pouch && eater.stamina > T.stamina.max - T.tree.fruitRefill / 2) {
     eater.pouch++;
     w.events.push({ type: 'fruitKept', copter: eater.id });
     return;
