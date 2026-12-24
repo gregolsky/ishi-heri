@@ -28,9 +28,9 @@ export function redToBlue(px: Uint8ClampedArray) {
   }
 }
 /** A sprite sheet with its reds made blue; the sheet itself if its pixels cannot be read. */
-export function blueSheet(img: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+export function blueSheet(img: ImageBitmap): HTMLCanvasElement | ImageBitmap {
   try {
-    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height); redToBlue(d.data); g.putImageData(d, 0, 0);
     return c;

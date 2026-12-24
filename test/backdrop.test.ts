@@ -44,13 +44,12 @@ describe('world sprites stand on the ground', () => {
 
 describe('backdrop redraws', () => {
   it('on a canvas of its own it skips frames where it has not moved a pixel; on a shared canvas it always draws', async () => {
-    (globalThis as Record<string, unknown>).Image = class { complete = true; naturalWidth = 672; naturalHeight = 378; src = ''; };
     const { Backdrop } = await import('../src/app/backdrop');
     const lv = { width: 4000, height: 2000 }, at = (x: number) => ({ x, y: 0, w: 960, h: 540 });
     const count = (own: boolean, xs: number[]) => {
       let n = 0;
       const g = { canvas: { width: 960, height: 540 }, imageSmoothingEnabled: true, drawImage: () => { n++; } } as unknown as CanvasRenderingContext2D;
-      const b = new Backdrop(own);
+      const b = new Backdrop(own, { picture: () => ({ width: 672, height: 378 }) as ImageBitmap });
       for (const x of xs) b.draw(g, 'plains', at(x), lv);
       return n;
     };

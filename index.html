@@ -22,6 +22,8 @@
     #join-box input::placeholder, #join-box input::selection { color: transparent; background: transparent; }
     #join-box button { left: 57.396cqw; width: 12.5cqw; cursor: pointer; }
     #join-box :focus-visible { outline: 0.4cqw solid #ffe890; }
+    #loading { position: absolute; inset: 0; background: #110d18; }
+    #loading svg { display: block; width: 100%; height: 100%; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     [hidden] { display: none !important; }
   </style>
@@ -33,6 +35,16 @@
     <div id="join-box" hidden>
       <input id="code" maxlength="9" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false">
       <button id="join">Join</button>
+    </div>
+    <!-- Up from the first moment, before any script or picture: src/app/loading.ts. The title is in the game's letters (its `letters`). -->
+    <div id="loading">
+      <svg viewBox="0 0 960 540" shape-rendering="crispEdges" role="progressbar" aria-label="Loading">
+        <path fill="#d8c8a8" d="M327 176h18v6h-18zM363 176h24v6h-24zM393 176h6v6h-6zM417 176h6v6h-6zM435 176h18v6h-18zM501 176h6v6h-6zM525 176h6v6h-6zM537 176h30v6h-30zM573 176h24v6h-24zM615 176h18v6h-18zM333 182h6v6h-6zM357 182h6v6h-6zM393 182h6v6h-6zM417 182h6v6h-6zM441 182h6v6h-6zM501 182h6v6h-6zM525 182h6v6h-6zM537 182h6v6h-6zM573 182h6v6h-6zM597 182h6v6h-6zM621 182h6v6h-6zM333 188h6v6h-6zM357 188h6v6h-6zM393 188h6v6h-6zM417 188h6v6h-6zM441 188h6v6h-6zM501 188h6v6h-6zM525 188h6v6h-6zM537 188h6v6h-6zM573 188h6v6h-6zM597 188h6v6h-6zM621 188h6v6h-6zM333 194h6v6h-6zM363 194h18v6h-18zM393 194h30v6h-30zM441 194h6v6h-6zM471 194h18v6h-18zM501 194h30v6h-30zM537 194h24v6h-24zM573 194h24v6h-24zM621 194h6v6h-6zM333 200h6v6h-6zM381 200h6v6h-6zM393 200h6v6h-6zM417 200h6v6h-6zM441 200h6v6h-6zM501 200h6v6h-6zM525 200h6v6h-6zM537 200h6v6h-6zM573 200h6v6h-6zM585 200h6v6h-6zM621 200h6v6h-6zM333 206h6v6h-6zM381 206h6v6h-6zM393 206h6v6h-6zM417 206h6v6h-6zM441 206h6v6h-6zM501 206h6v6h-6zM525 206h6v6h-6zM537 206h6v6h-6zM573 206h6v6h-6zM591 206h6v6h-6zM621 206h6v6h-6zM327 212h18v6h-18zM357 212h24v6h-24zM393 212h6v6h-6zM417 212h6v6h-6zM435 212h18v6h-18zM501 212h6v6h-6zM525 212h6v6h-6zM537 212h30v6h-30zM573 212h6v6h-6zM597 212h6v6h-6zM615 212h18v6h-18z"/>
+        <path fill="#e8a860" d="M338 234h20v4h-20zM362 234h4v4h-4zM386 234h4v4h-4zM402 234h4v4h-4zM414 234h12v4h-12zM434 234h4v4h-4zM450 234h4v4h-4zM462 234h12v4h-12zM506 234h20v4h-20zM534 234h12v4h-12zM554 234h4v4h-4zM570 234h4v4h-4zM582 234h12v4h-12zM610 234h4v4h-4zM338 238h4v4h-4zM362 238h4v4h-4zM386 238h4v4h-4zM402 238h4v4h-4zM418 238h4v4h-4zM434 238h8v4h-8zM450 238h4v4h-4zM458 238h4v4h-4zM474 238h4v4h-4zM514 238h4v4h-4zM530 238h4v4h-4zM546 238h4v4h-4zM554 238h4v4h-4zM570 238h4v4h-4zM586 238h4v4h-4zM610 238h4v4h-4zM338 242h4v4h-4zM362 242h4v4h-4zM390 242h4v4h-4zM398 242h4v4h-4zM418 242h4v4h-4zM434 242h4v4h-4zM442 242h4v4h-4zM450 242h4v4h-4zM458 242h4v4h-4zM514 242h4v4h-4zM530 242h4v4h-4zM546 242h4v4h-4zM558 242h4v4h-4zM566 242h4v4h-4zM586 242h4v4h-4zM610 242h4v4h-4zM338 246h16v4h-16zM362 246h4v4h-4zM394 246h4v4h-4zM418 246h4v4h-4zM434 246h4v4h-4zM446 246h8v4h-8zM458 246h4v4h-4zM466 246h12v4h-12zM514 246h4v4h-4zM530 246h20v4h-20zM562 246h4v4h-4zM586 246h4v4h-4zM610 246h4v4h-4zM338 250h4v4h-4zM362 250h4v4h-4zM394 250h4v4h-4zM418 250h4v4h-4zM434 250h4v4h-4zM450 250h4v4h-4zM458 250h4v4h-4zM474 250h4v4h-4zM514 250h4v4h-4zM530 250h4v4h-4zM546 250h4v4h-4zM558 250h4v4h-4zM566 250h4v4h-4zM586 250h4v4h-4zM610 250h4v4h-4zM338 254h4v4h-4zM362 254h4v4h-4zM394 254h4v4h-4zM418 254h4v4h-4zM434 254h4v4h-4zM450 254h4v4h-4zM458 254h4v4h-4zM474 254h4v4h-4zM514 254h4v4h-4zM530 254h4v4h-4zM546 254h4v4h-4zM554 254h4v4h-4zM570 254h4v4h-4zM586 254h4v4h-4zM338 258h4v4h-4zM362 258h20v4h-20zM394 258h4v4h-4zM414 258h12v4h-12zM434 258h4v4h-4zM450 258h4v4h-4zM462 258h16v4h-16zM514 258h4v4h-4zM530 258h4v4h-4zM546 258h4v4h-4zM554 258h4v4h-4zM570 258h4v4h-4zM582 258h12v4h-12zM610 258h4v4h-4z"/>
+        <path fill="#4a3840" d="M282 312h396v28h-396z"/><path fill="#241a1c" d="M286 316h388v20h-388z"/>
+        <rect id="load-bar" fill="#ffe890" x="286" y="316" width="0" height="20"/>
+        <path id="load-say" fill="#ffffff"/>
+      </svg>
     </div>
   </div>
   <p id="menu-say" class="sr" aria-live="polite"></p>

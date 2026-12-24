@@ -130,9 +130,9 @@ async function main() {
   check('both connected', connected, `A sees ${(await A.copters()).length} copters, B sees ${(await B.copters()).length}`);
   if (!connected) return;
   // both draw the level's baked terrain PNG (not the debug boxes of a missing one)
-  const PNG = `window.__ugh.terrain().mode === 'png' && performance.getEntriesByType('resource').some(e => e.name.includes('/terrain/') && e.name.endsWith('.png') && !e.name.endsWith('-fringe.png') && e.responseStatus === 200)`;
+  const PNG = `document.getElementById('loading').hidden && performance.getEntriesByType('resource').some(e => e.name.includes('/terrain/') && e.name.endsWith('.png') && !e.name.endsWith('-fringe.png') && e.responseStatus === 200)`;
   const drawn = await waitFor('terrain PNG on both', async () => (await Promise.all([A, B].map(p => p.eval(PNG)))).every(Boolean) || null, 15000).catch(() => false);
-  check('terrain: the baked PNG loaded and drawn on host and guest', drawn === true, drawn === true ? 'png on both' : 'a terrain PNG missing or the debug boxes shown');
+  check('terrain: the baked PNG loaded and drawn on host and guest', drawn === true, drawn === true ? 'png on both' : 'a terrain PNG missing or the loading screen still up');
   const pilots = (await A.eval(`window.__ugh.world().copters.map(c => c.pilot).join(',')`));
   check('the pilots chosen in each menu fly', pilots === 'hero-b,heroine-b', pilots);
   const intro = () => Promise.all([A, B].map(p => p.eval(`window.__ugh.intro()`)));

@@ -1,3 +1,5 @@
+import type { Files } from './files';
+
 /** The sprite manifest written by tools/build-sprites.mjs, and drawing one frame of it. */
 
 /** A frame's rect in its sheet, and its anchor (foot point, seat hip, or the copter's ground point) inside that rect. */
@@ -42,7 +44,7 @@ export const animOver = (a: Anim, t: number) => !a.loop && t * 1000 >= a.frames.
 /** The k-th frame, wrapping: for anims the game times itself (rotor, wings, turn). */
 export const frameNo = (a: Anim, k: number): Frame => a.frames[((Math.floor(k) % a.frames.length) + a.frames.length) % a.frames.length]!;
 
-export interface SpriteSet { m: Manifest; sheets: HTMLImageElement[]; backdrop?: HTMLImageElement }
+export interface SpriteSet { m: Manifest; sheets: ImageBitmap[]; backdrop?: ImageBitmap }
 
 /** The sheets the game draws from: every sprite's but the copter versions not in use (their files stay for comparison). */
 export function usedSheets(m: Manifest): Set<number> {
@@ -51,14 +53,16 @@ export function usedSheets(m: Manifest): Set<number> {
   return used;
 }
 
-export async function loadSprites(base = './sprites/'): Promise<SpriteSet> {
-  const res = await fetch(`${base}manifest.json`);
-  if (!res.ok) throw new Error(`sprite manifest: HTTP ${res.status}`);
-  const m = await res.json() as Manifest, used = usedSheets(m);
-  const load = (f: string) => { const img = new Image(); img.src = base + f; return img.decode().then(() => img); };
-  // unused sheets stay holes in the array: never fetched, never drawn
-  const [sheets, backdrop] = await Promise.all([Promise.all(m.sheets.map((f, i) => (used.has(i) ? load(f) : undefined))), m.backdrop ? load(m.backdrop) : undefined]);
-  return { m, sheets: sheets as HTMLImageElement[], backdrop };
+const BASE = './sprites/', MANIFEST = `${BASE}manifest.json`;
+/** The files the sprites come in: the manifest, and once that is here every sheet in use. `all`: is the list complete? */
+export function spriteFiles(files: Pick<Files, 'json'>): { urls: string[]; all: boolean } {
+  const m = files.json<Manifest>(MANIFEST);
+  return m ? { urls: [MANIFEST, ...[...usedSheets(m)].map(i => BASE + m.sheets[i]!), ...(m.backdrop ? [BASE + m.backdrop] : [])], all: true } : { urls: [MANIFEST], all: false };
+}
+/** The sprites, once all of spriteFiles is here. Sheets not in use stay null: never fetched, never drawn. */
+export function spriteSet(files: Files): SpriteSet {
+  const m = files.json<Manifest>(MANIFEST)!;
+  return { m, sheets: m.sheets.map(f => files.picture(BASE + f)!), ...(m.backdrop ? { backdrop: files.picture(BASE + m.backdrop)! } : {}) };
 }
 
 /** Draws a frame with its anchor at (x, y); `flip` mirrors it about the anchor. */

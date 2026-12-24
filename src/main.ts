@@ -24,10 +24,14 @@ import { route } from './app/route';
 import { SpriteRenderer } from './app/spriteRender';
 import { TerrainLayer } from './app/terrain/terrainLayer';
 import { drawWeather, drawWeatherFront } from './app/weatherLook';
-import { loadSprites } from './app/sprites';
+import { files, type State } from './app/files';
+import { Ahead, levelFiles } from './app/levelFiles';
+import { LoadingScreen } from './app/loading';
+import { spriteSet } from './app/sprites';
 import { PAD_READY, scenicLevel, TitleScene } from './app/titleScene';
 import { IDLE } from './core/copter';
 import type { GameEvent } from './core/events';
+import { rulesOf } from './core/game';
 import { fitted } from './core/upgrades';
 import { copterById } from './core/world';
 import { waterNow } from './core/water';
@@ -46,17 +50,37 @@ let startLevel = levelFromQuery(location.search, LEVELS.length);
 const debug = new URLSearchParams(location.search).has('debug');
 const canvas = $<HTMLCanvasElement>('game'), g = canvas.getContext('2d')!;
 canvas.width = T.screen.w; canvas.height = T.screen.h;
-const scenic = scenicLevel(LEVELS, T.screen.h), title = new TitleScene(scenic, T, LEVEL_FILES[LEVELS.indexOf(scenic)]);
+const scenic = scenicLevel(LEVELS, T.screen.h), TITLE_MAP = LEVELS.indexOf(scenic), title = new TitleScene(scenic, T, LEVEL_FILES[TITLE_MAP]);
 /** The levels, then the race courses: a map's number means the same on both sides of a room. */
 const MAPS = [...LEVELS, ...RACES], MAP_FILES = [...LEVEL_FILES, ...RACE_FILES];
 const purse = new PurseStore(), purse2 = new PurseStore(undefined, PURSE_2), times = new TimesStore();
 const courseName = (file: string) => file.split('/').pop()!.replace('.tmj', '');
 let sprites: SpriteRenderer | null = null;
-loadSprites().then(s => { sprites = new SpriteRenderer(s); title.useSprites(s); }, e => console.warn('sprites not loaded, drawing boxes', e)).then(() => sound.load());
 
-/** Its keys come first: M is not "any key". The files wait for the pictures. */
+/** Its keys come first: M is not "any key". */
 const sound = new Sound(), volumes = (): Volumes => [soundLabel(sound.settings), musicLabel(sound.settings)];
 sound.attach(window);
+
+const filesOf = new Map<number, string[]>();
+const ahead = new Ahead(files, map => { let f = filesOf.get(map); if (!f) filesOf.set(map, f = levelFiles(MAPS[map]!, MAP_FILES[map]!)); return f; });
+const loading = new LoadingScreen($, text => { $('menu-say').textContent = text || (menuOn ? describe(screen) : ''); });
+/** The map whose pictures are still on their way, or null: until they are here nothing is drawn, simulated or answered. */
+let missing: { map: number; state: State } | null = null, sounds = false;
+/** Once a frame: may map `now` be drawn? `next`: the one to have ready after it. */
+function ready(now: number, next: number | null, at: number): boolean {
+  const state = ahead.wait(now, next);
+  missing = state && { map: now, state };
+  loading.update(state, at);
+  if (state) return false;
+  if (!sprites) { const s = spriteSet(files); sprites = new SpriteRenderer(s); title.useSprites(s); }
+  if (!sounds && ahead.idle(next)) { sounds = true; void sound.load(); }
+  return true;
+}
+window.addEventListener('keydown', e => {
+  if (!missing) return;
+  e.stopImmediatePropagation();
+  if (missing.state.failed && e.code === 'Enter' && !e.repeat) ahead.retry(missing.map);
+});
 
 /** Each pad's presses go out as key events of its own. */
 const pads = new Pads((type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, cancelable: true })));
@@ -140,19 +164,21 @@ function play(session: Session) {
   });
   const keys = new KeyboardInput(), loop = new FixedStep(T.dt), terrain = new TerrainLayer($('back'));
   // Read-only hook for tools/coop-e2e.mjs.
-  if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __ugh: { world: () => session.world, ownId: () => session.ownId, intro: () => session.intro, view: () => view, terrain: () => ({ mode: terrain.mode }) } });
+  if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __ugh: { world: () => session.world, ownId: () => session.ownId, intro: () => session.intro, view: () => view } });
   keys.attach(window);
   /** How solid the map is now (debugRender.ts mapSolid). */
   let solid = 1;
   /** The hint for all, and each of two pilots' own. */
   const spots = [new HintSpot(), new HintSpot(), new HintSpot()];
-  let view: View = { x: 0, y: 0, w: T.screen.w, h: T.screen.h, ...(two ? { z: 1 } : {}) }, ahead = 0, last = performance.now();
+  let view: View = { x: 0, y: 0, w: T.screen.w, h: T.screen.h, ...(two ? { z: 1 } : {}) }, lead = 0, last = performance.now();
   const frame = (now: number) => {
     const { lost, strange } = pads.poll(rawPads(), document.hasFocus());
     if (lost || strange !== null) { padNote = lost ? 'Gamepad unplugged' : 'Set this gamepad up first: title menu, Controls'; padLeft = 5; }
     if (lost && two) seats = withoutPads(seats, i => pads.has(i));
     if (lost && session.solo && pause === null && !after.on) { told = padNote; openPause(`${padNote}. `); }
     padLeft -= (now - last) / 1000;
+    const i = session.levelIndex, coming = rulesOf(session.world.level).next(i), follows = MAPS[coming] && !MAPS[coming].race === !session.world.level.race ? coming : null;
+    session.loaded = ready(i, follows, now);
     const events: GameEvent[] = [], elapsed = loop.advance((now - last) / 1000), ticks = pause !== null && session.solo ? 0 : elapsed;
     for (let n = ticks; n > 0; n--) {
       const idle = after.on || pause !== null, inp = two ? keys.read(...seats[0]) : keys.read(), mate = two ? keys.read(...seats[1]) : undefined;
@@ -164,11 +190,12 @@ function play(session: Session) {
       }
       const c = copterById(session.world, session.ownId);
       if (two) view = followPair(view, session.world);
-      else if (c) { ahead = aim(ahead, session.world, c); view = follow(view, { x: c.x + ahead, y: c.y }, session.world.level); } // per tick: the same easing at any refresh rate
+      else if (c) { lead = aim(lead, session.world, c); view = follow(view, { x: c.x + lead, y: c.y }, session.world.level); } // per tick: the same easing at any refresh rate
     }
     last = now;
     refused = refused.map(s => Math.max(0, s - ticks * T.dt));
     after.update(ticks * T.dt);
+    if (!session.loaded) { requestAnimationFrame(frame); return; }
     sound.frame(session.world, events, view, ticks * T.dt, !after.on && session.intro <= 0 && !session.stranded && !(pause !== null && session.solo));
     sound.music.want(trackOf(session.world.level), pause !== null && session.solo ? 'paused' : after.on || session.stranded ? 'soft' : 'play');
     if (after.on || session.stranded) pause = null;
@@ -333,12 +360,14 @@ const offered = new Set<string>();
 let menuLast = performance.now();
 const menuFrame = (now: number) => {
   if (!menuOn) return;
+  const course = screen.s === 'course' ? screen.cursor : screen.s === 'race' ? screen.course : null;
+  if (!ready(TITLE_MAP, course === null ? startLevel : LEVELS.length + course, now)) { menuLast = now; requestAnimationFrame(menuFrame); return; }
   const raw = rawPads(), learning = screen.s === 'pad' && !isDone(screen.setup);
   const { strange } = pads.poll(raw, document.hasFocus() && !learning);
   if (!menuOn) return; // that press started a game
   if (screen.s === 'pad') { const setup = document.hasFocus() ? learn(screen.setup, raw) : screen.setup; if (setup !== screen.setup) act({ learnt: setup }); }
   else if (strange !== null && screen.s === 'title' && !offered.has(strange)) { offered.add(strange); act('pad'); }
-  const course = screen.s === 'course' ? screen.cursor : screen.s === 'race' ? screen.course : null, best = course === null ? null : times.best(courseName(RACE_FILES[course]!));
+  const best = course === null ? null : times.best(courseName(RACE_FILES[course]!));
   const note = screen.s === 'sound' ? volumes().join('   ') : course !== null ? (best === null ? 'No time here yet' : `Your best: ${raceTime(best)}`) : screen.s === 'title' && screen.error ? screen.error : sound.blocked ? WANT_KEY : startLevel > 0 ? `Starting at level ${startLevel + 1}: ${LEVELS[startLevel]!.name}` : pads.ready === 'standard' ? PAD_READY : '';
   const s = hosted?.session ?? joining?.session;
   if (s?.otherVersion) setTrouble(`${OTHER_VERSION}. Both: get the same one.`);

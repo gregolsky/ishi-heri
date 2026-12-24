@@ -1,4 +1,4 @@
-type Picture = HTMLImageElement | HTMLCanvasElement;
+type Picture = ImageBitmap | HTMLCanvasElement;
 const small = new WeakMap<Picture, Map<number, HTMLCanvasElement>>();
 
 /** A picture at size `s`, made once: drawing that pixel for pixel is several times faster than shrinking it every frame. */
@@ -7,7 +7,7 @@ export function shrunk(img: Picture, s: number): HTMLCanvasElement {
   if (!made) small.set(img, made = new Map());
   let c = made.get(s);
   if (!c) {
-    const w = 'naturalWidth' in img ? img.naturalWidth : img.width, h = 'naturalHeight' in img ? img.naturalHeight : img.height;
+    const { width: w, height: h } = img;
     c = document.createElement('canvas'); c.width = Math.ceil(w * s); c.height = Math.ceil(h * s);
     const g = c.getContext('2d')!;
     g.imageSmoothingQuality = 'high'; g.scale(s, s); g.drawImage(img, 0, 0);

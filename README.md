@@ -88,6 +88,7 @@ which are not in the repository).
 ## Folders
 
 - `src/core` game rules, no browser · `src/level` map loading and checks · `src/net` co-op · `src/app` screen and keys
-  (the terrain is a baked PNG per level, drawn with Canvas2D; the water over it is drawn live)
+  (the terrain is a baked PNG per level, drawn with Canvas2D; the water over it is drawn live. `files.ts` and `levelFiles.ts` fetch the pictures of a level
+  before it starts, and the next level's while it is played)
 - `levels` maps (edit in Tiled) · `public` built art · `art` its sources · `tools` build scripts · `test` tests
 - `docs` decisions (`DESIGN.md`), co-op messages (`PROTOCOL.md`), levels, weather, water, music

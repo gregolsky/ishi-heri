@@ -1,4 +1,4 @@
-# Network protocol, number 3
+# Network protocol, number 4
 
 How the two browsers of a co-op game talk. The code is `src/net`; the tests are `test/net`, `peer`, `link` and `trystero.test.ts`.
 
@@ -7,6 +7,7 @@ a message, a shared field, an event or an upgrade.** A different number, or none
 both sides are told "The other player has another version", and nothing else in that message is read. (A build from before the
 number existed has no such words: it only shows that nobody comes.)
 
+Number 4 (2026-12-24): the message `loaded`; the title card waits for the pictures on both sides.
 Number 3 (2026-12-24): the event `passengerFell` (passenger, weight, x, y) and the count `fell` in `stats`.
 Number 2 (2026-12-23): the races (`passed` and `finish` in a flight), failed levels and the shared fields that came with them.
 
@@ -46,8 +47,9 @@ end of a level. The guest is always right about its own copter's flight (`FLIGHT
 |---|---|---|---|---|
 | `hello` | guest | once per connection made; with `back: true` once a second while the host is silent | `v`; `pilot` text ≤ 40; `gear` known upgrades at existing levels; `back` optional | Host: new peer becomes the guest (an older guest is dropped first). With `back`, only if the seat is free. The same peer again: ignored |
 | `welcome` | host | answer to `hello` | `v`; `id` 1; `level` whole ≥ 0 | Guest: loads that level afresh, `ownId = id`, remembers this host. Unknown level, or once in a game a level for a racer or a course for anyone else: ignored |
-| `flight` | guest | every 2 ticks (30/s), and at once with an event; not during the title card, when the host ignores it | `level`; `c`: x, y ±1e6, vx, vy ±5000, ang ±360, stamina 0–1000, ground, dead 0–60, hurt 0–60, crashes, unwind 0–1, soak 0–10, plates 0–9, pouch 0–9, wait 0–60, passed 0–1000, finish 0–1e6 (races); `ev` ≤ 8 of `GUEST_EVENTS` (crash, landings, gearUsed, snack) | Host: copies onto copter 1, keeps the longer `hurt`; events count next tick, always as copter 1's |
+| `flight` | guest | every 2 ticks (30/s), and at once with an event; not during the title card, when the host ignores it; while its pictures are still coming after the card, its standing copter | `level`; `c`: x, y ±1e6, vx, vy ±5000, ang ±360, stamina 0–1000, ground, dead 0–60, hurt 0–60, crashes, unwind 0–1, soak 0–10, plates 0–9, pouch 0–9, wait 0–60, passed 0–1000, finish 0–1e6 (races); `ev` ≤ 8 of `GUEST_EVENTS` (crash, landings, gearUsed, snack) | Host: copies onto copter 1, keeps the longer `hurt`; events count next tick, always as copter 1's |
 | `drop` | guest | stone key pressed | `level`; `dir` −1, 0, 1 | Host: the key for one tick |
+| `loaded` | guest | once per level it loads (after `welcome`, the first `snap` of a new level or of a retry), when it has the level's pictures | `level` | Host: the title card may run |
 | `ready` | guest | once, on Fly on or Try again | `level`; `gear` | Host: counts only while the level is over |
 | `snap` | host | every 3 ticks (20/s), title card included | `level`, `intro`, `events` ≤ 64, and `SHARED_FIELDS`: t, copters ≤ 4, passengers ≤ 32, stone, fruit, ptero, score, delivered, done, failing 0–60, nextFare, skipped, mayLose, stats, gear; numbers ±1e6, a copter's `load` 0–10, ids whole ≥ 0, `intro` 0–5 | Guest: ignores a level it would not take in a `welcome`; loads the level if it differs or its own was over and this one is not (a retry), then copies all but its own copter's flight (and in a race the clock, see A race). A `pteroHit` on it counts only while it is not protected (`hurt` 0), so hits that queued up while its tab slept land once |
 
@@ -56,7 +58,7 @@ Messages with another `level` than the host's are ignored. About 40 KB/s from ho
 ## Order
 
 1. Connected: both sides hear "peer joined". Guest sends `hello`; host answers `welcome`, then `snap`s.
-2. Play: `flight`/`drop` one way, `snap` the other. The title card runs on the host's clock.
+2. Play: `flight`/`drop` one way, `snap` the other. The title card runs on the host's clock, once both have the level's pictures (see Pictures).
 3. End: the host sets `done`; the same `snap` brings `done`, the score and the final `stats`, so both show the same results.
    Each browser adds its own pilot's nuggets to its own purse, once per level and page.
    A failed level is `done` with `failing` > 0 (seconds since too many were lost), event `levelFailed`; it pays nothing.
@@ -89,6 +91,16 @@ The same messages. Both sides hold one list, the levels and then the race course
 - A result stands: the copter of a guest who has finished, or of anyone once the race is over, stays when they leave. The same player
   coming back gets its gates, time and crashes; another player takes the copter's place with none.
 
+## Pictures
+
+Each side draws and simulates nothing of a level before its own pictures of it are here; it shows the loading screen (`src/app/loading.ts`).
+
+- The host holds the title card, and with it the world, until its own pictures are here and the guest has said `loaded`. Snapshots go on
+  meanwhile with the full `intro`, so the guest's card stands still too. After 2 s the side that has its pictures shows "Waiting for your friend...".
+- It waits 30 s at most for a guest, counted once per level even if the guest reloads. Then it flies on; the guest keeps its loading screen
+  and its seat (it reports its standing copter) and joins in when its pictures are here.
+- A guest who leaves ends the wait at once. One who joins after the card holds nothing up.
+
 ## Silence
 
 Each side counts seconds since the last message that counts: for the host any message of its guest, for the guest a snapshot that passed
@@ -114,6 +126,7 @@ stateDiagram-v2
   Together --> Alone: peer left or silent for 30 s / copter 1 removed, its rider walks home
   state "Each of Alone and Together" as L {
     [*] --> Card
+    Card --> Card: pictures missing here or at the guest (30 s at most)
     Card --> Play: 1.8 s or a key
     Play --> Over: no fares and no passengers left, or too many lost
     Over --> Waiting: host ready

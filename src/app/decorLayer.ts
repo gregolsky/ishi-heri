@@ -3,6 +3,7 @@ import type { Level } from '../core/level';
 import { blit } from './shrunk';
 import type { View } from './camera';
 import * as A from './decorArt';
+import { files } from './files';
 import { decorFor, fitToRock, stepRunner, tumbleAt, type Decor, type Runner } from './decor';
 import { LEVEL_FILES, LEVELS } from '../level/levels';
 import { terrainFiles } from './terrain/key';
@@ -10,11 +11,17 @@ import { devilAt, dustDevil, sandLift, sparks, steam, type Dot } from './decorMo
 import { nearCopter, sceneFigures, type Figure } from './scenes';
 import { drawPlanted, frameAt, type SpriteSet } from './sprites';
 
-/** Art fetched as images (stills) rather than drawn in code; each loads on first use. */
+/** Art that comes as images (stills) rather than drawn in code. */
 export const IMAGES: Partial<Record<Decor['kind'], string>> = {
   runner: 'compsognathus', bones: 'bones', fire: 'grill', mammoth: 'mammoth', fallentree: 'fallentree', skeleton: 'skeleton', deadtree: 'deadtree',
   iceform: 'iceform', basalt: 'basalt', chartree: 'chartree', lavaflow: 'lavaflow',
 }; // also 'tumble' (rolling tumbleweeds; the piece itself is the scrub they break from) and 'devil', drawn their own way
+const decorFile = (name: string) => `./sprites/decor-${name}.png`;
+/** The images a level's decoration needs. */
+export function decorFiles(level: Level): string[] {
+  const names = [...decorFor(level).map(d => IMAGES[d.kind] ?? (d.kind === 'tumble' || d.kind === 'devil' ? d.kind : '')), ...sceneFigures(level).map(f => f.sprite.startsWith('decor:') ? f.sprite.slice(6) : '')];
+  return [...new Set(names)].filter(Boolean).map(decorFile);
+}
 const STEP_BACK: ReadonlySet<Decor['kind']> = new Set(['basalt', 'chartree', 'deadtree', 'iceform']);
 /** Pieces that bend in the breeze, and how far their tip moves (px). */
 const SWAY: Partial<Record<Decor['kind'], number>> = { grass: 1.4, flowers: 1.2, fern: 1.4, leaves: 1.2, vine: 2.2, scrub: 0.6, roots: 1, weed: 1.6 };
@@ -82,8 +89,8 @@ function drawDots(g: CanvasRenderingContext2D, ds: Dot[], pal: readonly string[]
 }
 
 /** The terrain image's opaque pixels, as a lookup (read once per level). */
-function rockMask(img: HTMLImageElement): (x: number, y: number) => boolean {
-  const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement('canvas');
+function rockMask(img: ImageBitmap): (x: number, y: number) => boolean {
+  const W = img.width, H = img.height, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(img, 0, 0);
@@ -108,7 +115,6 @@ export class DecorLayer {
   private runners = new Map<Decor, Runner>();
   private spill = new Map<Decor, boolean>();
   private cache = new Map<string, HTMLCanvasElement>();
-  private images = new Map<string, HTMLImageElement>();
   private figures: Figure[] = [];
   /** Canvas pixels to the world's one, this frame. */
   private s = 1;
@@ -119,13 +125,10 @@ export class DecorLayer {
     if (w.level !== this.level) {
       const level = this.level = w.level, raw = decorFor(level);
       this.figures = sceneFigures(level);
-      this.use([]);
-      // pieces wait for the baked terrain so they can sit on its real edges (undersides and faces are uneven)
+      // the pieces sit on the baked terrain's real edges (undersides and faces are uneven)
       // shortcut: race courses are baked in columns (key.ts imageParts), so their decor is not fitted to the rock; fit per column if pieces float
-      const i = LEVELS.findIndex(l => l.name === level.name), file = LEVEL_FILES[i], img = new Image();
-      img.onload = () => { if (this.level === level) this.use(fitToRock(raw, rockMask(img))); };
-      img.onerror = () => { if (this.level === level) this.use(raw); };
-      if (file) img.src = terrainFiles(file).png; else this.use(raw);
+      const i = LEVELS.findIndex(l => l.name === level.name), file = LEVEL_FILES[i], rock = file ? files.picture(terrainFiles(file).png) : null;
+      this.use(rock ? fitToRock(raw, rockMask(rock)) : raw);
     }
     for (const d of this.decor) if (d.kind === 'runner') this.runners.set(d, stepRunner(this.runners.get(d), d, w.copters, w.t, dt));
   }
@@ -215,7 +218,7 @@ export class DecorLayer {
     else {
       const src = this.img(f.sprite.replace('decor:', ''));
       if (!src) return;
-      const w = src.naturalWidth, h = src.naturalHeight;
+      const w = src.width, h = src.height;
       img = this.hazed(f.sprite, src, { x: 0, y: 0, w, h, ax: w >> 1, ay: h }, f.face < 0);
     }
     g.globalAlpha = 0.9;
@@ -240,12 +243,7 @@ export class DecorLayer {
     g.fillStyle = '#d83a2a'; g.fillRect(Math.round(tx + face * 3) - 1, wy - 3 + bob, 3, 2);
   }
 
-  /** public/sprites/decor-<file>.png, fetched on first use; null until it has loaded. */
-  private img(file: string): HTMLImageElement | null {
-    let img = this.images.get(file);
-    if (!img) { img = new Image(); img.src = `./sprites/decor-${file}.png`; this.images.set(file, img); }
-    return img.complete && img.naturalWidth ? img : null;
-  }
+  private img(name: string) { return files.picture(decorFile(name)); }
 
   /** The tumbleweed turned by k eighths of a turn (whole pixels, no smoothing); ay = the ball's own height. */
   private spun(k: number): (HTMLCanvasElement & { ay?: number }) | null {
@@ -253,7 +251,7 @@ export class DecorLayer {
     if (hit) return hit;
     const img = this.img('tumble');
     if (!img) return null;
-    const w = img.naturalWidth, h = img.naturalHeight, s = Math.ceil(Math.hypot(w, h)), c = Object.assign(document.createElement('canvas'), { width: s, height: s, ay: h });
+    const w = img.width, h = img.height, s = Math.ceil(Math.hypot(w, h)), c = Object.assign(document.createElement('canvas'), { width: s, height: s, ay: h });
     const g = c.getContext('2d')!;
     g.imageSmoothingEnabled = false; g.translate(s / 2, s / 2); g.rotate(k * Math.PI / 4); g.drawImage(img, -w / 2, -h / 2);
     this.cache.set(key, c);
@@ -265,7 +263,7 @@ export class DecorLayer {
     const seed = (d.v ?? 0) + d.x * 0.01, range = Math.min(80, (d.right - d.left) / 2), s = devilAt(d.x, t, seed, range, 8, 2.5), img = this.img('devil');
     if (!s) return;
     if (img) {
-      const W = img.naturalWidth, H = img.naturalHeight;
+      const W = img.width, H = img.height;
       for (let sy = H - 2; sy >= 0; sy -= 2) {
         const hy = H - sy, dx = Math.round(s.sway * hy + Math.sin(t * 9 - hy * 0.13) * (0.5 + 2 * hy / H));
         g.drawImage(img, 0, sy, W, 2, Math.round(s.x - W / 2) + dx, d.y - hy * s.grow - 2, W, 2);
@@ -304,7 +302,7 @@ export class DecorLayer {
   private image(g: CanvasRenderingContext2D, d: Decor, t: number) {
     const img = this.img(IMAGES[d.kind]!);
     if (!img) return;
-    const inside = d.mount === 'inside', ax = img.naturalWidth >> 1, ay = inside ? img.naturalHeight >> 1 : img.naturalHeight;
+    const inside = d.mount === 'inside', ax = img.width >> 1, ay = inside ? img.height >> 1 : img.height;
     if (d.kind !== 'runner') {
       if (inside) g.globalAlpha = 0.8; // set into the rock: a step back, never a ledge
       else if (STEP_BACK.has(d.kind)) g.globalAlpha = 0.85; // tall showpieces: background, never something to dodge

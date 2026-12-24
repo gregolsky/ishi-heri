@@ -202,7 +202,7 @@ export class SpriteRenderer {
   /** The copter's art for this pilot. */
   private paintOf(id: number): SpriteSet {
     if (!this.marked || (id !== 1 && id !== SHOWN_2)) return this.s;
-    return this.blue ??= { ...this.s, sheets: this.s.sheets.map((img, i) => Object.values(this.sprite(this.s.m.copter).anims).some(a => a.sheet === i) ? blueSheet(img) as HTMLImageElement : img) };
+    return this.blue ??= { ...this.s, sheets: this.s.sheets.map((img, i) => Object.values(this.sprite(this.s.m.copter).anims).some(a => a.sheet === i) ? blueSheet(img) as ImageBitmap : img) };
   }
 
   /** Behind the actors: the sleeping dinos (each the source of a sideways wind) with their breath, the tree and the fruit still hanging on it. */

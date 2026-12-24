@@ -36,8 +36,8 @@ export function drawHostLeft(g: CanvasRenderingContext2D) {
 
 export const OTHER_VERSION = 'The other player has another version';
 /** A line at the top of the screen about the other player, or null. The game goes on under it. */
-export const noticeOf = (s: { away: boolean; otherVersion: boolean }) =>
-  s.away ? 'No word from the other pilot...' : s.otherVersion ? OTHER_VERSION : null;
+export const noticeOf = (s: { away: boolean; otherVersion: boolean; waiting: boolean }) =>
+  s.away ? 'No word from the other pilot...' : s.otherVersion ? OTHER_VERSION : s.waiting ? 'Waiting for your friend...' : null;
 /** A pilot's number at the left of a hint of their own. */
 const PLATE = 26;
 /** The size of a hint (`own`: one of two pilots'), and its box about the middle of the screen from row `y` down. */

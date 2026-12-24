@@ -8,7 +8,7 @@ import { PASSENGER_STATES, type Fruit, type Passenger, type Ptero, type Stone, t
  * The number of this protocol, in `hello` and `welcome`. Raise it with any change to a message, a shared field, an event or
  * an upgrade: builds with different numbers tell their players so instead of dropping each other's messages in silence.
  */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 
 /** The world fields the host shares as they are. */
 export const SHARED_FIELDS = ['t', 'copters', 'passengers', 'stone', 'fruit', 'ptero', 'score', 'delivered', 'done', 'failing', 'nextFare', 'skipped', 'mayLose', 'stats', 'gear'] as const;
@@ -43,6 +43,8 @@ export type Message =
   | { t: 'drop'; level: number; dir: -1 | 0 | 1 }
   /** The guest is done in the workshop, and flies on with these upgrades. */
   | { t: 'ready'; level: number; gear: Gear }
+  /** The guest has the level's pictures: the host's title card may run. */
+  | { t: 'loaded'; level: number }
   | { t: 'snap'; s: Snapshot };
 
 // Everything from the other browser is untrusted: check its shape before the game sees it.
@@ -107,6 +109,7 @@ const messages: Record<Exclude<Message['t'], 'otherVersion'>, Check> = {
   ready: shape({ level: num, gear: isGear }),
   welcome: shape({ id: oneOf(1), level: whole }),
   flight: shape({ level: num, c: flight, ev: optional(arrayOf(guestEvent, 8)) }),
+  loaded: shape({ level: num }),
   drop: shape({ level: num, dir: oneOf(-1, 0, 1) }),
   snap: shape({ s: snapshot }),
 };

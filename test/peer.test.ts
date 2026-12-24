@@ -79,7 +79,7 @@ describe('what a guest may send', () => {
   it('bug: messages from the level just left are ignored in the next one', () => {
     const { a, b, host, guest } = joined(), old = own(guest.world);
     b.send(flight(old, { x: 777 }, 0, [{ type: 'crash', copter: 1 }])); a.flush(); // queued for a tick that never comes
-    host.world.done = true; host.next(); host.skipIntro();
+    host.world.done = true; host.next(); b.send({ t: 'loaded', level: 1 }); a.flush(); host.skipIntro();
     b.send(flight(old, { x: 777 })); b.send({ t: 'drop', level: 0, dir: 1 }); b.send({ t: 'ready', level: 0, gear: {} }); a.flush();
     host.tick(input());
     expect(own(host.world).x).toBe(levels[1]!.start.x);

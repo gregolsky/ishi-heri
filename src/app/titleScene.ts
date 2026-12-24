@@ -105,7 +105,7 @@ export class TitleScene {
   private terrain = new TerrainImages();
   private water = new WaterPainter();
 
-  /** `mapFile`: the level's map, for its baked terrain image (without one, the debug rectangles). */
+  /** `mapFile`: the level's map, for its baked terrain image (without it, the debug rectangles). */
   constructor(level: Level, T: Tuning, private mapFile?: string) {
     this.world = newWorld(level, [PILOTS[0]!], T);
     this.waiting = waitingAt(level);
@@ -124,7 +124,7 @@ export class TitleScene {
     if (!this.backdrop.draw(g, lv.biome, view, lv)) this.sky(g);
     const art = this.mapFile && terrainFiles(this.mapFile);
     const baked = !!art && this.terrain.draw(g, art.png, view);
-    if (!baked && (!art || this.terrain.missing(art.png))) drawWorld(g, this.world, view, false); // not while it loads
+    if (!baked) drawWorld(g, this.world, view, false);
     const low = hintOf(sc, note), message = (sc.s !== 'title' && 'error' in sc && sc.error) || (sc.s === 'host' || sc.s === 'join' ? trouble : ''), all = boards(sc, message, low);
     this.actors(g, sc, view, t, dt, all);
     if (baked) { this.water.draw(g, lv, view, dt, undefined, t); this.terrain.draw(g, art.fringe, view, undefined, true); } // see-through water over the actors

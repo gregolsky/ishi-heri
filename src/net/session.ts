@@ -10,7 +10,7 @@ import { setAside } from '../core/stats';
 import type { Tuning } from '../core/tuning';
 import { tuningOf, type Gear } from '../core/upgrades';
 import { copterById, newWorld, startOf, stepWorld, type System, type World } from '../core/world';
-import { flightOf, isGuestEvent, MAX_EVENTS, PROTOCOL, sharedOf, snapshotOf, type Snapshot } from './protocol';
+import { flightOf, isGuestEvent, MAX_EVENTS, PROTOCOL, sharedOf, snapshotOf, type GuestEvent, type Snapshot } from './protocol';
 import type { Transport } from './transport';
 
 /** What the game loop drives: one tick with the local pilot's input. Solo, host and guest all look the same to it. */
@@ -24,6 +24,10 @@ export interface Session {
   readonly intro: number;
   /** `mate`: the second pilot's input, when two share this computer. */
   tick(input: PilotInput, mate?: PilotInput): void;
+  /** Are this side's pictures of the level here? main.ts keeps it up to date; without them nothing here moves. */
+  loaded: boolean;
+  /** The title card has been held a while for the other pilot's pictures. */
+  readonly waiting: boolean;
   /** Any key ends the title card (the host's: in co-op the host's card drives both). */
   skipIntro(): void;
   /** This pilot's upgrades; the workshop keeps them up to date, so a guest who reconnects still has what they bought. */
@@ -55,6 +59,8 @@ export const NET = {
   titleCard: 1.8,
   /** Seconds of silence before a guest says hello again, before the other side counts as away, and before a host flies on alone. */
   knock: 1, away: 3, giveUp: 30,
+  /** Seconds the title card is held at most for a guest whose pictures are still on their way, and before the host is told so. */
+  hold: 30, tellHold: 2,
   /** Seconds a racing guest's clock may be behind the host's before it catches up (its tab slept). Less is only the line. */
   clockSlack: 0.5,
   /** Seconds a guest's clock may be ahead of a host still counting down; more, and the host's tab slept. */
@@ -106,6 +112,10 @@ export class HostSession implements Session {
   private done = { host: false, guest: false };
   readonly stranded = false;
   otherVersion = false;
+  loaded = true;
+  /** The guest has this level's pictures; seconds this level has waited for that, whoever the guest was. */
+  private guestLoaded = false;
+  private held = 0;
   private silence = new Silence();
   /** The last guest's player id: who may come back to the nuggets earned on this level. */
   private guestUser: string | null = null;
@@ -136,6 +146,7 @@ export class HostSession implements Session {
         this.fromGuest.push(...(msg.ev ?? []).map(e => ({ type: e.type, copter: GUEST_ID })));
       }
       if (msg.t === 'drop') this.guestDrop = msg.dir;
+      if (msg.t === 'loaded') this.guestLoaded = true;
       if (msg.t === 'ready' && this.world.done) { this.guestGear = msg.gear; this.done.guest = true; this.flyOn(); }
     });
     net?.onPeerLeave(peer => { this.otherVersion = false; if (peer === this.guest) this.part(); });
@@ -147,6 +158,10 @@ export class HostSession implements Session {
   }
 
   get away() { return this.silence.away; }
+  /** Does the title card stand still: for our own pictures, or the guest's? */
+  private get holding() { return !this.loaded || this.forGuest; }
+  private get forGuest() { return this.intro > 0 && this.guest !== null && !this.guestLoaded && this.held < NET.hold; }
+  get waiting() { return this.loaded && this.forGuest && this.held >= NET.tellHold; }
   get solo() { return !this.net; }
   /** With two here the better one, but never a time helped along by being brought back. */
   get ownTime() {
@@ -158,7 +173,7 @@ export class HostSession implements Session {
   private welcome(peer: string) { this.net!.send({ t: 'welcome', v: PROTOCOL, id: GUEST_ID, level: this.levelIndex }, peer); }
 
   private join(peer: string, user: string, pilot: string, gear: Gear) {
-    this.guest = peer; this.guestPilot = pilot; this.guestGear = gear;
+    this.guest = peer; this.guestPilot = pilot; this.guestGear = gear; this.guestLoaded = false;
     this.world.gear[GUEST_ID] = allowed(this.world.level, gear);
     this.otherVersion = false; this.silence.reset();
     // the same player coming back keeps what they earned here, unless it was paid out already; anyone else starts from nothing
@@ -180,7 +195,7 @@ export class HostSession implements Session {
     this.flyOn();
   }
 
-  skipIntro() { this.intro = 0; }
+  skipIntro() { if (!this.holding) this.intro = 0; }
 
   ready(gear: Gear, mateGear?: Gear) { this.gear = gear; if (this.mate && mateGear) this.guestGear = mateGear; this.done.host = true; this.flyOn(); }
 
@@ -203,13 +218,14 @@ export class HostSession implements Session {
 
   private begin() {
     this.paidUser = null;
-    this.done = { host: false, guest: false };
+    this.done = { host: false, guest: false }; this.guestLoaded = false; this.held = 0;
     this.fromGuest.clear(); this.outbox = []; this.guestDrop = null; // they belong to the level just left
     this.world = this.freshWorld();
     this.intro = NET.titleCard;
   }
 
   tick(input: PilotInput, mate: PilotInput = IDLE) {
+    if (this.holding) { if (this.forGuest) this.held += this.T.dt; this.share(); return; }
     if (this.intro > 0) { this.intro = Math.max(0, this.intro - this.T.dt); this.share(); return; }
     if (this.mate) return stepWorld(this.world, { [HOST_ID]: input, [GUEST_ID]: mate }, pairSystems(this.world.level));
     if (this.guest !== null) { this.silence.tick(this.T.dt); if (this.silence.quiet >= NET.giveUp) this.part(); } // it may come back: GuestSession knocks
@@ -249,6 +265,11 @@ export class GuestSession implements Session {
   stranded = false;
   otherVersion = false;
   readonly solo = false;
+  loaded = true;
+  /** We have told the host that this level's pictures are here. */
+  private told = false;
+  /** Seconds this level's title card has been up here. */
+  private held = 0;
   private silence = new Silence();
   /** Seconds until we may knock again. */
   private knock = 0;
@@ -279,12 +300,13 @@ export class GuestSession implements Session {
   }
 
   get away() { return this.silence.away; }
+  get waiting() { return this.loaded && this.intro > 0 && this.held >= NET.tellHold; }
 
   private hello(back?: true) { this.net.send({ t: 'hello', v: PROTOCOL, pilot: this.pilot, gear: this.gear, ...(back ? { back } : {}) }); }
 
   private load(level: number) {
     this.levelIndex = level;
-    this.fromHost.clear(); this.heard = null; this.ownTime = 0; this.lent = false; // they belong to the level just left
+    this.fromHost.clear(); this.heard = null; this.ownTime = 0; this.held = 0; this.lent = this.told = false; // they belong to the level just left
     this.world = newWorld(this.levels[level]!, [this.pilot], this.T, [this.gear]);
     Object.assign(this.world.copters[0]!, { id: this.ownId, ...startOf(this.world.level, this.ownId) });
     this.world.gear = { [this.ownId]: allowed(this.world.level, this.gear) };
@@ -344,12 +366,17 @@ export class GuestSession implements Session {
       if (this.silence.quiet >= NET.knock && this.knock <= 0) { this.knock = NET.knock; this.hello(true); }
     }
     this.waitForGo();
-    if (this.intro > 0) { this.intro = Math.max(0, this.intro - this.T.dt); return; }
+    if (!this.loaded) { if (this.welcomed && this.intro <= 0) this.report([]); return; } // the host has flown on: it must not take us for gone
+    if (this.welcomed && !this.told) { this.told = true; this.net.send({ t: 'loaded', level: this.levelIndex }); }
+    if (this.intro > 0) { this.held += this.T.dt; this.intro = Math.max(0, this.intro - this.T.dt); return; }
     stepWorld(this.world, { [this.ownId]: input }, [this.fromHost.system, this.hits, ...rulesOf(this.world.level).guest(this.ownId)]);
     if (!this.welcomed) return;
     if (!this.lent && !this.world.done) this.ownTime = this.own().finish;
     if (input.drop) this.net.send({ t: 'drop', level: this.levelIndex, dir: input.right ? (input.left ? 0 : 1) : input.left ? -1 : 0 });
-    const ev = this.world.events.filter(isGuestEvent).filter(e => e.copter === this.ownId);
+    this.report(this.world.events.filter(isGuestEvent).filter(e => e.copter === this.ownId));
+  }
+
+  private report(ev: GuestEvent[]) {
     if (++this.ticks % NET.flightEvery === 0 || ev.length) this.net.send({ t: 'flight', level: this.levelIndex, c: flightOf(this.own()), ...(ev.length ? { ev } : {}) });
   }
 }
