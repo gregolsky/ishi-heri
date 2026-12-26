@@ -84,3 +84,54 @@ describe('the running dinosaur', () => {
     expect(run && run.b - run.a).toBeGreaterThanOrEqual(RUN_ROOM);
   });
 });
+
+describe('fish while the water rises', () => {
+  it('no fish jumps between 60 Hz frames on the flood levels (each crossing keeps the depth it began at)', async () => {
+    const { fishAt } = await import('../src/app/terrain/fish');
+    const { surfaceAt, riseEnd } = await import('../src/core/water');
+    const { LEVELS: LV } = await import('../src/level/levels');
+    for (const name of ['Flash Flood', 'Meltwater Shaft', 'Sealed Grotto']) {
+      const l = LV.find(l => l.name === name)!, end = Math.max(...l.water.map(riseEnd)), at = (t: number) => fishAt(l.water, l.water.map(b => surfaceAt(b, t)), t, l.solids);
+      expect(end, name).toBeGreaterThan(0);
+      let prev = at(0), worst = 0, where = '';
+      for (let n = 1; n <= (end + 5) * 60; n++) {
+        const t = n / 60, cur = at(t);
+        for (const f of cur) if (f.alpha > 0.25) {
+          const d = Math.min(...prev.filter(p => p.kind === f.kind && p.dir === f.dir && p.body === f.body).map(p => Math.hypot(p.x - f.x, p.y - f.y)));
+          if (d > worst) { worst = d; where = `${name} t=${t.toFixed(2)} ${f.x},${f.y}`; }
+        }
+        prev = cur;
+      }
+      expect(worst, where).toBeLessThanOrEqual(3);
+    }
+  }, 60000);
+});
+
+describe('reeds on rising water', () => {
+  it('stand only where a bank is beside the surface through the whole rise (they ride it)', async () => {
+    const { decorFor } = await import('../src/app/decor');
+    const { surfaceAt, riseEnd } = await import('../src/core/water');
+    const { LEVELS: LV } = await import('../src/level/levels');
+    const bad: string[] = [];
+    for (const l of LV) for (const d of decorFor(l).filter(d => d.kind === 'reed')) {
+      const w = l.water[d.pool!]!;
+      if (!w.rise) continue;
+      for (let t = 0; t <= riseEnd(w) + 1; t += 0.5) {
+        const y = surfaceAt(w, t);
+        if (!l.solids.some(s => s.y <= y + 1 && s.y + s.h > y + 1 && (Math.abs(s.x - d.x) <= 20 || Math.abs(s.x + s.w - d.x) <= 20))) { bad.push(`${l.name} reed ${d.x} at t=${t}`); break; }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('dust on a flooded floor', () => {
+  it('the Flash Flood pad dust devil is dry before the flood and drowned (not drawn) once the water is over its foot', async () => {
+    const { decorFor, drowned } = await import('../src/app/decor');
+    const { LEVELS: LV } = await import('../src/level/levels');
+    const l = LV.find(l => l.name === 'Flash Flood')!, dv = decorFor(l).find(d => d.kind === 'devil' && d.mount === 'pad' && Math.abs(d.y - 1900) < 30)!;
+    expect(dv, 'the pad devil').toBeTruthy();
+    expect(drowned(l, dv.x, dv.y, 0)).toBe(false);
+    expect(drowned(l, dv.x, dv.y, 90)).toBe(true);
+  });
+});

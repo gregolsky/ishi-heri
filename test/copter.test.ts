@@ -90,6 +90,10 @@ describe('landing and crashing', () => {
       expect(fly({ y: restY, ground: true, stamina: 0 }, {}, seconds(3)).c.stamina).toBeLessThan(T.stamina.restTo);
       expect(fly({ y: restY, ground: true, stamina: 0 }, {}, seconds(60)).c.stamina).toBeCloseTo(T.stamina.restTo, 5);
     });
+    it('from empty to the notch in about 21 s (user, 2026-12-25: 10 % faster than the 23 s before)', () => {
+      expect(fly({ y: restY, ground: true, stamina: 0 }, {}, seconds(20)).c.stamina).toBeLessThan(T.stamina.restTo);
+      expect(fly({ y: restY, ground: true, stamina: 0 }, {}, seconds(21)).c.stamina).toBeCloseTo(T.stamina.restTo, 5);
+    });
     it('resting never lowers a bar above restTo', () => expect(fly({ y: restY, ground: true, stamina: 80 }, {}, seconds(5)).c.stamina).toBe(80));
     it('floating refills only up to restTo too', () => expect(fly({ y: 700, stamina: 0 }, {}, seconds(120), testLevel({ water: [{ x: 0, y: 760, w: 2000, h: 140 }] })).c.stamina).toBeCloseTo(T.stamina.restTo, 0));
     // user, 2026-12-24 (variant A): the fruit has to pay for the fetch, so it fills the bar, and resting is slower

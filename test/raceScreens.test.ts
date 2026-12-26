@@ -69,6 +69,11 @@ describe('after a race', () => {
     own = 71; after.update(0.1); after.update(0.1); expect(store.best('course')).toBe(71); expect(offer).toHaveBeenCalledTimes(1);
     Object.assign(s, { world: world() }); own = 70; after.update(0.1); expect(store.best('course')).toBe(70); expect(offer).toHaveBeenCalledTimes(2);
   });
+  it('moving waits as long as choosing', () => {
+    const { s, after, say } = setup(); s.world.done = true; after.update(0.4); say.mockClear(); after.key('ArrowUp'); after.key('KeyS'); expect(say).not.toHaveBeenCalled();
+    after.update(0.4); after.key('ArrowUp'); expect(say).not.toHaveBeenCalled(); // tapping on starts the wait again
+    after.update(0.5); after.key('ArrowUp'); expect(say).toHaveBeenLastCalledWith(expect.stringMatching(/^Leave/));
+  });
   it('bug: the panel was painted letter by letter every frame; now only when it changes', () => {
     let rects = 0; const ctx = new Proxy({}, { get: (_, k) => k === 'fillRect' ? () => { rects++; } : () => {}, set: () => true }), g = ctx as never;
     vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });

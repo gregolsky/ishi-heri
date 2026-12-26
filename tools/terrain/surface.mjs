@@ -217,8 +217,9 @@ export function buildSurface(lv, B, seed = 7) {
     if (du > 6) {
       const cap = du < 11 ? 1 : 9;
       // flush where water lies against the face (the water's edge is the rect's), cut back elsewhere
-      if (D0.lf[i] <= 10 && !inWater(x - D0.lf[i], y + 3) && D0.lf[i] <= Math.min(cap, sideCut(y, x - D0.lf[i], 0))) keep = 0;
-      if (D0.rt[i] <= 10 && !inWater(x + D0.rt[i], y + 3) && D0.rt[i] <= Math.min(cap, sideCut(y, x + D0.rt[i], 1))) keep = 0;
+      const wet = inWater(x, y + 3); // rock inside a pool: the water is drawn behind it, so its face may be uneven too
+      if (D0.lf[i] <= 10 && (wet || !inWater(x - D0.lf[i], y + 3)) && D0.lf[i] <= Math.min(cap, sideCut(y, x - D0.lf[i], 0))) keep = 0;
+      if (D0.rt[i] <= 10 && (wet || !inWater(x + D0.rt[i], y + 3)) && D0.rt[i] <= Math.min(cap, sideCut(y, x + D0.rt[i], 1))) keep = 0;
       const thick = du + D0.dn[i] - 1;
       if (D0.dn[i] <= 12 && du > 9 && thick < 900 && !dripAt(x, y + D0.dn[i] - 1, D0.dn[i] - 1, thick)) keep = 0;
     }
@@ -577,8 +578,36 @@ export function buildSurface(lv, B, seed = 7) {
     }
     for (let k = 0; k < mine.length; k++) if (mine[k] && !keep[k]) { const i = (ya + Math.floor(k / bw)) * W + xa + (k % bw); kind[i] = 0; ramp[i] = 0; val[i] = 0; nx[i] = 0; ny[i] = 0; shade[i] = 1; }
   }
-  if (!lv.gates) buildCaves(lv, B, seed, { W, H, M, kind, ramp, val, nx, ny, shade }); // a race's pads have no caves
-  return { W, H, M, kind, ramp, val, nx, ny, shade, water: lv.water, ramps: RAMP_KEYS.map(k => B[k]) };
+  // pools: rock that ends above a pool's bed stands on a base down to it, so nothing hangs in the water (not solid: the
+  // painter draws it as deep rock, tinted by the water)
+  const bases = [];
+  for (const w of lv.water) for (const r of lv.solids) {
+    const rb = r.y + r.h, wb = w.y + w.h;
+    if (rb <= w.y || rb >= wb || r.x + r.w <= w.x || r.x >= w.x + w.w) continue;
+    for (let x = Math.max(r.x, w.x, 0); x < Math.min(r.x + r.w, w.x + w.w, W); x++) {
+      let y = rb; while (y > r.y && !M[(y - 1) * W + x]) y--; // the rock's drawn underside in this column
+      if (y === r.y) continue; // cut away: no rock in this column
+      const edge = Math.min(x - r.x, r.x + r.w - 1 - x);
+      for (; y < Math.min(wb, H); y++) {
+        const i = y * W + x;
+        if (M[i]) break;
+        const t = Math.max(0, y - rb) / Math.max(1, wb - rb), inset = 2 + t * 6 + noise(x / 9, y / 13, seed + 120) * 5; // a little narrower and ragged lower down
+        if (edge < inset || (kind[i] && kind[i] !== K_BACK)) continue; // in front of a back wall
+        kind[i] = K_BACK; ramp[i] = RK.rock; val[i] = -0.5 + (noise(x / 14, y / 10, seed + 121) - 0.5) * 0.6; nx[i] = 0; ny[i] = 0; shade[i] = 0.9; bases.push(i);
+      }
+    }
+  }
+  // volcano: an ember rim on the sides and undersides of the rock, as the race courses have, so dark rock reads on a dark sky
+  if (!lv.gates && lv.biome === 'volcano') rimFree(j => M[j], W, H, 2, (j, d) => {
+    const x = j % W, y = j / W | 0, wet = (x, y) => inWater(x, y) || lv.water.some(w => w.rise && x >= w.x && x < w.x + w.w && y > w.rise.to && y <= w.y); // risen water too
+    if (kind[j] !== K_TERRAIN || wet(x, y) || wet(x - 3, y) || wet(x + 3, y) || wet(x, y + 3) || wet(x - 3, y + 3) || wet(x + 3, y + 3)) return; // none under a pool's surface, nor at its corner
+    kind[j] = K_OVER; ramp[j] = RK.moss_; val[j] = d === 0 && hash(j % W >> 2, j / W | 0, seed + 360) > 0.85 ? 4 : 3 - d; nx[j] = 0; ny[j] = 0; shade[j] = 1;
+  }, true);
+  // haze: back walls (not cave heaps) are background; the painter fades them toward the backdrop so only rock reads solid
+  const haze = Uint8Array.from(kind, k => k === K_BACK ? 1 : 0); // 2: a pool's base (drawn with the rock)
+  for (const i of bases) if (kind[i] === K_BACK) haze[i] = 2;
+  if (!lv.gates) buildCaves(lv, B, seed, { W, H, M, kind, ramp, val, nx, ny, shade, haze }); // a race's pads have no caves
+  return { W, H, M, kind, ramp, val, nx, ny, shade, haze, water: lv.water, ramps: RAMP_KEYS.map(k => B[k]) };
 }
 
 /**
@@ -591,7 +620,7 @@ export const CAVE_KINDS = ['slabs', 'boulder', 'cleft', 'arch', 'hole'];
 export const caveKind = (c, biome) => (c.n * 2 + ['plains', 'jungle', 'desert', 'winter', 'volcano'].indexOf(biome) + (c.x >> 6)) % 5;
 
 function buildCaves(lv, B, seed, F) {
-  const { W, H, M, kind, ramp, val, nx, ny, shade } = F;
+  const { W, H, M, kind, ramp, val, nx, ny, shade, haze } = F;
   const rockH = rockHeight({ seed: seed + 60, sx: 22, sy: 12 });
   const biome = lv.biome ?? 'plains';
   for (const c of lv.caves) {
@@ -819,12 +848,12 @@ function buildCaves(lv, B, seed, F) {
       if (!part) continue;
       if (part === 'mouth') { // depth: a little light at the rim, black inside, a floor glimpse at the bottom
         const ed = MD[(y - y0) * bw + x - x0 + 1], fy = fl - 1 - y;
-        const v = 0.5 - Math.min(ed, 14) / 14 * 0.42 - Math.min(Math.max(y - mTop, 0), 20) / 20 * 0.22 + (fy < 10 ? (10 - fy) / 10 * 0.3 * Math.max(0, 1 - Math.abs(x - cx) / 45) : 0);
-        kind[i] = K_MOUTH; ramp[i] = RK.cave; val[i] = clamp(v, 0, 0.99) * (B.cave.length - 1); nx[i] = 0; ny[i] = 0; shade[i] = 1;
+        const v = (biome === 'volcano' ? 0.72 : 0.5) - Math.min(ed, 14) / 14 * (biome === 'volcano' ? 0.3 : 0.42) - Math.min(Math.max(y - mTop, 0), 20) / 20 * 0.22 + (fy < 10 ? (10 - fy) / 10 * 0.3 * Math.max(0, 1 - Math.abs(x - cx) / 45) : 0);
+        kind[i] = K_MOUTH; haze[i] = 0; ramp[i] = RK.cave; val[i] = clamp(v, 0, 0.99) * (B.cave.length - 1); nx[i] = 0; ny[i] = 0; shade[i] = 1;
         continue;
       }
       const l = Math.hypot(NX, NY, 1);
-      kind[i] = K_BACK; ramp[i] = rp; val[i] = tn; nx[i] = NX / l; ny[i] = NY / l; shade[i] = sh * (part === 'stone' ? 0.88 : 1);
+      kind[i] = K_BACK; haze[i] = 0; ramp[i] = rp; val[i] = tn; nx[i] = NX / l; ny[i] = NY / l; shade[i] = sh * (part === 'stone' ? 0.88 : 1);
     }
     // the sign: a pale standing slab at the pad's left end with the stop's Roman numeral cut deep and dark, as big as the
     // bubbles show it. Clear of a parked copter (on the narrowest pad it reaches c.x + 68) and the waiting spot (right end).
@@ -845,7 +874,7 @@ function buildCaves(lv, B, seed, F) {
       else if (ink(x - 1, y - 1)) { tn -= 1.4; } // a shadowed and a lit edge round each cut: it reads as depth
       else if (ink(x + 1, y + 1)) { tn += 0.8; }
       const l = Math.hypot(NX, NY, 1);
-      kind[i] = K_BACK; ramp[i] = rp; val[i] = tn; nx[i] = NX / l; ny[i] = NY / l; shade[i] = sh;
+      kind[i] = K_BACK; haze[i] = 0; ramp[i] = rp; val[i] = tn; nx[i] = NX / l; ny[i] = NY / l; shade[i] = sh;
     }
   }
 }

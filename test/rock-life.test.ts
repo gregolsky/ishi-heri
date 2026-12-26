@@ -73,7 +73,9 @@ describe('small animals', () => {
       expect(cs.length, l.name).toBeLessThanOrEqual(2 + Math.floor(l.width * l.height / 1.5e6));
       for (const c of cs) {
         const at = `${l.name} ${c.kind} ${c.left}-${c.right}`;
-        expect(floors(l).some(f => f.y === c.y && f.a + 20 <= c.left && f.b - 20 >= c.right && f.b - f.a >= Math.max(CRITTER_ROOM, WIDE_FLOOR * +(c.right - c.left < CRITTER_ROOM - 1)) && c.right - c.left >= CRITTER_SNUG - 1), `${at}: on a step`) // a short range only on a wide floor.toBe(true);
+        // a short range only on a wide floor; frogs and crabs keep to the 80 px by the water
+        const short = c.right - c.left < (WATERY.has(c.kind) ? 79 : CRITTER_ROOM - 1);
+        expect(floors(l).some(f => f.y === c.y && f.a + 20 <= c.left && f.b - 20 >= c.right && f.b - f.a >= Math.max(CRITTER_ROOM, WIDE_FLOOR * +short) && c.right - c.left >= CRITTER_SNUG - 1), `${at}: on a step`).toBe(true);
         for (const x of [c.left, c.right]) expect(clearOfPlay(l, x, c.y), `${at}: in play`).toBe(true);
         if (WATERY.has(c.kind)) expect(floors(l).some(f => f.y === c.y && shoreOf(l, f, c.left, c.right)), `${at}: away from the water`).toBe(true);
         for (const e of ds.filter(e => e.mount === 'floor' && e.y === c.y && camo(c.kind, l.biome).includes(e.kind))) expect(Math.abs(e.x - c.x), `${at}: lost against a ${e.kind}`).toBeGreaterThan((c.right - c.left) / 2 + 30);
@@ -130,5 +132,25 @@ describe('scared birds', () => {
     expect(layer.flight.has(bird)).toBe(true);
     layer.flee(bird, world(1, 2000)); // restarted, the copter far away
     expect(layer.flight.has(bird)).toBe(false);
+  });
+  it('never pop: they fade over the last half second going, and fade in flying home the same way (60 Hz, scared again on the way)', async () => {
+    const { DecorLayer } = await import('../src/app/decorLayer');
+    const { flightAt } = await import('../src/app/decorMotion');
+    const layer = new DecorLayer(), bird = { kind: 'bird', x: 500, y: 300, left: 450, right: 550, v: 0, mount: 'floor' } as const;
+    // the copter comes by at 0-1 s, is gone, comes back at 9.5 s (the birds on their way home, 8-10.5 s) and leaves at 10 s
+    const copterX = (t: number) => (t < 1 || (t > 9.5 && t < 10) ? 520 : 3000);
+    let prev = { x: 0, y: 0, a: 1 }, jump = 0, pop = 0, homeAt = -1;
+    for (let n = 0; n < 40 * 60; n++) {
+      const t = n / 60;
+      layer.flee(bird, { t, copters: [{ x: copterX(t), y: 300, dead: false }] } as never);
+      const fl = layer.flight.get(bird), f = fl ? flightAt(fl, t) : { dx: 0, dy: 0, alpha: 1 }, cur = f ? { x: f.dx, y: f.dy, a: f.alpha } : { x: prev.x, y: prev.y, a: 0 };
+      if (cur.a > 0 && prev.a > 0) jump = Math.max(jump, Math.hypot(cur.x - prev.x, cur.y - prev.y));
+      pop = Math.max(pop, Math.abs(cur.a - prev.a));
+      if (n && !fl && homeAt < 0) homeAt = t;
+      prev = cur;
+    }
+    expect(jump).toBeLessThan(6);
+    expect(pop).toBeLessThanOrEqual(1 / 30 + 1e-9);
+    expect(homeAt, "home and settled, after a second trip").toBeGreaterThan(19);
   });
 });

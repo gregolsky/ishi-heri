@@ -72,7 +72,7 @@ export class Files {
     return { ready: fs.every(f => f?.value), failed: fs.some(f => f?.failed) && fs.every(f => f?.failed || f?.value), progress: all ? got / all : 1 };
   }
 
-  /** Lets go of everything else, and stops what is still on its way: a level's pictures take some 25 MB decoded. */
+  /** Lets go of everything else, and stops what is still on its way: a level's pictures take up to about 38 MB decoded (back, rock and fringe, 12 MB each), a race course's about 51 (rock and fringe). */
   keep(urls: readonly string[]) {
     const kept = new Set(urls);
     for (const [u, f] of this.held) if (!kept.has(u)) { f.stop.abort(); if (f.value) free(f.value); this.held.delete(u); }

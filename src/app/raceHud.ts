@@ -4,7 +4,7 @@ import { clamp } from '../core/geom';
 import { gateAt, lapGate, lapOf, placeOf, raceClock } from '../core/race';
 import { copterById, type World } from '../core/world';
 import type { View } from './camera';
-import { drawMap, drawStamina, enterView, inCorner } from './debugRender';
+import { drawMap, drawStamina, enterView, hudBoxes, inCorner, underMap, written } from './debugRender';
 import { GOLD } from './nuggets';
 import { drawPixels } from './pixelArt';
 import { drawText, PLAIN, STONE, type TextStyle } from './pixelFont';
@@ -56,14 +56,16 @@ export function drawGates(g: CanvasRenderingContext2D, w: World, crew: readonly 
 
 const ARROW = ['y.....', 'yyy...', 'yyyyy.', 'yyyyyy', 'yyyyy.', 'yyy...', 'y.....'], BACK = ARROW.map(r => [...r].reverse().join(''));
 
-/** `solid`: how solid the map is (debugRender.ts mapSolid), for two with the clock under it. */
-export function drawRaceHud(g: CanvasRenderingContext2D, w: World, me: number, view: View, solid = 1) {
+/** `solid`: how solid the map (for two with the clock under it) and the text are (debugRender.ts hudSolid). */
+export function drawRaceHud(g: CanvasRenderingContext2D, w: World, me: number, view: View, solid: readonly number[] = [1, 1]) {
   const c = copterById(w, me), clock = raceClock(w);
-  drawMap(g, w, me, view, solid);
+  drawMap(g, w, me, view, solid[0]);
   if (!c) return;
   const home = c.finish > 0, mid = w.T.screen.w / 2;
-  drawRacer(g, w, c);
-  drawText(g, raceTime(home ? c.finish : Math.max(0, clock)), mid, 16, 4, home ? GOLD : STONE);
+  written(g, hudBoxes(w, me).slice(0, -1), solid[1]!, () => {
+    drawRacer(g, w, c);
+    drawText(g, raceTime(home ? c.finish : Math.max(0, clock)), mid, 16, 4, home ? GOLD : STONE);
+  });
   const mark = nextMark(w, c, view);
   if (mark) arrow(g, w, mark);
   if (clock < 1) drawCount(g, w, clock);
@@ -74,11 +76,11 @@ export function drawRaceHud(g: CanvasRenderingContext2D, w: World, me: number, v
 export const lateNote = (w: World, id: number) => { const s = w.late?.[id] ?? 0; return s > 0 ? `+${Math.round(s * 10) / 10} s` : ''; };
 
 /** Two racers on one computer: their panels in the corners, the map and the clock between them. */
-export function drawPairRace(g: CanvasRenderingContext2D, w: World, crew: readonly number[], view: View, solid = 1) {
+export function drawPairRace(g: CanvasRenderingContext2D, w: World, crew: readonly number[], view: View, solid: readonly number[] = [1, 1, 1]) {
   const clock = raceClock(w);
   crew.forEach((id, i) => {
     const c = copterById(w, id)!;
-    inCorner(g, w, view, i, () => {
+    inCorner(g, w, i, solid[i + 1]!, () => {
       if (c.finish > 0) drawText(g, raceTime(c.finish), 200, 13, 2, GOLD, 'left');
       g.translate(0, 26); drawRacer(g, w, c);
       drawText(g, lateNote(w, id), 230, 52, 2, LATE, 'left');
@@ -89,9 +91,7 @@ export function drawPairRace(g: CanvasRenderingContext2D, w: World, crew: readon
     g.fillStyle = MARKS[i]!.cloth; g.fillRect(mark.x - 18, mark.y - 18, 36, 34);
     arrow(g, w, mark);
   });
-  g.save(); g.globalAlpha = solid;
-  drawText(g, raceTime(Math.max(0, clock)), w.T.screen.w / 2, drawMap(g, w, crew, view, solid) + 8, 3, STONE);
-  g.restore();
+  underMap(g, w, crew, view, solid[0]!, y => drawText(g, raceTime(Math.max(0, clock)), w.T.screen.w / 2, y + 8, 3, STONE));
   if (clock < 1) drawCount(g, w, clock);
 }
 

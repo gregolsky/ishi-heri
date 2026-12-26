@@ -4,10 +4,10 @@ import { blit } from './shrunk';
 import type { View } from './camera';
 import * as A from './decorArt';
 import { files } from './files';
-import { decorFor, dinoAt, DINO_STEP, fitToRock, tumbleAt, type Decor } from './decor';
+import { decorFor, dinoAt, drowned, DINO_STEP, fitToRock, realRock, tumbleAt, type Decor } from './decor';
 import { LEVEL_FILES, LEVELS } from '../level/levels';
 import { terrainFiles } from './terrain/key';
-import { critterAt, devilAt, dustDevil, eyesAt, sandLift, sparks, steam, type Dot } from './decorMotion';
+import { critterAt, devilAt, flightAt, FLY, type Flight, dustDevil, eyesAt, sandLift, sparks, steam, type Dot } from './decorMotion';
 import { nearCopter, sceneFigures, type Figure } from './scenes';
 import { drawPlanted, frameAt, type SpriteSet } from './sprites';
 import { waterNow } from '../core/water';
@@ -30,12 +30,34 @@ const SWAY: Partial<Record<Decor['kind'], number>> = { grass: 1.4, flowers: 1.2,
 const M = 110;
 /** The pieces that move about: drawn after the others so a prop never hides them. */
 const MOVERS: ReadonlySet<Decor['kind']> = new Set(['runner', 'frog', 'lizard', 'beetle', 'crab', 'hare', 'bird']);
+/** A picture's reach from its anchor (px): left, right, up, down. */
+export interface Box { l: number; r: number; u: number; dn: number }
+/**
+ * How far a piece's drawing can reach from its anchor, for the cull: its picture's box (`box`; without one, M on every
+ * side), widened by a mover's whole range, a scared bird's flight, a dust devil's column, the sparks and steam over a
+ * fire or vent (50 px), a spring's bubbles up to `rise` px (to its pool's highest surface), and a few px of sway.
+ */
+export function extent(d: Decor, box?: Box | null, rise = 0): { rx: number; up: number; down: number } {
+  const b = box ?? { l: M, r: M, u: M, dn: M }, roams = MOVERS.has(d.kind) || d.kind === 'devil' || d.kind === 'sand', range = roams ? Math.max(0, d.x - d.left, d.right - d.x) : 0;
+  const rx = range + Math.max(b.l, b.r) + 8;
+  if (d.kind === 'bird') return { rx: rx + 260, up: 360, down: b.dn + 8 };
+  return { rx, up: Math.max(b.u + (d.kind === 'campfire' || d.kind === 'vent' ? 50 : 0), d.kind === 'devil' ? 260 : 0, rise) + 8, down: b.dn + 8 };
+}
+/** Is any of piece d on the view (x0..x1, y0..y1)? */
+export const inView = (d: Decor, e: ReturnType<typeof extent>, x0: number, x1: number, y0: number, y1: number) =>
+  d.mount === 'surface' || (d.x + e.rx >= x0 && d.x - e.rx <= x1 && d.y + e.down >= y0 && d.y - e.up <= y1);
 /** How near a copter sends the birds up (px), and how long they stay away after it has gone (s). */
 const BIRD_NEAR = 170, BIRD_AWAY = 8;
 
 const SNOWROCK = [A.rgb('#5e6e7e'), A.rgb('#7e90a0'), A.rgb('#a2b2c0')], CINDER = [A.rgb('#3a3038'), A.rgb('#584a52'), A.rgb('#7a6a6c')], CINDER_INK = A.rgb('#1a1418');
 const SAND = ['#4a2a12', '#9a6634', '#e8c890'], STEAM = ['#8a8590', '#c8c4cc', '#f2f0f4'], SPARK = ['#a8401a', '#ff9a3a', '#ffe08a'];
 
+/** How far a picture's opaque pixels reach either side of its anchor (px). */
+export function halfWidth(p: A.Pix | null): number {
+  let r = 0;
+  if (p) for (let i = 0; i < p.px.length; i++) if (p.px[i]! >>> 24 > 128) r = Math.max(r, Math.abs((i % p.w) - p.ax));
+  return r;
+}
 /** The still art of a piece (frame k where it animates). */
 export function art(d: Decor, k: number, biome: Level['biome']): A.Pix | null {
   const v = d.v ?? 0;
@@ -131,9 +153,12 @@ export class DecorLayer {
   private spill = new Map<Decor, boolean>();
   /** Birds that took off from a copter (local and cosmetic only, never the world): when, and which way. */
   /** @internal exposed for tests */
-  readonly flight = new Map<Decor, { t0: number; dir: 1 | -1 }>();
+  readonly flight = new Map<Decor, Flight>();
   private cache = new Map<string, HTMLCanvasElement>();
   private figures: Figure[] = [];
+  private extents = new Map<Decor, ReturnType<typeof extent>>();
+  /** The widest reach of any piece (px): the sorted scan starts this far left of the view. */
+  private reach = 0;
   /** Canvas pixels to the world's one, this frame. */
   private s = 1;
   /** The game's sprites (the renderer sets them): scene figures are our passengers. */
@@ -146,7 +171,8 @@ export class DecorLayer {
       // the pieces sit on the baked terrain's real edges (undersides and faces are uneven)
       // shortcut: race courses are baked in columns (key.ts imageParts), so their decor is not fitted to the rock; fit per column if pieces float
       const i = LEVELS.findIndex(l => l.name === level.name), file = LEVEL_FILES[i], rock = file ? files.picture(terrainFiles(file).png) : null;
-      this.use(rock ? fitToRock(raw, rockMask(rock)) : raw);
+      const back = file ? files.picture(terrainFiles(file).back) : null, opaque = rock && rockMask(rock); // the cave heaps are in the back picture
+      this.use(opaque ? fitToRock(raw, realRock(level, opaque), back ? rockMask(back) : () => false, d => halfWidth(art(d, 0, level.biome))) : raw);
     }
     for (const d of this.decor) {
       if (d.kind === 'bird') this.flee(d, w);
@@ -156,6 +182,9 @@ export class DecorLayer {
   private use(ds: Decor[]) {
     const level = this.level!;
     this.decor = ds.sort((a, b) => a.x - b.x); this.spill.clear(); this.flight.clear();
+    const boxes = new Map<string, Box | null>(), boxOf = (d: Decor) => { const k = `${d.kind}:${d.v}:${d.mount}`; if (!boxes.has(k)) boxes.set(k, this.box(d, level)); return boxes.get(k)!; };
+    const rise = (d: Decor) => { const w = d.kind === 'crust' ? level.water[d.pool ?? -1] : undefined; return w ? d.y - Math.min(w.y, w.rise?.to ?? w.y) : 0; };
+    this.extents = new Map(ds.map(d => [d, extent(d, boxOf(d), rise(d))])); this.reach = Math.max(0, ...[...this.extents.values()].map(e => e.rx));
     this.tumbles = ds.filter(d => d.kind === 'tumble');
     for (const d of ds) if (d.kind === 'sand') this.spill.set(d, ledgeEnd(level, d.dir! > 0 ? Math.min(d.right, d.x + 75) : Math.max(d.left, d.x - 75), d.y, d.dir!));
   }
@@ -164,12 +193,12 @@ export class DecorLayer {
   draw(g: CanvasRenderingContext2D, w: World, view: View, front: boolean) {
     if (OFF) return;
     this.s = view.s ?? 1;
-    const ds = this.decor, x0 = view.x - M, x1 = view.x + view.w + M, y0 = view.y - M, y1 = view.y + view.h + M;
+    const ds = this.decor, x0 = view.x - M, x1 = view.x + view.w + M, y0 = view.y - M, y1 = view.y + view.h + M, vx0 = view.x, vx1 = view.x + view.w;
     let lo = 0, hi = ds.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (ds[m]!.x < x0) lo = m + 1; else hi = m; }
-    for (const movers of [false, true]) for (let i = lo; i < ds.length && ds[i]!.x <= x1; i++) { // the animals after the rest: never behind a prop
+    while (lo < hi) { const m = (lo + hi) >> 1; if (ds[m]!.x < vx0 - this.reach) lo = m + 1; else hi = m; }
+    for (const movers of [false, true]) for (let i = lo; i < ds.length && ds[i]!.x <= vx1 + this.reach; i++) { // the animals after the rest: never behind a prop
       const d = ds[i]!;
-      if (MOVERS.has(d.kind) === movers && !!d.front === front && (d.mount === 'surface' || (d.y >= y0 && d.y <= y1 + (d.mount === 'bed' ? 130 : 0)))) this.piece(g, d, w.t, w.level); // the water may have risen far from where it started
+      if (MOVERS.has(d.kind) === movers && !!d.front === front && inView(d, this.extents.get(d)!, vx0, vx1, view.y, view.y + view.h)) this.piece(g, d, w.t, w.level); // surface pieces: the water may have risen far from where they started
     }
     if (!front) this.drawFigures(g, w, x0, x1, y0, y1);
     if (!front) for (const d of this.tumbles) {
@@ -264,6 +293,18 @@ export class DecorLayer {
   }
 
   private img(name: string) { return files.picture(decorFile(name)); }
+  /** The box of what piece() draws for d, where that is one picture: its SpriteCook still or its code-drawn art (null: drawn its own way). */
+  private box(d: Decor, level: Level): Box | null {
+    if (MOVERS.has(d.kind) || d.kind === 'devil' || d.kind === 'sand' || d.kind === 'tumble') return null;
+    if (IMAGES[d.kind]) {
+      const img = this.img(IMAGES[d.kind]!);
+      if (!img) return null;
+      const w = img.width / 2;
+      return d.mount === 'inside' ? { l: w, r: w, u: img.height / 2, dn: img.height / 2 } : { l: w, r: w, u: img.height, dn: 0 };
+    }
+    const p = art(d, 0, level.biome);
+    return p && { l: p.ax, r: p.w - p.ax, u: p.ay, dn: p.h - p.ay };
+  }
 
   /** The tumbleweed turned by k eighths of a turn (whole pixels, no smoothing); ay = the ball's own height. */
   private spun(k: number): (HTMLCanvasElement & { ay?: number }) | null {
@@ -292,14 +333,17 @@ export class DecorLayer {
     drawDots(g, dustDevil(d.x, d.y, t, seed, range, 8, 2.5), SAND, this.s);
   }
 
-  /** A copter coming near sends the birds up and away; they come back a while after it has gone. */
+  /** A copter coming near sends the birds up and away; a while after it has gone they fly the same way home. */
   /** @internal exposed for tests */
   flee(d: Decor, w: World) {
     const near = w.copters.find(c => !c.dead && Math.abs(c.x - d.x) < BIRD_NEAR && Math.abs(c.y - d.y) < BIRD_NEAR);
     let fl = this.flight.get(d);
     if (fl && w.t < fl.t0) { this.flight.delete(d); fl = undefined; } // the clock went back (a restart): that flight never happened
-    if (!fl && near) this.flight.set(d, { t0: w.t, dir: near.x < d.x ? 1 : -1 });
-    else if (fl && !near && w.t - fl.t0 > BIRD_AWAY) this.flight.delete(d);
+    if (!fl) { if (near) this.flight.set(d, { t0: w.t, dir: near.x < d.x ? 1 : -1 }); return; }
+    if (fl.back === undefined) { if (!near && w.t - fl.t0 > BIRD_AWAY) fl.back = w.t; return; }
+    const u = Math.max(0, FLY - (w.t - fl.back)); // how far out it still is on the way home
+    if (near) this.flight.set(d, { t0: w.t - u, dir: fl.dir }); // scared again on the way: off again from where it is
+    else if (u === 0) this.flight.delete(d);
   }
 
   /** A small animal (a bird piece is a little flock of 1-3) where decorMotion.critterAt has it now; birds in flight after flee. */
@@ -308,18 +352,28 @@ export class DecorLayer {
     for (let i = 0; i < n; i++) {
       const s = critterAt(d.kind, d.left, d.right, t, d.x * 0.011 + (d.v ?? 0) + i * 0.37);
       let x = s.x + i * 9 - (n - 1) * 4, y = d.y - s.lift, frame = s.frame, dir = s.dir;
-      if (fl) { // up and away, wings beating, then gone until it comes back
-        const u = t - fl.t0;
-        if (u > 2.5) continue;
-        x += fl.dir * (u * 90 + i * 6); y -= u * u * 40 + u * 30; frame = 2 + (Math.floor(t * 12 + i) % 2); dir = fl.dir;
-      }
+      const f = fl && flightAt(fl, t);
+      if (fl && !f) continue; // away
+      if (f && (f.dx || f.dy)) { x += f.dx + fl!.dir * i * 6 * Math.min(1, Math.abs(f.dx) / 90); y += f.dy; frame = 2 + (Math.floor(t * 12 + i) % 2); dir = f.dir; }
       const c = this.canvas(`crit:${d.kind}:${frame}:${dir}:${level.biome}`, () => { const p = A.critter(d.kind, frame, level.biome); return dir < 0 ? A.mirror(p) : p; });
+      if (f) g.globalAlpha = f.alpha;
       blit(g, c, x - c.ax!, y - c.ay!, this.s);
+      g.globalAlpha = 1;
     }
   }
 
   private piece(g: CanvasRenderingContext2D, d: Decor, t: number, level: Level) {
+    const sea = d.kind === 'lava' ? waterNow(level, t).find(r => d.x > r.x - 20 && d.x < r.x + r.w + 20 && r.y < d.y + 100) : undefined;
+    if (!sea) return this.draw1(g, d, t, level);
+    if (sea.y <= d.y) return; // the water has come over its crack
+    g.save(); g.beginPath(); g.rect(d.x - 200, d.y - 200, 400, sea.y - d.y + 200); g.clip(); // lava ends at the water's surface
+    this.draw1(g, d, t, level);
+    g.restore();
+  }
+
+  private draw1(g: CanvasRenderingContext2D, d: Decor, t: number, level: Level) {
     const ph = (d.x * 0.037) % 6.283;
+    if ((d.kind === 'devil' || d.kind === 'sand') && drowned(level, d.x, d.y, t)) return; // the flood came over its floor
     switch (d.kind) {
       case 'frog': case 'lizard': case 'beetle': case 'crab': case 'hare': case 'bird': return this.critter(g, d, t, level);
       case 'runner': return this.dino(g, d, t);

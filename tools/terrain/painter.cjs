@@ -4,13 +4,26 @@ const P = require('/home/gregolsky/.claude/skills/codixel/core/pixel.js');
 const fs = require('fs');
 const { buildSurface, levelFromTmj, KINDS, RAMP_KEYS } = require('./surface.mjs');
 const { BIOMES } = require('../../src/app/terrain/biomes.mjs');
+const { bodyShade, rockTint, VEIL, FACE_CUT } = require('../../src/app/terrain/waterShade.mjs');
 
 const loadLevel = file => levelFromTmj(JSON.parse(fs.readFileSync(file, 'utf8')));
-const LIVE = { amb: 1, sun: 1 }; // gains on the engine ambient and sun, calibrated so the PNG matches the live shots (walls-v1.png)
+const LIVE = { amb: 1, sun: 1 };
+const HAZE = 0.4; // how far back walls fade toward the backdrop
+const Q = 8; // colours off the palette (back walls, rock under water) are dithered to steps of this, so the PNGs stay small
 
 function paintLevel(lv, biomeName = 'plains', seed = 7) {
   const B = BIOMES[biomeName], t0 = Date.now(), S = buildSurface(lv, B, seed), t1 = Date.now();
-  const { W, H, kind, ramp, val, nx, ny, shade } = S;
+  const { W, H, kind, ramp, val, nx, ny, shade, haze } = S;
+  const under = submerged(lv, i => S.M[i] || haze[i] === 2, W, H), wpal = B.water, HZ = B.haze;
+  // where the live veil (water.ts) is laid over this rock: still water, all but rock deeper than FACE_CUT inside a rect
+  const veiled = (x, y) => lv.water.some(w => !w.rise && x >= w.x && x < w.x + w.w && y >= w.y + 2 && y < w.y + w.h) && !lv.solids.some(s => x >= s.x + FACE_CUT && x < s.x + s.w - FACE_CUT && y >= s.y && y < s.y + s.h);
+  const airNear = (x, y, r) => { // px to the nearest open air (no rock, no back wall), up to r
+    for (let d = 1; d <= r; d++) for (let k = -d; k <= d; k++) for (const [ax, ay] of [[x + k, y - d], [x + k, y + d], [x - d, y + k], [x + d, y + k]]) {
+      if (ax < 0 || ay < 0 || ax >= W || ay >= H) continue;
+      if (!kind[ay * W + ax]) return d;
+    }
+    return r + 1;
+  };
   const pals = S.ramps.map(r => r.map(P.col));
   // the light, on the CPU: unlit albedo = the surface's ramp step, times (ambient + warm sun x (face 0.5 + N.L)), then
   // the nearest colour of the whole palette
@@ -32,12 +45,27 @@ function paintLevel(lv, biomeName = 'plains', seed = 7) {
     const pal = pals[ramp[i]], n = pal.length;
     let c;
     if (k === KINDS.K_OVER || k === KINDS.K_MOUTH) c = pal[P.ditherIndex(val[i] / (n - 1), n, x, y, 0.3)];
-    else {
+    else if (haze[i] === 1) { // a back wall: low contrast, flat light, faded toward the backdrop, its outer edge soft
+      const ai = Math.max(0, Math.min(n - 1, Math.round((n - 1) * 0.6 + val[i] * 0.55 + (shade[i] - 1) * 2)));
+      const sun = 0.5 + (Math.max(0, Math.min(1, 0.5 + nx[i] * LX + ny[i] * LY)) - 0.5) * 0.6, a = rgb(pal[ai]), dz = BAYER[(y & 3) * 4 + (x & 3)] / 16 * Q;
+      const lit = a.map((v, j) => srgb(lin(v) * (AMB[j] + SUN[j] * sun)));
+      const fog = lit.map((v, j) => Math.floor((v * (1 - HAZE) + HZ[j] * HAZE + dz) / Q) * Q), al = [0, 0.35, 0.6, 0.85, 1][Math.min(4, airNear(x, y, 3))];
+      const [r, g, bl] = fog.map(v => Math.max(0, Math.min(255, v)));
+      c = ((Math.round(255 * al) << 24) | (bl << 16) | (g << 8) | r) >>> 0;
+    } else {
       const ai = Math.max(0, Math.min(n - 1, Math.round((n - 1) * 0.92 + val[i] + (shade[i] - 1) * 4 - (k === KINDS.K_BACK ? 1 : 0))));
       const sun = Math.max(0, Math.min(1, 0.5 + nx[i] * LX + ny[i] * LY)), a = rgb(pal[ai]), dz = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 14;
       c = nearest(...a.map((v, j) => Math.round(srgb(lin(v) * (AMB[j] + SUN[j] * sun)) + dz)));
     }
-    (k === KINDS.K_BACK || k === KINDS.K_MOUTH ? back : terrain).px[i] = c;
+    const t = under[i];
+    const base = haze[i] === 2; // a pool's base: drawn with the rock
+    if (t >= 0 && (base || (k !== KINDS.K_BACK && k !== KINDS.K_MOUTH))) { // rock under water: still solid, tinted by the water at its depth
+      const [wi, wa] = bodyShade(t, y & 3, wpal.length, 1), a = rgb(c), T = wa * rockTint(t), v = wa * VEIL; // deeper: darker, as the water
+      const f = veiled(x, y) ? Math.max(0, 1 - (1 - T) / (1 - v)) : T; // the veil adds the rest
+      const dz = BAYER[(y & 3) * 4 + (x & 3)] / 16 * Q;
+      c = P.col(a.map((v, j) => Math.min(255, Math.floor((v * (1 - f) + wpal[wi][j] * f + dz) / Q) * Q)));
+    }
+    ((k === KINDS.K_BACK && !base) || k === KINDS.K_MOUTH ? back : terrain).px[i] = c;
   }
   const water = paintWater(lv, B, S.M, terrain, seed);
   // fringe: the bottom 2 rows of the grass tufts, drawn again OVER the sprites so feet stand in the grass, not on it
@@ -47,6 +75,31 @@ function paintLevel(lv, biomeName = 'plains', seed = 7) {
     if (kind[i] === KINDS.K_OVER && S.ramp[i] !== RAMP_KEYS.indexOf('flower') && (S.M[i + W] || S.M[i + 2 * W]) && !S.M[i]) fringe.px[i] = terrain.px[i];
   }
   return { terrain, back, water, fringe, ms: { surface: t1 - t0, light_water: Date.now() - t1 } };
+}
+
+/**
+ * Rock under water: px -> depth under the surface of the water it stands in, -1 if dry. In a pool's rect, or a rock with
+ * water on both sides of it in that row (a pedestal between deeper pools), within 200 px.
+ */
+function submerged(lv, rock, W, H) {
+  const out = new Int16Array(W * H).fill(-1), rows = new Map(); // y -> water spans [x0, x1, surface]
+  // rising water tints its rock live (water.ts), never in the bake
+  for (const w of lv.water) if (!w.rise) for (let y = Math.max(0, w.y + 1); y <= Math.min(H - 1, w.y + w.h); y++) {
+    if (!rows.has(y)) rows.set(y, []);
+    rows.get(y).push([w.x, w.x + w.w, w.y]);
+  }
+  for (const [y, spans] of rows) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (!rock(i)) continue;
+    let t = -1, lt = -1, rt = -1;
+    for (const [a, b, top] of spans) {
+      if (x >= a && x < b) t = Math.max(t, y - top);
+      if (b <= x && x - b < 200) lt = Math.max(lt, y - top);
+      if (a > x && a - x < 200) rt = Math.max(rt, y - top);
+    }
+    out[i] = t >= 0 ? t : Math.min(lt, rt);
+  }
+  return out;
 }
 
 /** Water: a lit surface line, ripple dashes that thin with depth, the rock above mirrored, dark at the bottom. */

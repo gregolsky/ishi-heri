@@ -9,10 +9,10 @@ import { TerrainImages } from './terrainImages';
 import { WaterPainter } from './water';
 
 /**
- * The world behind the sprites: the biome backdrop on its own canvas (Canvas2D), then the level's baked terrain PNG on
- * the game canvas; main.ts draws no level before both are here. Water is drawn live on the game canvas (it can rise) in
- * two passes: most of its body and the fish under the sprites (the decor's water life goes on that), a light veil, the
- * surface and the foam over them; then the grass fringe.
+ * The world behind the sprites: the biome backdrop on its own canvas (Canvas2D), then the level's baked back walls, the
+ * water and the baked rock on the game canvas; main.ts draws no level before all are here. Water is drawn live (it can
+ * rise) in two passes: most of its body and the fish between the back walls and the rock (so rock in a pool stays solid,
+ * tinted in the bake), and over the sprites a light veil, the surface and the foam, kept off the rock; then the grass fringe.
  */
 export class TerrainLayer {
   private backdrop = new Backdrop(true); // on the #back canvas, which only it draws on
@@ -31,17 +31,20 @@ export class TerrainLayer {
    * `waterTops[i]`: water body i's surface y now, for rising water (default: its rect top); drawAbove draws the water.
    */
   drawBelow(g: CanvasRenderingContext2D, w: World, mapFile: string, view: View, dt: number, events: GameEvent[], waterTops?: readonly number[]) {
-    const png = terrainFiles(mapFile).png, W = g.canvas.width, H = g.canvas.height;
+    const { back, png } = terrainFiles(mapFile), W = g.canvas.width, H = g.canvas.height;
     this.back.imageSmoothingEnabled = false;
     // the backdrop is far away: it scrolls with the middle of the view, but its size stays
     const { width: sw, height: sh } = this.back.canvas, far = view.z === undefined ? view : { x: view.x + (view.w - sw) / 2, y: view.y + (view.h - sh) / 2, w: sw, h: sh };
     if (!this.backdrop.draw(this.back, w.level.biome, far, w.level)) { this.back.fillStyle = '#2b2440'; this.back.fillRect(0, 0, W, H); }
     if (view.z === undefined) g.clearRect(0, 0, W, H); else { g.save(); g.resetTransform(); g.clearRect(0, 0, W, H); g.restore(); }
     this.wet = null;
-    this.images.draw(g, png, view, w.level.width, view.z !== undefined); // two pilots' canvas is big: only used tiles, not the empty air
-    if (view.z !== undefined) { enterView(g, view); drawSurround(g, w.level, view); g.restore(); }
+    const used = view.z !== undefined; // two pilots' canvas is big: only used tiles, not the empty air
+    // back walls and cave heaps, then most of the water's body and its fish, then the rock in front of the water
+    if (back) this.images.draw(g, back, view, w.level.width, used);
     for (const e of events) this.splashFor(w, e);
-    this.water.drawUnder(g, w.level, view, waterTops, w.t); // most of the water's body, and its fish, under the sprites
+    this.water.drawUnder(g, w.level, view, waterTops, w.t);
+    this.images.draw(g, png, view, w.level.width, used);
+    if (view.z !== undefined) { enterView(g, view); drawSurround(g, w.level, view); g.restore(); }
     this.wet = { w, dt, tops: waterTops };
   }
 

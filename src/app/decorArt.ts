@@ -365,8 +365,8 @@ export function lavaTongue(v: number, k: number): Pix {
   const r = rng(1401 + v), L = 34 + Math.floor(r() * 36), W = 8 + Math.floor(r() * 4), p = pix(W + 40, L + 30, (W + 40) >> 1, 6), wig = r() * 6, lean = v % 2 ? 3 : -3;
   const xAt = (y: number) => p.ax + Math.sin(y / 11 + wig) * 2.5 + (y / L) * lean;
   const widthAt = (y: number) => Math.max(2, W * (1 - (y / L) * 0.55));
-  for (let y = -4; y < L + 10; y++) for (let x = -W - 10; x <= W + 10; x++) { // soft glow on the rock
-    const yy = Math.max(0, Math.min(L, y)), d = Math.abs(x) - widthAt(yy) / 2;
+  for (let y = -4; y < L + 10; y++) for (let x = -W - 10; x <= W + 10; x++) { // soft glow on the rock, fading out past the tip too
+    const yy = Math.max(0, Math.min(L, y)), d = Math.hypot(Math.max(0, Math.abs(x) - widthAt(yy) / 2), y - yy);
     if (d > 0) put(p, xAt(yy) + x, y + 6, rgb('#ff6a1e', Math.max(0, Math.round(80 - d * 9))));
   }
   let cy = 6; // the crack it seeps from: a jagged line across the rock, dark lips and a bright core

@@ -60,7 +60,7 @@ describe('decoration on every level', () => {
           expect(d.x - c.x, `${at} off the sign`).toBeGreaterThanOrEqual(PAD_SIGN);
           expect(Math.abs(d.x - (c.x + c.w / 2)), `${at} off the door`).toBeGreaterThanOrEqual(PAD_DOOR);
           expect(d.x, `${at} off the waiting spot`).toBeLessThanOrEqual(c.x + c.w - 14 - PAD_WAIT);
-        } else if (d.mount === 'roof') { const c = level.caves.find(k => d.x > k.x && d.x < k.x + k.w && k.floor - 260 === d.y)!; expect(c, at).toBeDefined(); expect(Math.abs(d.x - (c.x + c.w / 2)), `${at} off the doorway`).toBeGreaterThanOrEqual(24); expect(d.x, `${at} off the waiting cloud`).toBeLessThanOrEqual(c.x + c.w - 80); }
+        } else if (d.mount === 'roof') { const c = level.caves.find(k => d.x > k.x && d.x < k.x + k.w && k.floor - 175 === d.y)!; expect(c, at).toBeDefined(); expect(Math.abs(d.x - (c.x + c.w / 2)), `${at} off the doorway, however fitToRock shifts it`).toBeGreaterThanOrEqual(24 + 18); expect(d.x, `${at} off the waiting cloud`).toBeLessThanOrEqual(c.x + c.w - 80 - 18); }
         else if (d.mount === 'bed') expect(poolBeds(level).some(b => b.y === d.y && d.x >= b.a && d.x <= b.b), at).toBe(true);
         else if (d.mount === 'surface' || d.kind === 'algae') expect(clearOfPlay(level, d.kind === 'algae' ? d.left : d.x, d.y, d.kind === 'algae', PAD_CLEAR, true), at).toBe(true);
         else expect(clearOfPlay(level, d.x, d.y, d.mount === 'ceiling' || d.mount === 'inside' || (d.mount === 'wall' && level.caves.some(c => c.floor < d.y - 50)), d.mount === 'floor' && !TALL.has(d.kind) ? LOW_CLEAR : PAD_CLEAR), at).toBe(true);

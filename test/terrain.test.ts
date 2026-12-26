@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { bakeStamp, imageParts, painterKey, PAINTER_SOURCES, terrainFiles, terrainKey } from '../src/app/terrain/key';
 import { buildSurface, caveKind, CAVE_KINDS, KINDS, ledgeKind, RAMP_KEYS, regionAt, rockChoice } from '../tools/terrain/surface.mjs';
-import { bodyBands, bodyShade, HEAD, shoreEdges, splitAlpha, trickles, VEIL } from '../src/app/terrain/water';
+import { bodyBands, bodyShade, FACE_CUT, HEAD, offRock, rockSpans, shoreEdges, splitAlpha, trickles, VEIL } from '../src/app/terrain/water';
 import { fishAt, FISH_MIN, SPECIES } from '../src/app/terrain/fish';
 import { BIOMES as RAMPS } from '../src/app/terrain/biomes.mjs';
 import { BIOMES, testLevel } from '../src/core/level';
@@ -16,7 +16,7 @@ import { LETTERS, textWidth } from '../src/app/bubble';
 vi.setConfig({ testTimeout: 60000 });
 
 // the painter sources as text (a glob must be a literal, so the list is repeated; the test checks it matches)
-const painterTexts = import.meta.glob<string>(['../tools/build-terrain.mjs', '../tools/terrain/surface.mjs', '../tools/terrain/painter.cjs', '../tools/terrain/race.mjs', '../src/app/terrain/biomes.mjs', '../src/app/bubble.ts', '../src/app/roman.ts'], { eager: true, query: '?raw', import: 'default' });
+const painterTexts = import.meta.glob<string>(['../tools/build-terrain.mjs', '../tools/terrain/surface.mjs', '../tools/terrain/painter.cjs', '../tools/terrain/race.mjs', '../src/app/terrain/biomes.mjs', '../src/app/terrain/waterShade.mjs', '../src/app/bubble.ts', '../src/app/roman.ts'], { eager: true, query: '?raw', import: 'default' });
 const baked = import.meta.glob<{ default: Record<string, string> }>('../public/terrain/index.json', { eager: true });
 const files = Object.keys(import.meta.glob('../public/terrain/*.png'));
 
@@ -28,7 +28,7 @@ describe('terrain bake', () => {
     LEVELS.forEach((lv, i) => {
       const name = LEVEL_FILES[i]!.split('/').pop()!.replace('.tmj', '');
       expect(index[name], `${name} is stale or not baked`).toBe(bakeStamp(lv, painter));
-      for (const f of [terrainFiles(name).png, terrainFiles(name).fringe]) expect(files, f).toContain(`../public/${f.slice(2)}`);
+      for (const f of [terrainFiles(name).back, terrainFiles(name).png, terrainFiles(name).fringe]) expect(files, f).toContain(`../public/${f.slice(2)}`);
     });
   });
   it('every race course is baked from its current rects, gates and painter sources, in columns of at most 4096 px', () => {
@@ -39,6 +39,8 @@ describe('terrain bake', () => {
       const name = RACE_FILES[i]!.split('/').pop()!.replace('.tmj', '');
       expect(index[name], `${name} is stale or not baked`).toBe(bakeStamp({ ...lv, gates: lv.race!.gates }, painter));
       for (const f of [terrainFiles(name).png, terrainFiles(name).fringe]) for (const p of imageParts(f, lv.width)) expect(files, p.url).toContain(`../public/${p.url.slice(2)}`);
+      expect(terrainFiles(name).back, 'a course has no back picture').toBe('');
+      expect(files.filter(f => f.includes(`/${name}-back`)), 'nor any left over').toEqual([]);
     });
   });
   it('a gate moved makes a course stale; a level has no gates and keeps its key', () => {
@@ -151,7 +153,7 @@ describe('rock and ledge kinds by region', () => {
     for (let y = 0; y < S.H; y++) for (let x = 0; x < S.W; x++) {
       const i = y * S.W + x;
       if (S.M[i] && !inRects[i]) bad.push(`out ${x},${y}`);
-      if (S.kind[i] === KINDS.K_OVER && S.M[i]) bad.push(`over ${x},${y}`);
+      if (S.kind[i] === KINDS.K_OVER && S.M[i] && !(b === 'volcano' && S.ramp[i] === RAMP_KEYS.indexOf('moss_'))) bad.push(`over ${x},${y}`); // the volcano's ember rim is paint on the rock's faces
     }
     for (let x = r.x + 10; x < r.x + r.w - 10; x++) { let y = r.y + r.h - 1; while (!S.M[y * S.W + x]) y--; if (r.y + r.h - 1 - y > 12) bad.push(`under ${x}`); } // the ends: the side cut (up to 9 px)
     expect(bad.slice(0, 5)).toEqual([]);
@@ -206,6 +208,26 @@ describe('race course islands and gates', () => {
   });
 });
 
+describe('water kept off the rock', () => {
+  it('drops the rock that covers all the rows from the spans, keeps the rest', () => {
+    const solids = [{ x: 100, y: 0, w: 50, h: 100 }, { x: 300, y: 50, w: 20, h: 10 }];
+    expect(offRock([[0, 400]], 20, 40, solids)).toEqual([[0, 100], [150, 400]]);
+    expect(offRock([[0, 400]], 50, 60, solids)).toEqual([[0, 100], [150, 300], [320, 400]]);
+    expect(offRock([[0, 400]], 45, 60, solids)).toEqual([[0, 100], [150, 400]]); // a rect that covers only part of the rows stays (bands break at rect edges)
+  });
+});
+
+describe('rock under rising water, drawn live', () => {
+  it('rows the water has risen over get the rock tint over the pillar, open water the veil beside it', () => {
+    const solids = [{ x: 0, y: 0, w: 120, h: 600 }, { x: 580, y: 0, w: 120, h: 600 }, { x: 120, y: 560, w: 460, h: 40 }, { x: 300, y: 300, w: 60, h: 260 }];
+    const spans = bodyBands([{ x: 120, y: 500, w: 460, h: 60 }], [260], 0, 262, 560, [300, 560])[0]!.spans, open = offRock(spans, 300, 340, solids);
+    expect(open).toEqual([[120, 300], [360, 580]]);
+    expect(rockSpans(spans, open)).toEqual([[300, 360]]);
+    expect(rockSpans([[0, 100]], [[0, 100]])).toEqual([]);
+    expect(rockSpans([[0, 100]], [[10, 20], [40, 60]])).toEqual([[0, 10], [20, 40], [60, 100]]);
+  });
+});
+
 describe('back rock behind rising water', () => {
   it('has no floating scraps: every piece is joined to solid rock or the level side', () => {
     const lv = { width: 700, height: 600, biome: 'winter', solids: [{ x: 0, y: 0, w: 120, h: 600 }, { x: 580, y: 0, w: 120, h: 600 }, { x: 120, y: 560, w: 460, h: 40 }, { x: 120, y: 200, w: 140, h: 30 }],
@@ -218,6 +240,32 @@ describe('back rock behind rising water', () => {
     expect(back).toBeGreaterThan(1000);
     expect(loose).toBe(0);
   }, 30000);
+});
+
+// every rock face in a pool, as baked: within FACE_CUT of its rect's edge, where the water's veil still reaches (not the underside: its last 12 px curve in)
+const BAKED = import.meta.glob<string>('../public/terrain/*.png', { query: '?inline', import: 'default' });
+describe('rock faces in pools', () => {
+  it('sit back no more than FACE_CUT px from the rect edge, in still and risen water, in every level', async () => {
+    const bad: string[] = [];
+    let n = 0;
+    for (const [f, lv] of LEVEL_FILES.map((f, i) => [f, LEVELS[i]!] as const)) {
+      if (!lv.water.length) continue;
+      const parts = await Promise.all(imageParts(terrainFiles(f).png, lv.width).map(async p => ({ ...p, px: await decodePng(await BAKED[`../public/${p.url.slice(2)}`]!()) })));
+      const a = (x: number, y: number) => { const p = parts.find(q => x >= q.x && x < q.x + q.w); return p ? p.px.alpha(x - p.x, y) > 128 : false; };
+      const inSolid = (x: number, y: number) => lv.solids.some(s => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h);
+      for (const r of lv.water) for (const s of lv.solids) for (const sd of [1, -1]) {
+        const ex = sd > 0 ? s.x : s.x + s.w - 1, out = ex - sd; // the face column, and the water beside it
+        if (out < r.x || out >= r.x + r.w) continue;
+        for (let y = Math.max((r.rise?.to ?? r.y) + 3, s.y + 2); y < Math.min(r.y + r.h, s.y + s.h - 12); y += 4) {
+          if (inSolid(out, y)) continue;
+          let d = 0; while (d < 80 && !a(ex + sd * d, y)) d++;
+          n++; if (d > FACE_CUT) bad.push(`${lv.name} x ${ex} y ${y}: ${d}`);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(300);
+    expect(bad).toEqual([]);
+  }, 60000);
 });
 
 describe('terrain caves', () => {
@@ -249,7 +297,7 @@ describe('terrain caves', () => {
     const bad: string[] = [];
     for (const [f, lv] of LEVEL_FILES.map((f, i) => [f, LEVELS[i]!] as const)) {
       if (lv.biome === 'volcano' || !lv.caves.length) continue;
-      const parts = await Promise.all(imageParts(terrainFiles(f).png, lv.width).map(async p => ({ ...p, px: await decodePng(await PNGS[`../public/${p.url.slice(2)}`]!()) })));
+      const parts = await Promise.all(imageParts(terrainFiles(f).back, lv.width).map(async p => ({ ...p, px: await decodePng(await PNGS[`../public/${p.url.slice(2)}`]!()) })));
       const a = (x: number, y: number) => { const p = parts.find(q => x >= q.x && x < q.x + q.w); return p ? p.px.alpha(x - p.x, y) > 128 : false; };
       for (const c of lv.caves) {
         const sx0 = Math.round(c.x + 6), sw = textWidth(toRoman(c.n)) + 14, sy0 = c.floor - (LETTERS.I!.length + 18);

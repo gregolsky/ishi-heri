@@ -2,7 +2,7 @@ import { TUNING } from '../core/tuning';
 import type { Copter } from '../core/copter';
 import type { GameEvent } from '../core/events';
 import { caveByNumber, type Weight } from '../core/level';
-import { doorX, waitX } from '../core/passengers';
+import { doorX, standX, waitX, WALK_IN } from '../core/passengers';
 import type { Passenger, World } from '../core/world';
 import type { BubbleKind } from './bubble';
 import type { Glyph } from './glyphs';
@@ -248,7 +248,7 @@ export const THANKS_ANIM = 'P6';
 /** The glyph over a waiting passenger's head for a mood: the … bubble while bored. */
 export const MOOD_GLYPH: Partial<Record<Mood, Glyph>> = { bored: 'bored' };
 /** Where a dropped passenger starts walking back from, left of the waiting spot (which is at the pad's right end). */
-export const WALK_FROM = 160;
+export const WALK_FROM = WALK_IN;
 
 /** Swim and drown strips anchor on their own waterline (their bob is in the art); drowning sinks them up to `sink` px. */
 export const SWIM = { sink: 40 };
@@ -282,7 +282,7 @@ export function passengerPose(p: Passenger, w: World): PassengerPose {
   const towards = (x: number) => x < p.x;
   switch (p.state) {
     case 'riding': return { ...at, anim: 'seated', x: 0, y: 0, copter: p.copter };
-    case 'walking': return { ...at, anim: 'walk', x: waitX(w, p.from) - WALK_FROM * Math.max(0, p.back) / T.fare.respawnDelay, y: caveByNumber(w.level, p.from).floor };
+    case 'walking': return { ...at, anim: 'walk', flip: towards(standX(w, p)) }; // the world walks them home (core/passengers.ts walkHome)
     case 'knocked': return { ...at, anim: 'idle', t: 0, flip: p.vx < 0 };
     case 'floating': return { ...at, x: p.x + Math.round(4 * Math.sin(t * 2.5)), anim: 'idle', t: 0, flip: p.vx < 0, leaf: 1 - p.back / T.overboard.leaf.open };
     case 'landed': { const on = T.overboard.stun - p.back; return { ...at, anim: 'idle', alpha: Math.min(1, Math.max(0, p.back / 0.5)), ...(on < 0.4 ? { leaf: 1 - on / 0.4 } : {}) }; }
@@ -292,8 +292,7 @@ export function passengerPose(p: Passenger, w: World): PassengerPose {
       return { ...at, anim: stroke ? 'swim' : 'drown', flip: stroke && p.vx < 0, swim: { line: p.y, drop: Math.round(sink) }, glyph: drownGlyph(p.air, T.overboard.drown) };
     }
     case 'stunned': return { ...at, anim: 'idle', t: 0, glyph: 'bonk' };
-    case 'walkingBack': return { ...at, anim: 'walk', flip: towards(waitX(w, p.from)) };
-    case 'emerging': return { ...at, anim: 'walk' };
+    case 'walkingBack': case 'emerging': return { ...at, anim: 'walk', flip: towards(standX(w, p)) };
     case 'boarding': return { ...at, anim: 'walk', flip: towards(w.copters.find(c => c.id === p.copter)?.x ?? p.x) };
     case 'hopIn': return { ...at, anim: 'walk', t: 0, flip: towards(w.copters.find(c => c.id === p.copter)?.x ?? p.x), hop: { copter: p.copter!, u: 1 - Math.max(0, p.back) / T.walk.hop } };
     case 'hopOut': return { ...at, anim: 'walk', t: 0, flip: towards(doorX(caveByNumber(w.level, p.to))), hop: { copter: p.copter!, u: Math.max(0, p.back) / T.walk.hop } };
@@ -303,6 +302,10 @@ export function passengerPose(p: Passenger, w: World): PassengerPose {
       return CODE_BOW.includes(sprite) ? { ...at, anim: 'idle', t: 0, bow: codeBow(t), glyph: 'cheer' } : { ...at, anim: THANKS_ANIM, t };
     }
     case 'entering': return { ...at, anim: 'walk', alpha: Math.max(0, p.back / T.walk.enter) };
-    case 'waiting': { const mood = moodOf(p, T.fare); return { ...at, anim: MOOD_ANIM[mood], glyph: MOOD_GLYPH[mood] }; }
+    case 'waiting': {
+      const to = standX(w, p); // stepping aside for a full copter over their spot, or back to it once it is gone
+      if (to !== p.x) return { ...at, anim: 'walk', flip: towards(to) };
+      const mood = moodOf(p, T.fare); return { ...at, anim: MOOD_ANIM[mood], glyph: MOOD_GLYPH[mood] };
+    }
   }
 }

@@ -58,7 +58,8 @@ export function fall(w: World, p: Passenger) {
   let nx = clamp(p.x + p.vx * dt, 0, lv.width); // the level's edge holds them: they land on what is there
   const ny = p.y + p.vy * dt;
   if (lv.solids.some(s => nx > s.x && nx < s.x + s.w && ny - 1 > s.y && p.y - 1 > s.y && ny - 1 < s.y + s.h)) { nx = p.x; p.vx = 0; } // a wall stops them
-  const pool = poolCrossed(w, nx, p.y, ny);
+  // or water that rose past them between two ticks (they were just above its surface, now under it)
+  const pool = poolCrossed(w, nx, p.y, ny) ?? poolOf(w, { x: nx, y: ny });
   if (pool) {
     Object.assign(p, { state: 'swimming', x: nx, y: pool.y, vx: 0, vy: 0, air: breath(w) });
     return;

@@ -43,7 +43,7 @@ Difficulty is the mean of the fare beats (0 easy, 1 hard).
 | 16 | Big Drop | desert | 2080×1480 (2.2×2.7) | a dry level: long drops, soft landings | dry on purpose: mesas and deep trenches, long drops | - | 5 | - | - | 1-4 3-5@8 5-2 2-3@40 4-1 | 0.42 |
 | 17 | Cistern | desert | 1760×1760 (1.8×3.3) | a wind over water: rest is upwind (light sandstorm) | a cistern: a flooded cave under the plateau, reached down a shaft | sandstorm light | 4 | right | - | 1-4 4-3@14 2-1 3-2 4-2@60 1-3 | 0.43 |
 | 18 | Flash Flood | desert | 1440×2160 (1.5×4.0) | rising water floods the low caves: fare order matters | a flash flood fills the slot canyon from the floor: the two low alcoves drown first, so fly their fares early (rises 2040->1380 @6/s after 30s) | - | 5 | - | - maxWaiting 3 | 1-2 2-4H 1-3@12 2-5@28 3-4H 5-3@60 4-1 | 0.47 |
-| 19 | Stormy Ridge | desert | 2000×1520 (2.1×2.8) | winds on both sides of a ridge, pterodactyl | a salt pan at each foot of the ridge, under pads the crosswind pushes you towards | - | 5 | right | ptero | 1-2 3-4@16 5-1 2-5@70 4-3 1-4 | 0.45 |
+| 19 | Stormy Ridge | desert | 2000×1520 (2.1×2.8) | winds on both sides of a ridge, pterodactyl | a salt pan at the left foot of the ridge, under pads the crosswind pushes you towards; the right foot is dry ground with the tree | - | 5 | right | ptero | 1-2 3-4@16 5-1 2-5@70 4-3 1-4 | 0.45 |
 | 20 | Dune Sea | desert | 2080×1480 (2.2×2.7) | wind plus an updraft over open sand | a waterhole at the bend of a dry riverbed, the only rest in the dunes | - | 4 | left+up | stone ptero maxWaiting 3 | 1-3 2-4@6 3-2H 4-1H 1-2@30 3-4 | 0.47 |
 | 21 | Haboob | desert | 2000×1480 (2.1×2.7) | WEATHER sandstorm: a push that turns round, haze, pads stay readable | an oasis pool between the low terrace and the mesa, under the first pad | sandstorm | 5 | - | - maxWaiting 3 | 3-1 1-2 2-4@10 4-5H 5-3@30 1-4 | 0.43 |
 | 22 | Frozen Lake | winter | 2160×1440 (2.3×2.7) | long water crossings: float to rest | a long lake running off both edges, ice shelves jutting over it | - | 5 | - | - | 1-3 3-2 2-4@12 4-5H 5-1@36 1-2 | 0.37 |
@@ -65,7 +65,9 @@ Since 2026-12-24 every level from 07 (The Stone and the Tree) on has a stone and
 says, and the levels before it have neither: resting only refills a third of the bar. Placements are in tools/make-levels.ts
 and pass `treeProblems` (src/level/validate.ts); test/trees.test.ts flies a fetch in each at human precision. Levels whose
 rock changed to give the tree open air: 07, 08, 09, 10, 11, 13, 14, 16, 18 (updraft now ends at y 900), 18b, 19, 20, 21,
-22, 23, 24, 24b, 25, 26, 27, 28, 29b, 30.
+22, 23, 24, 24b, 25, 26, 27, 28, 29b, 30. Rock changed for the tree's spot (user, 2026-12-24, the tree hid the dino's face):
+15 (an island against the right wall), 17 (the right salt pan filled in), 29 (an island in the river). Ledges lengthened so the
+roots stand on rock (2026-12-26): 09, 20, 24, 27.
 
 ## Difficulty curve (retuned 2026-12-22)
 

@@ -1,7 +1,7 @@
 import { placeOf, standings } from '../core/race';
 import type { World } from '../core/world';
 import type { Session } from '../net/session';
-import { DEAF } from './afterLevel';
+import { Deaf } from './afterLevel';
 import { Layer } from './layer';
 import { keyAction, type Key } from './menu';
 import { GOLD } from './nuggets';
@@ -30,6 +30,7 @@ export class AfterRace {
   private timed: World | null = null;
   private record = false;
   private t = 0;
+  private deaf = new Deaf();
   private cursor = 0;
   /** Which of two pilots here has asked for the item under the cursor. */
   private by: Shared['by'] = null;
@@ -52,7 +53,7 @@ export class AfterRace {
     if (time > 0 && this.timed !== w) { this.timed = w; this.record = this.times.offer(this.course, time); }
     if (!w.done) return;
     if (this.shown !== w) {
-      this.shown = w; this.t = 0; this.cursor = 0; this.ready = false; this.sure = false; this.by = null;
+      this.shown = w; this.t = 0; this.deaf.open(0); this.cursor = 0; this.ready = false; this.sure = false; this.by = null;
       if (this.timed !== w) this.record = false;
       const rows = raceRows(w, this.session.ownId, this.crew?.names);
       this.say(`${raceTitle(rows, this.crew?.names).replace('!', '')}. ${rows.map(r => `${r.place} ${r.who}, ${r.time}`).join('. ')}. ${this.best()} ${this.item()}`);
@@ -72,7 +73,7 @@ export class AfterRace {
 
   private choose() {
     if (this.session.stranded) return this.quit();
-    if (this.t < DEAF || this.ready) return;
+    if (this.deaf.early(this.t) || this.ready) return;
     if (ITEMS[this.cursor] === 'Leave') return this.leave('Enter');
     this.ready = true;
     this.say('Racing again once the other pilot is ready. Escape to leave.');
@@ -81,7 +82,7 @@ export class AfterRace {
 
   /** One of two pilots here chooses: what happens takes both. */
   private share(a: Key, who: number) {
-    if (this.t < DEAF) return;
+    if (this.deaf.early(this.t)) return;
     const s = stepShared(this.choice, ITEMS.length, a, who);
     this.cursor = s.cursor; this.by = s.by;
     if (s.pick === undefined) return this.say(`${this.labels()[this.cursor]}.`);
@@ -92,9 +93,10 @@ export class AfterRace {
   key(code: string) {
     const a = keyAction(code);
     if (this.crew) { if (a === 'back') { if (this.cursor !== 1) this.share('down', -1); } else if (a) this.share(a, whoPressed(this.crew.seats(), code)); return; }
+    if (a && !this.session.stranded && this.deaf.early(this.t)) return;
     if (a === 'ok') this.choose();
     else if (a === 'back' && (this.ready || this.session.stranded)) this.leave('Escape');
-    else if (a === 'back' && this.t >= DEAF) this.move(1);
+    else if (a === 'back') this.move(1);
     else if ((a === 'up' || a === 'down') && !this.ready) this.move(1 - this.cursor);
   }
 

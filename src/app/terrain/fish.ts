@@ -1,4 +1,5 @@
 import type { Rect } from '../../core/geom';
+import { surfaceAt, type WaterBody } from '../../core/water';
 
 /** A fish on screen: where, which way it faces (+1 right), how visible (0..1: it fades in from the murk and back);
  *  `kind`: 0 the small schooling one, 1.. the bigger loners (the biome picks the species); `tail`: its beat, 0 or 1. */
@@ -17,20 +18,23 @@ const HALF = 19;
  * same ones. Each body has lanes of episodes (one per 500 px of width for the schools, one for a loner): in most
  * episodes a school of small fish, or one bigger fish, crosses at its own depth and speed, fading in from the murk and out
  * again. They keep inside the swimmable part of the body (below its current surface, off the rock, within 110 px of the
- * surface where the water is clear enough to see them), which follows the water as it rises.
+ * surface where the water is clear enough to see them). Rising water: each crossing takes its depth and stretch from the
+ * surface as it stood when the crossing began (surfaceAt), so a school never jumps while the water climbs over it.
  * `tops[i]`: body i's surface now. `solids`: the level's rock; a crossing keeps to an open stretch of water at its depth
  * (water rectangles often reach into rock), and a depth with no open stretch long enough is not used.
  */
-export function fishAt(water: readonly Rect[], tops: readonly number[], t: number, solids: readonly Rect[] = []): Fish[] {
+export function fishAt(water: readonly (Rect | WaterBody)[], tops: readonly number[], t: number, solids: readonly Rect[] = []): Fish[] {
   const out: Fish[] = [];
   water.forEach((r, i) => {
-    const top = tops[i] ?? r.y, y0 = top + MARGIN.top, y1 = r.y + r.h - MARGIN.bottom;
-    if (r.w < FISH_MIN.w || r.y + r.h - top < FISH_MIN.h) return;
+    const now = tops[i] ?? r.y, y1 = r.y + r.h - MARGIN.bottom;
+    if (r.w < FISH_MIN.w) return;
     const lanes = 1 + Math.floor(r.w / 500);
     for (let lane = 0; lane <= lanes; lane++) { // lanes 0..lanes-1: schools; the last: a loner
       const loner = lane === lanes, id = i * 16 + lane;
       const P = (loner ? 16 : 11) + hash(id, r.x, 3) * 10, k = Math.floor(t / P + hash(id, 1, 4)), u = t - (k - hash(id, 1, 4)) * P;
       if (hash(id, k, 5) < (loner ? 0.35 : 0.15)) continue; // a quiet episode
+      const top = 'rise' in r && r.rise ? Math.max(now, surfaceAt(r, Math.max(0, t - u))) : now, y0 = top + MARGIN.top; // the surface when this crossing began
+      if (r.y + r.h - top < FISH_MIN.h) continue;
       const n = loner ? 1 : 3 + Math.floor(hash(id, k, 7) * 4), speed = loner ? 10 + hash(id, k, 9) * 8 : 18 + hash(id, k, 9) * 16;
       const dir: 1 | -1 = hash(id, k, 11) < 0.5 ? 1 : -1, kind = loner ? 1 + Math.floor(hash(id, k, 23) * 2) : 0;
       // a depth with an open stretch: up to 4 tries; a school spreads about 10 px round its depth

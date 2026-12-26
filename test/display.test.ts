@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { calmly, hudBoxes, mapSolid, pairBoxes, pairMap, title } from '../src/app/debugRender';
+import { calmly, fewPixels, hudBoxes, hudSolid, mapSolid, pairBoxes, pairMap, soloMap, title } from '../src/app/debugRender';
 import { begin } from '../src/app/gamepad';
 import { DOT, mapScale, minimap, stationsOf } from '../src/app/minimap';
 import { hintBox } from '../src/app/cards';
@@ -10,9 +10,12 @@ import { raceLine } from '../src/app/raceHud';
 import { toRoman } from '../src/app/roman';
 import { seatsFor } from '../src/app/seats';
 import { boards, CODE_BOX, hintOf, PAD_READY, TitleScene } from '../src/app/titleScene';
-import { overlaps } from '../src/core/geom';
-import { testLevel } from '../src/core/level';
+import { overlaps, type Rect } from '../src/core/geom';
+import { testLevel, type Level } from '../src/core/level';
+import { pteroAt } from '../src/core/ptero';
+import { pilotStats } from '../src/core/stats';
 import { canopy } from '../src/core/stone';
+import type { Gear } from '../src/core/upgrades';
 import { lapGate, passes } from '../src/core/race';
 import { newWorld, PASSENGER_STATES, type Passenger } from '../src/core/world';
 import page from '../index.html?raw';
@@ -24,7 +27,7 @@ const FULL = { x: 0, y: 0, w: 960, h: 540 };
 const passenger = (p: Partial<Passenger> = {}): Passenger => ({ id: 0, from: 1, to: 2, weight: 'light', state: 'waiting', copter: null, x: 0, y: 0, vx: 0, vy: 0, air: 9, value: T.fare.start, back: 0, ...p });
 
 describe('the map', () => {
-  const SIZES = [['alone', () => ({ w: 240, h: 140, side: 0 })], ['for two', pairMap]] as const;
+  const SIZES = [['alone', (lv: Level) => soloMap(lv, false)], ['alone on a phone', (lv: Level) => soloMap(lv, true)], ['for two', pairMap]] as const;
   it.each(LEVELS.flatMap(lv => SIZES.map(s => [lv.name, ...s, lv] as const)))('%s, %s: every cave has its own number, whole, near its pad, well apart from the others and never under a waiting passenger', (_n, _s, box, lv) => {
     const { w: mw, h: mh, side } = box(lv), scale = mapScale(lv, mw, mh), W = lv.width * scale, H = lv.height * scale, plates = stationsOf(lv, scale, side > 0);
     expect(plates.map(p => p.text)).toEqual(lv.caves.map(c => toRoman(c.n)));
@@ -45,6 +48,12 @@ describe('the map', () => {
       const from = (k: typeof c) => Math.hypot(p.x + p.w / 2 - (k.x + k.w / 2) * scale, p.y + p.h / 2 - k.floor * scale);
       expect(from(c), p.text).toBeLessThan(18); expect(lv.caves.every(k => from(c) <= from(k)), `${p.text} belongs to its own pad`).toBe(true);
     });
+  });
+  it('on a picture shown with fewer pixels than it has, its numbers are large, and it takes no more room', () => {
+    const at = (innerWidth: number, innerHeight: number, devicePixelRatio = 1) => fewPixels({ innerWidth, innerHeight, devicePixelRatio });
+    expect([at(844, 390), at(1280, 500), at(960, 540), at(1920, 1080), at(844, 390, 3)]).toEqual([true, true, false, false, false]);
+    for (const lv of LEVELS) { const { w, side } = soloMap(lv, true), s = mapScale(lv, w, 140); expect(stationsOf(lv, s, side > 0).every(p => p.px === 2), lv.name).toBe(true); expect(lv.width * s + 2 * side).toBeLessThanOrEqual(240); }
+    expect(soloMap(RACES[0]!, true)).toEqual(soloMap(RACES[0]!, false));
   });
   it('two\'s map with its numbers stays between the pilots\' panels', () => {
     for (const lv of LEVELS) { const b = pairBoxes(newWorld(lv, ['a', 'b'], T)), map = b.at(-2)!; for (const r of b.slice(0, -2)) expect(overlaps(r, map), lv.name).toBe(false); }
@@ -84,6 +93,21 @@ describe('the map gives way to what is behind it', () => {
     expect(solid(() => {}, [{ x: box.x, y: box.y, w: 30, h: 30 }])).toBeLessThanOrEqual(0.5);
     expect(solid(k => { k.level = { ...k.level, tree: { x, y: y + 60 } }; })).toBeLessThanOrEqual(0.5);
   });
+  it('bug: the map hid the pterodactyl, wings and all', () => {
+    const k = world(testLevel({ width: 2880, height: 1620, ptero: { points: [{ x: 1400, y: 500 }, { x: 1401, y: 500 }], speed: 0 } })), bird = pteroAt(k.level.ptero!, k.t, T), box = hudBoxes(k, 0).at(-1)!;
+    k.ptero = { out: 0 } as never; k.copters.forEach(c => { c.x = 0; c.y = 1500; });
+    const from = (dx: number) => mapSolid(k, { ...FULL, x: bird.x - box.x + dx, y: bird.y - box.y - 40 }, [], false);
+    expect([from(-20), from(90), from(200)]).toEqual([0.5, 0.5, 1]); // on it, only a wing on it, well beside it
+    k.ptero = { out: 3 } as never; expect(from(-20)).toBe(1);
+  });
+  it.each(VIEWS)('%s: the backing of the text gives way to a copter and to people, and stays for a stone or a tree, which make it hard to read', (_n, v, two) => {
+    const z = 'z' in v ? v.z : 1, crew = two ? [0, 1] : [0], box = (two ? pairBoxes : (w: ReturnType<typeof world>) => hudBoxes(w, 0))(world())[0]!, x = (box.x + 60) / z, y = (box.y + 12) / z;
+    const solid = (set: (w: ReturnType<typeof world>) => void) => { const k = world(); k.copters.forEach(c => { c.x = 480 / z; c.y = 500 / z; }); set(k); return hudSolid(k, v, [], crew); };
+    expect(solid(() => {})).toEqual(two ? [1, 1, 1] : [1, 1]);
+    expect(solid(k => { k.copters[0]!.x = x; k.copters[0]!.y = y; })[1]).toBeLessThan(0.5);
+    const seen = solid(k => { k.passengers = [passenger({ x, y: y + 30 })]; }); expect(seen[1]).toBe(0.5); expect(seen[0]).toBe(1); if (two) expect(seen[2]).toBe(1);
+    expect(solid(k => { k.stone = { x, y, gone: 0 } as never; k.level = { ...k.level, tree: { x, y: y + 60 } }; })[1]).toBe(1);
+  });
   it('the treetop in Vine Tunnels, at the right edge of the level, and not the map beside it', () => {
     const lv = LEVELS.find(l => l.name === 'Vine Tunnels')!, w = newWorld(lv, ['a'], T), t = lv.tree!; w.passengers = []; w.stone = null;
     Object.assign(w.copters[0]!, { x: t.x - 300, y: t.y - 60 });
@@ -108,6 +132,12 @@ describe('the display in the game\'s own letters', () => {
   it.each(LEVELS.map(l => [l.name, l] as const))('%s: its line ends well before the map, with the most it can say', (_n, lv) => {
     const w = newWorld(lv, ['a', 'b'], T); w.delivered = 88;
     for (const drowned of [0, 99]) { w.stats.drowned = drowned; const [line, map] = [hudBoxes(w, 0)[0]!, hudBoxes(w, 0).at(-1)!]; expect(16 + textWidth(title(w), 2), title(w)).toBeLessThanOrEqual(map.x - 12); expect(line.w).toBeGreaterThanOrEqual(textWidth(title(w), 2)); }
+  });
+  it('the backing reaches past the nuggets, however many, and past the gear key\'s item', () => {
+    for (const n of [0, 99_999]) for (const gear of [{}, { horn: 1 }] as Gear[]) {
+      const w = newWorld(testLevel(), ['a', 'b'], T, [gear, gear]), end = 'horn' in gear ? 336 : 254 + textWidth(String(n), 2); for (const id of [0, 1]) pilotStats(w.stats, id).nuggets = n;
+      const row = hudBoxes(w, 0)[1]!, [one, two] = pairBoxes(w) as [Rect, Rect]; for (const right of [row.x + row.w, one.x + one.w, two.x + two.w - 614]) expect(right).toBeGreaterThanOrEqual(end);
+    }
   });
   it('nothing in the game is written in a system font', () => {
     const src = import.meta.glob<string>('../src/**/*.ts', { eager: true, query: '?raw', import: 'default' });

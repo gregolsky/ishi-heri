@@ -3,6 +3,7 @@ import type { Rect } from '../../core/geom';
 import type { Biome, Level } from '../../core/level';
 import type { View } from '../camera';
 import { drawFish, fishAt } from './fish';
+import { bodyShade, FACE_CUT, rockTint, VEIL } from './waterShade.mjs';
 
 type RGB = [number, number, number];
 const css = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -43,13 +44,7 @@ export function trickles(water: Rect[], tops: number[], solids: Rect[]): { x: nu
 
 /** Rows of a body (from its surface `ref`) shaded by the depth gradient; past this the colour no longer changes. */
 export const HEAD = 156;
-const DITHER = [0, 0.5, 0.25, 0.75];
-/** Body colour of a row `t` px under the surface, at world row phase `y & 3`: ramp index and alpha. */
-export function bodyShade(t: number, phase: number, n: number, clarity: number): [number, number] {
-  const d = Math.min(1, t / 150), v = 0.74 - Math.pow(d, 0.7) * 0.62 + (t < 6 ? (6 - t) * 0.03 : 0);
-  const idx = Math.max(0, Math.min(n - 1, Math.floor(v * (n - 1) + DITHER[phase & 3]! - 0.3))); // ordered dither down the rows
-  return [idx, clarity ? 0.56 + d * 0.34 : 0.9 + d * 0.1]; // a bit see-through: clear near the top, murky deep down
-}
+export { bodyShade, FACE_CUT, VEIL };
 
 /**
  * Body i's row range [y0, y1) cut into bands where the same spans are filled: the rect minus earlier bodies that already
@@ -72,8 +67,28 @@ export function bodyBands(water: readonly Rect[], surf: readonly number[], i: nu
   return out;
 }
 
-/** Share of the body's opacity laid over the sprites when the water is drawn in two passes (the rest goes under them). */
-export const VEIL = 0.4;
+/** Spans [a, b) of rows [y0, y1) less the solid rects that cover all those rows, each narrowed by `ext` on both sides: water drawn there is kept off the rock. */
+export function offRock(spans: readonly [number, number][], y0: number, y1: number, solids: readonly Rect[], ext = 0): [number, number][] {
+  let out = spans.slice() as [number, number][];
+  for (const s of solids) {
+    if (s.y > y0 || s.y + s.h < y1 || s.w <= 2 * ext) continue;
+    const l = s.x + ext, r = s.x + s.w - ext;
+    out = out.flatMap(([a, b]) => [[a, Math.min(b, l)], [Math.max(a, r), b]] as [number, number][]).filter(([a, b]) => b > a);
+  }
+  return out;
+}
+
+/** The parts of spans [a, b) that `open` (offRock of them) left out: the rock. */
+export function rockSpans(spans: readonly [number, number][], open: readonly [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [a, b] of spans) {
+    let x = a;
+    for (const [c, d] of open) if (c >= a && d <= b) { if (c > x) out.push([x, c]); x = d; }
+    if (b > x) out.push([x, b]);
+  }
+  return out;
+}
+
 /**
  * A body alpha `a` split into the pass under the sprites and the veil over them, the same colour, so that bare water
  * composites back to `a` exactly: 1 - (1 - under)(1 - over) = a. What sits between (water life, swimmers) is only veiled.
@@ -120,17 +135,18 @@ export class WaterPainter {
     return cv;
   }
 
-  /** pass 0: the whole body; 1: its part under the sprites; 2: the veil over them (splitAlpha). */
-  private fill(g: CanvasRenderingContext2D, biome: string, ramp: RGB[], pass: 0 | 1 | 2) {
-    const key = `${biome}|${this.clarity}|${pass}`, alpha = (a: number) => pass ? splitAlpha(a)[pass - 1]! : a;
+  /** pass 0: the whole body; 1: its part under the sprites; 2: the veil over them (splitAlpha); 3: the tint on rock (as baked); 4: what 3 adds to the veil. */
+  private fill(g: CanvasRenderingContext2D, biome: string, ramp: RGB[], pass: 0 | 1 | 2 | 3 | 4) {
+    const key = `${biome}|${this.clarity}|${pass}`, tint = (a: number, t: number) => a * rockTint(t);
+    const alpha = (a: number, t: number) => pass === 4 ? Math.max(0, 1 - (1 - tint(a, t)) / (1 - a * VEIL)) : pass === 3 ? tint(a, t) : pass ? splitAlpha(a)[pass - 1]! : a;
     let f = this.fills.get(key);
     if (!f) {
       const n = ramp.length, head = canvas(4, HEAD), tail = canvas(1, 4), hg = head.getContext('2d')!, tg = tail.getContext('2d')!;
       for (let p = 0; p < 4; p++) for (let t = 0; t < HEAD; t++) { // column p: a surface at a row with y & 3 = p
         const [idx, a] = bodyShade(t, p + t, n, this.clarity);
-        hg.fillStyle = css(ramp[idx]!, alpha(a)); hg.fillRect(p, t, 1, 1);
+        hg.fillStyle = css(ramp[idx]!, alpha(a, t)); hg.fillRect(p, t, 1, 1);
       }
-      for (let y = 0; y < 4; y++) { const [idx, a] = bodyShade(HEAD, y, n, this.clarity); tg.fillStyle = css(ramp[idx]!, alpha(a)); tg.fillRect(0, y, 1, 1); }
+      for (let y = 0; y < 4; y++) { const [idx, a] = bodyShade(HEAD, y, n, this.clarity); tg.fillStyle = css(ramp[idx]!, alpha(a, HEAD)); tg.fillRect(0, y, 1, 1); }
       f = { head, tail: g.createPattern(tail as CanvasImageSource, 'repeat') };
       this.fills.set(key, f);
     }
@@ -169,11 +185,67 @@ export class WaterPainter {
       if (top >= bot || r.x > ox + view.w || r.x + r.w < ox || top > oy + view.h || bot < oy) return;
       const above = this.basinAbove(level, surf, i), ref = above >= 0 ? surf[above]! : top;
       const y0 = Math.max(above >= 0 ? r.y : top + 2, oy), y1 = Math.min(bot, oy + view.h), fill = this.fill(g, level.biome, ramp, pass);
-      for (const band of bodyBands(level.water, surf, i, y0, y1, [ref + HEAD])) for (const [a, b] of band.spans) {
-        if (band.y0 < ref + HEAD) g.drawImage(fill.head as CanvasImageSource, ref & 3, band.y0 - ref, 1, band.y1 - band.y0, a, band.y0, b - a, band.y1 - band.y0);
-        else if (fill.tail) { g.fillStyle = fill.tail; g.fillRect(a, band.y0, b - a, band.y1 - band.y0); }
+      // under the sprites the body lies behind the rock (drawn after it); the veil over them is kept off the rock
+      // the veil reaches FACE_CUT over the rock's edge, to its painted face (the bake allows for it); rising water's rock isn't
+      // tinted in the bake (its surface moves): over the sprites it gets the baked tint live, less the veil where that lies
+      const rock = pass === 1 ? [] : level.solids, cuts = [ref + HEAD, ...rock.flatMap(s => [s.y, s.y + s.h])], ext = pass === 2 ? FACE_CUT : 0;
+      const tint = r.rise && pass !== 1 ? this.fill(g, level.biome, ramp, 3) : null, rest = tint && ext ? this.fill(g, level.biome, ramp, 4) : null;
+      const lay = (f: typeof fill, a: number, b: number, y0: number, y1: number) => {
+        if (y0 < ref + HEAD) g.drawImage(f.head as CanvasImageSource, ref & 3, y0 - ref, 1, y1 - y0, a, y0, b - a, y1 - y0);
+        else if (f.tail) { g.fillStyle = f.tail; g.fillRect(a, y0, b - a, y1 - y0); }
+      };
+      for (const band of bodyBands(level.water, surf, i, y0, y1, cuts)) {
+        const open = offRock(band.spans, band.y0, band.y1, rock, ext);
+        for (const [a, b] of open) lay(fill, a, b, band.y0, band.y1);
+        if (tint) for (const [a, b] of rockSpans(band.spans, open)) lay(tint, a, b, band.y0, band.y1);
+        if (rest) for (const [a, b] of rockSpans(open, offRock(band.spans, band.y0, band.y1, rock))) lay(rest, a, b, band.y0, band.y1);
       }
     });
+  }
+
+  /** Body i's surface line, riding the springs. `under`: drawn before the rock picture, unclipped, so it meets the painted face; else kept off the rects. */
+  private surfaceLine(g: CanvasRenderingContext2D, level: Level, r: Rect, i: number, top: number, under: boolean) {
+    const B = BIOMES[level.biome as Biome] as unknown as { water: RGB[]; waterHi: RGB }, ramp = B.water, n = ramp.length, hi = B.waterHi, s = this.wave(i, r), cols = s.h.length;
+    // runs of columns at the same height (and light) are one rect: calm water is a few rects, not hundreds
+    const base = new Path2D(), lit = new Path2D(), dim = new Path2D();
+    let k0 = 0;
+    for (let k = 1; k <= cols; k++) {
+      const x0 = r.x + k0 * 4, y = top + Math.round(s.h[k0]!), on = hash(k0, Math.floor(this.t * 2 + k0 * 0.3)) > 0.25;
+      if (k < cols && r.x + k * 4 < r.x + r.w && top + Math.round(s.h[k]!) === y && (hash(k, Math.floor(this.t * 2 + k * 0.3)) > 0.25) === on) continue;
+      const x1 = Math.min(r.x + r.w, r.x + k * 4);
+      if (x1 > x0) { base.rect(x0, Math.min(y, top), x1 - x0, Math.max(1, top + 2 - Math.min(y, top))); (on ? lit : dim).rect(x0, y, x1 - x0, 1); }
+      k0 = k;
+    }
+    g.save();
+    if (!under) { g.beginPath(); for (const [a, b] of offRock([[r.x, r.x + r.w]], top - 2, top + 3, level.solids)) g.rect(a, top - 8, b - a, 16); g.clip(); } // a rock standing in the pool keeps its face
+    g.fillStyle = css(ramp[n - 3]!); g.fill(base);
+    g.fillStyle = css(hi); g.fill(lit);
+    g.fillStyle = css(ramp[n - 2]!); g.fill(dim);
+    g.restore();
+  }
+
+  /** Foam (ice in winter, pale mineral crust in the desert and at hot springs) where the surface meets rock, from `reach` px inside the rect. */
+  private foam(g: CanvasRenderingContext2D, level: Level, r: Rect, top: number, reach: number) {
+    const B = BIOMES[level.biome as Biome] as unknown as { top: RGB[] };
+    for (const e of shoreEdges(r, top, level.solids)) {
+      if (level.biome === 'winter') { // an ice shelf frozen out from the rock
+        const len = 8 + Math.floor(hash(e.x, top) * 16) + reach, x0 = e.x - e.dir * reach;
+        g.fillStyle = css(B.top[5]!); g.fillRect(e.dir > 0 ? x0 : x0 - len, top - 1, len, 2);
+        g.fillStyle = css(B.top[3]!); g.fillRect(e.dir > 0 ? x0 : x0 - len + 2, top + 1, len - 2, 1);
+        continue;
+      }
+      const hot = level.biome === 'volcano', foam: RGB = hot ? [214, 206, 176] : level.biome === 'desert' ? [236, 222, 196] : [228, 236, 240];
+      g.fillStyle = css(foam);
+      const f = Math.floor(this.t * 6);
+      for (let j = -reach; j < 16; j++) { // a churn of foam against the rock, thinning outward (from inside the rect: the rock picture covers what lies on it)
+        const k = Math.max(0, j);
+        if (hash(j + e.x, f + (j >> 2)) > 0.95 - k * 0.05) continue;
+        const x = e.x + e.dir * j + (e.dir > 0 ? 0 : -1);
+        g.fillRect(x, top - (k < 4 && hash(j, f) < 0.5 ? 1 : 0), 1, 1);
+        if (k < 9 && hash(j * 3 + e.x, f) < 0.6) g.fillRect(x, top + 1, 1, 1);
+        if (k < 4 && hash(j * 7 + e.x, f) < 0.5) g.fillRect(x, top + 2, 1, 1);
+      }
+    }
   }
 
   /** A stepped basin: the body right over body i (filled), whose depth i carries on, with no surface of its own; or -1. */
@@ -196,6 +268,12 @@ export class WaterPainter {
     g.translate(-ox, -oy);
     this.body(g, level, view, surf, 1);
     if (clock !== undefined) for (const f of fishAt(level.water, surf, clock, level.solids)) if (f.x > ox - 40 && f.x < ox + view.w + 40 && f.y > oy && f.y < oy + view.h) drawFish(g, f, level.biome);
+    level.water.forEach((r, i) => { // the surface and foam reach under the rock picture, to its painted face
+      const top = surf[i]!;
+      if (top >= r.y + r.h || r.x > ox + view.w || r.x + r.w < ox || top > oy + view.h || r.y + r.h < oy || this.basinAbove(level, surf, i) >= 0) return;
+      this.surfaceLine(g, level, r, i, top, true);
+      this.foam(g, level, r, top, FACE_CUT);
+    });
     g.restore();
     this.veil = true;
   }
@@ -232,45 +310,15 @@ export class WaterPainter {
       const rip = this.ripples(i, r, top, ramp), rows = Math.ceil((Math.min(bot, top + 70) - top - 4) / 3);
       for (let k = 0; k < rows; k++) {
         const y = top + 4 + k * 3, drift = Math.round((this.t * (8 + (y % 7)) * ((y >> 1) & 1 ? 1 : -1)) % 24);
-        g.drawImage(rip as CanvasImageSource, 24 - drift, k, r.w, 1, r.x, y, r.w, 1);
+        for (const [a, b] of offRock([[r.x, r.x + r.w]], y, y + 1, level.solids)) g.drawImage(rip as CanvasImageSource, 24 - drift + a - r.x, k, b - a, 1, a, y, b - a, 1);
       }
-      // the surface line, per 4 px column, riding the springs
-      // runs of columns at the same height (and light) are one rect: calm water is a few rects, not hundreds
-      const base = new Path2D(), lit = new Path2D(), dim = new Path2D();
-      let k0 = 0;
-      for (let k = 1; k <= cols; k++) {
-        const x0 = r.x + k0 * 4, y = top + Math.round(s.h[k0]!), on = hash(k0, Math.floor(this.t * 2 + k0 * 0.3)) > 0.25;
-        if (k < cols && r.x + k * 4 < r.x + r.w && top + Math.round(s.h[k]!) === y && (hash(k, Math.floor(this.t * 2 + k * 0.3)) > 0.25) === on) continue;
-        const x1 = Math.min(r.x + r.w, r.x + k * 4);
-        if (x1 > x0) { base.rect(x0, Math.min(y, top), x1 - x0, Math.max(1, top + 2 - Math.min(y, top))); (on ? lit : dim).rect(x0, y, x1 - x0, 1); }
-        k0 = k;
+      this.surfaceLine(g, level, r, i, top, false);
+      // where the surface meets rock: a wet band above (over the rock); foam and ice under the rock picture (drawUnder), so they start at its painted face
+      for (const e of shoreEdges(r, top, level.solids)) { // dark (a warm line read as a seam of lava)
+        for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(8,12,22,${hot ? 0.12 : 0.2})`; g.fillRect(e.dir > 0 ? e.x - 8 * (k + 1) : e.x, top - 6 + k, 8 * (k + 1), 6 - k); }
+        g.fillStyle = 'rgba(8,12,22,0.25)'; g.fillRect(e.dir > 0 ? e.x - 30 : e.x, top - 1, 30, 1);
       }
-      g.fillStyle = css(ramp[n - 3]!); g.fill(base);
-      g.fillStyle = css(hi); g.fill(lit);
-      g.fillStyle = css(ramp[n - 2]!); g.fill(dim);
-      // where the surface meets rock: foam (ice in winter, pale mineral crust in the desert and at hot springs) and a wet band
-      // above (on volcano rock a faint warm glow: the springs are warm, not deadly)
-      for (const e of shoreEdges(r, top, level.solids)) {
-        const wetA = hot ? 'rgba(255,140,70,' : 'rgba(8,12,22,';
-        for (let k = 0; k < 3; k++) { g.fillStyle = `${wetA}${hot ? 0.07 : 0.2})`; g.fillRect(e.dir > 0 ? e.x - 8 * (k + 1) : e.x, top - 6 + k, 8 * (k + 1), 6 - k); }
-        g.fillStyle = `${wetA}0.25)`; g.fillRect(e.dir > 0 ? e.x - 30 : e.x, top - 1, 30, 1);
-        if (level.biome === 'winter') { // an ice shelf frozen out from the rock
-          const len = 8 + Math.floor(hash(e.x, top) * 16);
-          g.fillStyle = css(B.top[5]!); g.fillRect(e.dir > 0 ? e.x : e.x - len, top - 1, len, 2);
-          g.fillStyle = css(B.top[3]!); g.fillRect(e.dir > 0 ? e.x : e.x - len + 2, top + 1, len - 2, 1);
-          continue;
-        }
-        const foam: RGB = hot ? [214, 206, 176] : level.biome === 'desert' ? [236, 222, 196] : [228, 236, 240];
-        g.fillStyle = css(foam);
-        const f = Math.floor(this.t * 6);
-        for (let k = 0; k < 16; k++) { // a churn of foam against the rock, thinning outward
-          if (hash(k + e.x, f + (k >> 2)) > 0.95 - k * 0.05) continue;
-          const x = e.x + e.dir * k + (e.dir > 0 ? 0 : -1);
-          g.fillRect(x, top - (k < 4 && hash(k, f) < 0.5 ? 1 : 0), 1, 1);
-          if (k < 9 && hash(k * 3 + e.x, f) < 0.6) g.fillRect(x, top + 1, 1, 1);
-          if (k < 4 && hash(k * 7 + e.x, f) < 0.5) g.fillRect(x, top + 2, 1, 1);
-        }
-      }
+      if (!pass) this.foam(g, level, r, top, 0);
       if (hot) { // hot springs: bubbles rising and popping, steam drifting up off the surface
         for (let k = 0; k * 26 < r.w; k++) {
           const ph = (this.t * 0.6 + hash(k, i)) % 1, bx = r.x + k * 26 + Math.floor(hash(k, i + 3) * 20), by = Math.round(top + 2 + (1 - ph) * 22);

@@ -15,7 +15,7 @@ export function terrainKey(lv: TerrainSource): string {
 /** The files the bakes are painted with, from the repo root: a change to any of them makes every bake stale. */
 export const PAINTER_SOURCES = [
   'tools/build-terrain.mjs', 'tools/terrain/surface.mjs', 'tools/terrain/painter.cjs', 'tools/terrain/race.mjs',
-  'src/app/terrain/biomes.mjs', 'src/app/bubble.ts', 'src/app/roman.ts',
+  'src/app/terrain/biomes.mjs', 'src/app/terrain/waterShade.mjs', 'src/app/bubble.ts', 'src/app/roman.ts',
 ];
 /** The hash of the painter sources' text, in PAINTER_SOURCES order (line endings as on disk). */
 export const painterKey = (texts: readonly string[]) => fnv(texts.join('\0'));
@@ -38,8 +38,10 @@ export function imageParts(url: string, width: number): { url: string; x: number
   return Array.from({ length: n }, (_, i) => ({ url: url.replace(/\.png$/, `-${i}.png`), x: i * w, w: Math.min(w, width - i * w) }));
 }
 
-/** The baked files of a level, by its map's file name (levels/02-step-up.tmj -> terrain/02-step-up.*). */
+/** The baked files of a level, by its map's file name (levels/02-step-up.tmj -> terrain/02-step-up.*): `back` (back walls,
+ * cave heaps and doors, drawn before the water; '' for a race course, whose few are in its rock), `png` (the solid rock, drawn
+ * after it) and `fringe` (over the sprites). */
 export const terrainFiles = (mapFile: string) => {
-  const base = `./terrain/${mapFile.split('/').pop()!.replace(/\.tmj$/, '')}`;
-  return { png: `${base}.png`, fringe: `${base}-fringe.png` };
+  const name = mapFile.split('/').pop()!.replace(/\.tmj$/, ''), base = `./terrain/${name}`;
+  return { back: name.startsWith('race-') ? '' : `${base}-back.png`, png: `${base}.png`, fringe: `${base}-fringe.png` };
 };

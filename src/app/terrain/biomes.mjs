@@ -10,12 +10,13 @@ const base = {
   // shapes, one per region along an underside: drip (stalactites), chunky (broken blocks over a terraced underhang of back
   // rock), keel (a calm belly over cones of back rock), hung (a calm belly dressed with the biome's roots, icicles or crumbs)
   rocks: ['slabs', 'strata', 'rounded'], ledges: ['drip', 'chunky', 'hung'],
+  // haze (per biome): the backdrop's mean colour mid-height; back walls fade toward it, so they sit in the distance
   ochre: R(['#4a1a14', '#7a2c1c', '#a8442a', '#c8663a', '#e08c52']), // the pigment rubbed into carved cave numbers
 };
 
 const BIOMES = {
   plains: {
-    ...base,
+    ...base, haze: hex('#a89572'),
     rock: R(['#231c2c', '#352a3c', '#4a3b4c', '#62505c', '#7e6868', '#9c8576', '#bda487', '#d9c29c']),
     soil: R(['#21161e', '#352228', '#4c3130', '#66443a', '#835b46', '#a27755']),
     top: R(['#1c2c2a', '#26422e', '#365c32', '#4c7834', '#6c943a', '#95ae48', '#c4c866']),
@@ -27,7 +28,7 @@ const BIOMES = {
     waterHi: hex('#f2c48a'), flower: R(['#f4ecd6', '#f0c85a', '#e08a9c']),
   },
   jungle: {
-    ...base, ambient: 0.26, tufts: 1.6, flowers: 0.6, vine: 1, moss: 0.6, roots: 1.6, strata: 0.5, fringe: 1.6, topMin: 4,
+    ...base, haze: hex('#586b59'), ambient: 0.26, tufts: 1.6, flowers: 0.6, vine: 1, moss: 0.6, roots: 1.6, strata: 0.5, fringe: 1.6, topMin: 4,
     rocks: ['slabs', 'rounded', 'blocky'], ledges: ['hung', 'drip', 'chunky'],
     rock: R(['#141c1e', '#1e2a2a', '#2c3a36', '#3e4e44', '#566452', '#727c62', '#929a76']),
     soil: R(['#1a120e', '#2a1c14', '#3e2a1c', '#563a24', '#704e30']),
@@ -40,7 +41,7 @@ const BIOMES = {
     waterHi: hex('#e8d890'), flower: R(['#f06a5a', '#f4b440', '#e46ac0']),
   },
   desert: {
-    ...base, ambient: 0.36, tufts: 0.15, flowers: 0, moss: 0, roots: 0.2, strata: 2, band: 5, settle: 'dust', tilt: 0.1, topMin: 4, topVar: 4, fringe: 0.3,
+    ...base, haze: hex('#b48b6f'), ambient: 0.36, tufts: 0.15, flowers: 0, moss: 0, roots: 0.2, strata: 2, band: 5, settle: 'dust', tilt: 0.1, topMin: 4, topVar: 4, fringe: 0.3,
     rocks: ['slabs', 'blocky', 'rounded'], ledges: ['chunky', 'keel', 'drip'],
     rock: R(['#2c1a20', '#46242a', '#64322e', '#844634', '#a45e3c', '#c27c4a', '#dca064', '#f0c48a']),
     soil: R(['#3a2424', '#583430', '#7a4a3a', '#9c6646', '#bc8654']),
@@ -53,7 +54,7 @@ const BIOMES = {
     waterHi: hex('#ffe0a0'), flower: R(['#f4e0a0']),
   },
   winter: {
-    ...base, ambient: 0.4, tufts: 0, flowers: 0, moss: 0.1, roots: 0, strata: 0.6, drip: 0.6, settle: 'snow', topMin: 6, topVar: 5, fringe: 2,
+    ...base, haze: hex('#6a839c'), ambient: 0.4, tufts: 0, flowers: 0, moss: 0.1, roots: 0, strata: 0.6, drip: 0.6, settle: 'snow', topMin: 6, topVar: 5, fringe: 2,
     rocks: ['slabs', 'ice', 'blocky'], ledges: ['hung', 'drip', 'chunky'],
     rock: R(['#1a1c2c', '#262a3e', '#363c52', '#4a5268', '#626c80', '#808a9a', '#a2aab4']),
     soil: R(['#1e1e2a', '#2c2c3a', '#3e3e4c', '#525260', '#6a6a76']),
@@ -66,7 +67,7 @@ const BIOMES = {
     waterHi: hex('#f4f8ff'), flower: R(['#ffffff']),
   },
   volcano: {
-    ...base, ambient: 0.22, tufts: 0.1, flowers: 0, moss: 0, roots: 0, strata: 0.4, settle: '', rockScale: 0.7, band: 11, topMin: 3, topVar: 2, fringe: 0.4,
+    ...base, haze: hex('#462f35'), ambient: 0.22, tufts: 0.1, flowers: 0, moss: 0, roots: 0, strata: 0.4, settle: '', rockScale: 0.7, band: 11, topMin: 3, topVar: 2, fringe: 0.4,
     rocks: ['slabs', 'basalt', 'veins'], ledges: ['chunky', 'drip', 'keel'],
     rock: R(['#0e0a10', '#18121a', '#241a24', '#32242e', '#44303a', '#5a3e46', '#764e52']),
     soil: R(['#140c0c', '#221412', '#341c18', '#48261e', '#5e3224']),

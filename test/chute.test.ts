@@ -76,7 +76,9 @@ describe('a leaf parachute', () => {
   it('knocked from further in, it opens only once they are past the edge, not back onto the ledge', () => {
     for (let x = 600; x < 700; x += 5) {
       const w = world(cliff(), { chute: 1 }), p = Object.assign(w.passengers[0]!, { x }); shove(p);
-      const s = story(w, p, 'waiting'); expect([HOME, ['knocked', 'stunned', 'walkingBack', 'waiting']], `${x}`).toContainEqual(s); expect(w.stats.floated).toBe(s.includes('floating') ? 1 : 0);
+      let opened = NaN; const s = story(w, p, 'waiting', () => { if (p.state === 'floating' && Number.isNaN(opened)) opened = p.x; });
+      expect([HOME, ['knocked', 'stunned', 'walkingBack', 'waiting']], `${x}`).toContainEqual(s); expect(w.stats.floated).toBe(s.includes('floating') ? 1 : 0);
+      if (s.includes('floating')) expect(opened, `${x}: opened over the ledge`).toBeGreaterThan(700); // the ledge ends at 700
     }
   });
   it('a wall stops them, and so does the edge of the level', () => {
@@ -97,6 +99,16 @@ describe('water, a taken spot, and the end of the level', () => {
     const w = world(cliff(), { chute: 1 }), p = w.passengers[0]!; shove(p); run(w, 0.5); expect(p.state).toBe('floating');
     w.level = { ...w.level, water: [{ x: 700, y: 800, w: 400, h: 100 }] };
     expect(story(w, p, 'swimming')).toEqual(['floating', 'swimming']); expect(p.y).toBe(800); expect(leavesLeft(w)).toBe(0); expect(p.air).toBeGreaterThan(0);
+  });
+  // review, 2026-12-26: water rising past them between two ticks let about 1 in 100 fall through it to their death, or spend a leaf
+  it('rising water catches every fall into it, wherever its surface is on the tick they reach it, and no leaf is spent', () => {
+    const lv = cliff({ solids: [{ x: 0, y: 900, w: 2000, h: 100 }, { x: 300, y: 600, w: 400, h: 300 }, { x: 1500, y: 300, w: 500, h: 40 }],
+      caves: [cliff().caves[0]!, { n: 2, x: 1560, w: 360, floor: 300 }], start: { x: 1700, y: 249 }, water: [{ x: 700, y: 850, w: 1300, h: 50, rise: { to: 650, speed: 6, delay: 0 } }] }, 1);
+    for (let k = 0; k < 300; k++) {
+      const w = world(lv, { chute: 1 }), p = w.passengers[0]!; w.t = k / 60; shove(p);
+      const seen = run(w, 1.5);
+      expect(seen, `${k}`).not.toContain('passengerFell'); expect(p.state, `${k}`).toBe('swimming'); expect(w.stats.floated, `${k}`).toBe(0);
+    }
   });
   it('water that has already closed over them, floating or standing there, sweeps them up', () => {
     for (const state of ['floating', 'landed']) {

@@ -1,6 +1,7 @@
 import type { Level } from '../core/level';
 import { hash, type Point, type Rect } from '../core/geom';
 import { shoreEdges } from './terrain/water';
+import { waterNow } from '../core/water';
 
 /**
  * Foreground decoration, placed automatically from the level's terrain: floors, ceilings and rock faces.
@@ -366,7 +367,9 @@ export function decorFor(level: Level): Decor[] {
       }
       if (best) float((best[0] + best[1]) / 2);
     }
-    if (REEDS[level.biome]) for (const e of shoreEdges(w, w.y, level.solids)) { // at the banks and round the rocks standing in it
+    // a rising body: only where a bank stands beside the surface all the way up (the reeds ride the surface)
+    const banked = (e: { x: number; dir: number }) => !w.rise || Array.from({ length: Math.ceil((w.y - w.rise.to) / 10) + 1 }, (_, k) => Math.max(w.rise!.to, w.y - k * 10)).every(top => shoreEdges(w, top, level.solids).some(o => o.dir === e.dir && Math.abs(o.x - e.x) <= 12));
+    if (REEDS[level.biome]) for (const e of shoreEdges(w, w.y, level.solids).filter(banked)) { // at the banks and round the rocks standing in it
       const x = Math.round(e.x + e.dir * (7 + hash(e.x, wi) % 6));
       if (free(x, 0) && hash(e.x, seed + 89) % 5) out.push({ kind: 'reed', x, y: w.y, left: x, right: x, v: hash(x, seed + 91) % 6, mount: 'surface', pool: wi });
     }
@@ -392,9 +395,10 @@ export function decorFor(level: Level): Decor[] {
       }
     }
     // on the cave's roof and between its boulders (fitted onto the baked cave by fitToRock), off the door and the waiting cloud
-    if (!level.race) for (let x = c.x + PAD_SIGN + 10; x < c.x + c.w - 80; x += 34 + (hash(Math.round(x), seed + 71) % 30)) { // race pads have no cave (and no fitting)
-      if (Math.abs(x - door) < 24 || hash(Math.round(x), seed + 73) % 3 === 0) continue;
-      out.push({ kind: ROOF[level.biome][hash(Math.round(x), seed + 75) % ROOF[level.biome].length]!, x: Math.round(x), y: c.floor - 260, left: x, right: x, v: hash(Math.round(x), ci) % 6, mount: 'roof', dir: breeze });
+    // fitToRock may move one up to ROOF_SHIFT px onto a boulder: still off the doorway (24 px) and the waiting cloud (80 px from the end)
+    if (!level.race) for (let x = c.x + PAD_SIGN + 10; x < c.x + c.w - 80 - ROOF_SHIFT_MAX; x += 34 + (hash(Math.round(x), seed + 71) % 30)) { // race pads have no cave (and no fitting)
+      if (Math.abs(x - door) < 24 + ROOF_SHIFT_MAX || hash(Math.round(x), seed + 73) % 3 === 0) continue;
+      out.push({ kind: ROOF[level.biome][hash(Math.round(x), seed + 75) % ROOF[level.biome].length]!, x: Math.round(x), y: c.floor - ROOF_SCAN, left: x, right: x, v: hash(Math.round(x), ci) % 6, mount: 'roof', dir: breeze });
     }
   }
 
@@ -465,8 +469,14 @@ export function decorFor(level: Level): Decor[] {
   return out.sort((a, b) => a.x - b.x);
 }
 
+/** A roof piece scans down from this far over its cave's floor: just over the highest heap the painter builds (165 px). */
+const ROOF_SCAN = 175;
+/** Where a roof piece may move to sit wholly on a boulder (px), nearest first. */
+const ROOF_SHIFT = [0, -6, 6, -12, 12, -18, 18], ROOF_SHIFT_MAX = 18;
 const BUSHES: ReadonlySet<DecorKind> = new Set(['bush', 'jbush', 'frostbush']);
 export const SMALL_BUSH = 6;
+/** Is a floor point under the water at t (rising water climbs over it)? Dust and dust devils are not drawn there. */
+export const drowned = (level: Level, x: number, y: number, t: number) => waterNow(level, t).some(r => x >= r.x && x <= r.x + r.w && y - 4 > r.y && y <= r.y + r.h + 4);
 /** Where the little running dinosaur lives (not in the snow or on the volcano). */
 const RUNNER_BIOMES: ReadonlySet<Level['biome']> = new Set(['plains', 'jungle', 'desert']);
 /** The stretches of floor f clear of pads and their approaches, water, the start, the stone, the tree and the pieces that stay (a runner's whole run among them), 20 px in from its ends. */
@@ -638,18 +648,30 @@ export const wetRock = (level: Level, x: number, y: number) =>
   level.water.some(w => x > w.x - 130 && x < w.x + w.w + 130 && y > Math.min(w.y, w.rise?.to ?? w.y) - 60); // 130: an island column between two pools is wet rock too
 
 /**
- * Moves each piece onto the baked rock: `solid(x, y)` says whether the terrain image is opaque there. Floor pieces sit on the
- * surface, hanging pieces start 2 px inside the underside, face pieces 2 px inside the face, pieces set into rock need rock
- * all round. A piece with no rock within reach is dropped. Run once per level, when the terrain image has loaded.
+ * Real rock: opaque in the terrain picture and inside one of the level's solid rects (the terrain never paints solid
+ * outside them, terrain.test). Roots, icicles, drips and pool bases are painted opaque round it too, so opacity alone would seat pieces on them.
  */
-export function fitToRock(ds: readonly Decor[], solid: (x: number, y: number) => boolean): Decor[] {
+export function realRock(level: Pick<Level, 'width' | 'height' | 'solids'>, opaque: (x: number, y: number) => boolean): (x: number, y: number) => boolean {
+  const W = level.width, H = level.height, inRect = new Uint8Array(W * H);
+  for (const r of level.solids) for (let y = Math.max(0, r.y); y < Math.min(H, r.y + r.h); y++) inRect.fill(1, y * W + Math.max(0, r.x), y * W + Math.min(W, r.x + r.w));
+  return (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < W && y < H && inRect[y * W + x] === 1 && opaque(x, y); };
+}
+
+/**
+ * Moves each piece onto the baked rock: `solid(x, y)` says whether there is real rock there (realRock). Floor pieces sit on the
+ * surface, hanging pieces start 2 px inside the underside, face pieces 2 px inside the face, pieces set into rock need rock
+ * all round. A piece with no rock within reach is dropped. Run once per level, when the terrain pictures have loaded.
+ * `boulders`: the back picture's opaque pixels, for the pieces on a cave's heap (not solid rock). `reach`: a piece's visible
+ * half-width (px); all of it must rest on the heap.
+ */
+export function fitToRock(ds: readonly Decor[], solid: (x: number, y: number) => boolean, boulders = solid, reach: (d: Decor) => number = () => 12): Decor[] {
   const out: Decor[] = [];
   for (const d of ds) {
     const x = Math.round(d.x);
     if (d.mount === 'ceiling') { // scan up from below the rect's bottom to the first rock in the stem column
       let y = d.y + 24;
       while (y > d.y - 30 && !solid(x, y)) y--;
-      if (y > d.y - 30) out.push({ ...d, y: y - 1 });
+      if (y > d.y - 30) out.push({ ...d, y: y - 1 }); // from the rock itself, never the tip of a root, icicle or drip painted under it
     } else if (d.mount === 'wall') { // scan out of the rock along the row to the face
       const side = d.dir ?? 1;
       let fx = x - side * 30;
@@ -657,11 +679,13 @@ export function fitToRock(ds: readonly Decor[], solid: (x: number, y: number) =>
       while (Math.abs(fx - x) < 60 && solid(fx + side, d.y + 2)) fx += side;
       out.push({ ...d, x: fx - side * (d.kind === 'lava' ? 14 : 4) });
     } else if (d.mount === 'roof') { // down onto the cave's boulders; nothing there (open doorway, no roof) drops it
-      let y = d.y;
-      while (y < d.y + 230 && !solid(x, y)) y++;
-      const top = (cx: number) => { let yy = d.y; while (yy < d.y + 230 && !solid(cx, yy)) yy++; return yy; };
-      // only where the boulders are flat enough under the whole piece: a straight bottom across a curve looks cut out
-      if (y < d.y + 230 && y > d.y + 4 && Math.abs(top(x - 12) - y) <= 3 && Math.abs(top(x + 12) - y) <= 3) out.push({ ...d, y: y + 2 });
+      // from just over the highest heap: open air there, or it is back wall behind the cave and the piece is dropped
+      const top = (cx: number) => { let yy = d.y; while (yy < d.y + ROOF_SCAN - 10 && !boulders(cx, yy)) yy++; return yy; };
+      // only where the boulders are flat enough under the whole piece: a straight bottom across a curve looks cut out, past an edge it overhangs;
+      // else a little to the side where they are
+      const r = Math.max(4, reach(d) - 2), steps = Array.from({ length: Math.ceil(r / 6) }, (_, k) => Math.min(r, (k + 1) * 6));
+      const fits = (cx: number) => { const y = top(cx); return y < d.y + ROOF_SCAN - 10 && y > d.y + 4 && steps.every(dx => Math.abs(top(cx - dx) - y) <= 3 && Math.abs(top(cx + dx) - y) <= 3) ? y : 0; };
+      for (const dx of ROOF_SHIFT) { const y = fits(x + dx); if (y) { out.push({ ...d, x: x + dx, y: y + 2 }); break; } }
     } else if (d.mount === 'inside') {
       const [rx, ry] = INSIDE_REACH[d.kind] ?? [24, 24]; // the piece's corners must all be rock
       if ([[-rx, -ry], [rx, -ry], [-rx, ry], [rx, ry], [0, 0]].every(([dx, dy]) => solid(x + dx!, d.y + dy!))) out.push(d);

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // The backdrop needs a browser: a stand-in.
-vi.mock('../src/app/backdrop', () => ({ Backdrop: class { draw() { return true; } } }));
+vi.mock('../src/app/backdrop', () => ({ Backdrop: class { draw() { return true; } }, backdropFile: (b: string) => `./backgrounds/${b}.png` }));
 
 let here = true, size = { w: 100, h: 100 };
 const picture = (src: string) => (here ? { src, width: size.w, height: size.h } : null) as unknown as ImageBitmap | null;
@@ -17,10 +17,50 @@ const view = { x: 0, y: 0, w: 960, h: 540 } as never;
 const draws = (g: CanvasRenderingContext2D) => (g.drawImage as ReturnType<typeof vi.fn>).mock.calls.map(c => (c[0] as { src: string }).src);
 const frame = (t: InstanceType<typeof TerrainLayer>, g = ctx()) => { t.drawBelow(g, world, 'levels/01-a.tmj', view, 1 / 60, []); t.drawAbove(g, 'levels/01-a.tmj', view); return g; };
 
+const { WaterPainter } = await import('../src/app/terrain/water');
 describe('terrain layer', () => {
-  it('draws the baked terrain, then the grass fringe over the sprites', () => {
-    expect(draws(frame(new TerrainLayer(back)))).toEqual(['./terrain/01-a.png', './terrain/01-a-fringe.png']);
+  it('draws the back walls, the water under the sprites, the rock, then the water veil and the grass fringe over them; a course has no back', () => {
+    const under = vi.spyOn(WaterPainter.prototype, 'drawUnder').mockImplementation(function (this: unknown, g: CanvasRenderingContext2D) { g.drawImage({ src: 'water under' } as never, 0, 0); });
+    const veil = vi.spyOn(WaterPainter.prototype, 'draw').mockImplementation(function (this: unknown, g: CanvasRenderingContext2D) { g.drawImage({ src: 'water veil' } as never, 0, 0); });
+    expect(draws(frame(new TerrainLayer(back)))).toEqual(['./terrain/01-a-back.png', 'water under', './terrain/01-a.png', 'water veil', './terrain/01-a-fringe.png']);
+    const g = ctx(), t = new TerrainLayer(back); t.drawBelow(g, world, 'races/race-plains.tmj', view, 1 / 60, []); t.drawAbove(g, 'races/race-plains.tmj', view);
+    expect(draws(g)).toEqual(['water under', './terrain/race-plains.png', 'water veil', './terrain/race-plains-fringe.png']);
+    under.mockRestore(); veil.mockRestore();
   });
+  it('a level loads its back picture, a course none', async () => {
+    const { levelFiles } = await import('../src/app/levelFiles'), { LEVELS, LEVEL_FILES } = await import('../src/level/levels'), { RACES, RACE_FILES } = await import('../src/level/races');
+    expect(levelFiles(LEVELS[0]!, LEVEL_FILES[0]!)).toContain(`./terrain/${LEVEL_FILES[0]!.split('/').pop()!.replace('.tmj', '')}-back.png`);
+    expect(levelFiles(RACES[0]!, RACE_FILES[0]!).filter(f => f.includes('-back'))).toEqual([]);
+  });
+  it('the title draws the back picture, the rock and the fringe of its level', async () => {
+    const { TitleScene } = await import('../src/app/titleScene'), { T } = await import('./helpers'), { LEVELS, LEVEL_FILES } = await import('../src/level/levels');
+    vi.stubGlobal('Image', class { decode() { return new Promise(() => {}); } }); vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx() }) }); vi.stubGlobal('Path2D', class { rect() {} });
+    const g = ctx(), name = LEVEL_FILES[0]!.split('/').pop()!.replace('.tmj', '');
+    size = { w: 4000, h: 4000 };
+    new TitleScene(LEVELS[0]!, T, LEVEL_FILES[0]).draw(g, { s: 'title', cursor: 1 }, 3, 1 / 60);
+    expect(draws(g).filter(u => u?.startsWith('./terrain/'))).toEqual([`./terrain/${name}-back.png`, `./terrain/${name}.png`, `./terrain/${name}-fringe.png`]);
+    vi.unstubAllGlobals(); size = { w: 100, h: 100 };
+  });
+});
+
+describe('the water over rock in a pool', () => {
+  // every body draw of the veil pass: [x0, x1, y0]
+  const veilOver = (rise: boolean) => {
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx() }) }); vi.stubGlobal('Path2D', class { rect() {} });
+    const calls: number[][] = [], g = new Proxy({ canvas: { width: 960, height: 700 } } as Record<string | symbol, unknown>, { get: (o, k) => k === 'drawImage' ? (...a: number[]) => { if (a.length === 9) calls.push([a[5]!, a[5]! + a[7]!, a[6]!]); } : k === 'fillRect' ? (x: number, y: number, w: number) => calls.push([x, x + w, y]) : k in o ? o[k] : () => {}, set: () => true }) as unknown as CanvasRenderingContext2D;
+    const level = { biome: 'plains', width: 800, height: 700, solids: [{ x: 300, y: 300, w: 100, h: 400 }], water: [{ x: 0, y: 450, w: 800, h: 200, ...(rise ? { rise: { to: 350, speed: 1, delay: 0 } } : {}) }] } as never, v = { x: 0, y: 0, w: 960, h: 700 } as never;
+    const wp = new WaterPainter(), tops = [rise ? 380 : 450];
+    wp.drawUnder(ctx(), level, v, tops); wp.draw(g, level, v, 1 / 60, tops);
+    vi.unstubAllGlobals();
+    return calls.filter(([a, b, y]) => a! < 360 && b! > 340 && y! >= tops[0]! + 2); // over the pillar's middle, under the surface
+  };
+  it('still water: the veil stays off the rock (the bake tinted it), risen water: the rock gets its tint live', () => {
+    expect(veilOver(false)).toEqual([]);
+    expect(veilOver(true).length).toBeGreaterThan(0);
+  });
+});
+
+describe('terrain images', () => {
   it('says when an image is not here', async () => {
     const { TerrainImages } = await import('../src/app/terrain/terrainImages');
     here = false; expect(new TerrainImages().draw(ctx(), 'x.png', view)).toBe(false); here = true;

@@ -1,10 +1,10 @@
 import type { Copter, PilotInput } from '../core/copter';
 import { caveByNumber, type Level } from '../core/level';
-import { overlaps, type Rect } from '../core/geom';
+import { grow, overlaps, type Rect } from '../core/geom';
 import { payment } from '../core/fare';
 import { tally } from '../core/goal';
 import { isLeaving, ridersOf } from '../core/passengers';
-import { pteroAt } from '../core/ptero';
+import { pteroAt, pteroBox } from '../core/ptero';
 import { tuningOf } from '../core/upgrades';
 import { canopy } from '../core/stone';
 import { waterNow } from '../core/water';
@@ -115,6 +115,13 @@ const MAP = { w: 240, h: 140, gap: 12 };
 const PAIR = { w: 240, h: 100, panel: 346 };
 /** The most room for two's map, and the room at each side for the caves' numbers: on so small a map they would crowd. A race's has none. */
 export const pairMap = (lv: Level) => ({ w: PAIR.w, h: PAIR.h, side: lv.race ? 0 : besideWidth(lv) });
+/** Is the game's picture shown with fewer pixels than it has (a small window or phone)? Strokes 1 px wide are lost there. */
+export const fewPixels = (win: Pick<Window, 'innerWidth' | 'innerHeight' | 'devicePixelRatio'>) => Math.min(win.innerWidth, win.innerHeight * 16 / 9) * win.devicePixelRatio < 960;
+/** Kept between changes: asking the browser for the window's size several times a frame is slow. */
+let isSmall = false;
+if (typeof window !== 'undefined') { const look = () => { isSmall = fewPixels(window); }; look(); window.addEventListener?.('resize', look); }
+/** The same for a pilot alone. On a shrunk picture its numbers are large and beside it too, in the same room. */
+export const soloMap = (lv: Level, small = isSmall) => { const side = small && !lv.race ? besideWidth(lv) : 0; return { w: MAP.w - 2 * side, h: MAP.h, side }; };
 /** The caves' numbers on the map: no colour a dot has. */
 const STATION: TextStyle = { fill: '#cfc6f2', outline: '#241a1c' };
 /** The level, the fares, and how many passengers may still be lost. */
@@ -123,23 +130,30 @@ export const title = (w: World) => {
   return `${w.level.name}   fares ${w.delivered}/${total}   ${spare < 0 ? 'too many lost' : spare ? `may lose ${spare}` : 'lose nobody'}`;
 };
 
+/** How far a pilot's row of stamina and nuggets reaches, from 10: to the gear key's item, or without one to the end of the number. */
+const rowWidth = (w: World, id: number) => tuningOf(w, id).active ? 330 : 248 + textWidth(String(nuggetsOf(w, id)), 2);
+const nuggetsOf = (w: World, id: number) => w.stats.pilots.find(p => p.id === id)?.nuggets ?? 0;
+
 /** The screen boxes drawHud fills, for the passengers' clouds to keep clear of. */
 export function hudBoxes(w: World, me: number): Rect[] {
-  const s = mapScale(w.level, MAP.w, MAP.h), mw = w.level.width * s, mh = w.level.height * s, riders = ridersOf(w, me).length;
+  const box = soloMap(w.level), s = mapScale(w.level, box.w, box.h), mw = w.level.width * s + 2 * box.side, mh = w.level.height * s, riders = ridersOf(w, me).length;
+  const map = { x: w.T.screen.w - mw - MAP.gap - 4, y: MAP.gap - 4, w: mw + 8, h: mh + 8 };
+  if (w.level.race) return [{ x: 10, y: 8, w: 330, h: 64 }, { x: w.T.screen.w / 2 - 92, y: 8, w: 184, h: 44 }, map]; // place, lap and stamina; the clock
   return [
     { x: 10, y: 8, w: textWidth(title(w), 2) + 12, h: 26 },
-    { x: 10, y: 34, w: 330, h: 34 }, // stamina, nuggets, bumpers, pouch, the gear key's item
+    { x: 10, y: 34, w: rowWidth(w, me), h: 34 }, // stamina, nuggets, bumpers, pouch, the gear key's item
     ...(riders ? [{ x: 10, y: 60, w: 180, h: 30 + (riders - 1) * 26 }] : []),
-    { x: w.T.screen.w - mw - MAP.gap - 4, y: MAP.gap - 4, w: mw + 8, h: mh + 8 },
+    map,
   ];
 }
 
-/** The same for two on one computer. */
-export function pairBoxes(w: World): Rect[] {
+/** The same for two on one computer: each pilot's panel, then the map and the line under it. */
+export const pairBoxes = (w: World): Rect[] => pairParts(w).flat();
+function pairParts(w: World): [Rect[], Rect[], Rect[]] {
   const m = w.T.screen.w, box = pairMap(w.level), s = mapScale(w.level, box.w, box.h), mw = w.level.width * s + 8 + 2 * box.side, mh = w.level.height * s, tw = (w.level.race ? 180 : textWidth(pairTitle(w), 2)) + 8;
-  const panel = (id: number, x: number) => { const n = ridersOf(w, id).length; return [{ x: x + 10, y: 6, w: 328, h: w.level.race ? 90 : 64 }, // a race's bar is lower
+  const panel = (id: number, x: number) => { const n = ridersOf(w, id).length; return [{ x: x + 10, y: 6, w: w.level.race ? 328 : Math.min(328, rowWidth(w, id)), h: w.level.race ? 90 : 64 }, // a race's bar is lower
      ...(n ? [{ x: x + 10, y: 70, w: 180, h: 20 + (n - 1) * 26 }] : [])]; };
-  return [...panel(0, 0), ...panel(1, m - PAIR.panel), { x: (m - mw) / 2, y: MAP.gap - 4, w: mw, h: mh + 8 }, { x: (m - tw) / 2, y: MAP.gap + mh + 4, w: tw, h: 26 }];
+  return [panel(0, 0), panel(1, m - PAIR.panel), [{ x: (m - mw) / 2, y: MAP.gap - 4, w: mw, h: mh + 8 }, { x: (m - tw) / 2, y: MAP.gap + mh + 4, w: tw, h: 26 }]];
 }
 
 /** How solid a part of the display is: see-through with a copter behind it, solid again 40 px away. */
@@ -152,14 +166,20 @@ export function seeThrough(w: World, view: View, part: Rect): number {
   return Math.min(1, Math.max(0.35, 0.35 + gap / 60));
 }
 
-/** What else a pilot looks for, on the screen: the tree, the stone, a fruit and everyone on foot or in the water. */
+const onScreen = (rects: readonly Rect[], view: View): Rect[] => { const z = view.z ?? 1; return rects.map(r => ({ x: (r.x - view.x) * z, y: (r.y - view.y) * z, w: r.w * z, h: r.h * z })); };
+/** Everyone on foot or in the water, and the pterodactyl with its wings, on the screen. */
+function alive(w: World, view: View): Rect[] {
+  const bird = pteroBox(w), out = bird ? [grow(bird, 24)] : [];
+  for (const p of w.passengers) { const q = passengerPose(p, w); if (q.copter === null) out.push({ x: q.x - 20, y: q.y - 84, w: 40, h: 84 }); }
+  return onScreen(out, view);
+}
+/** What else a pilot looks for, on the screen: all of them, the tree, the stone and a fruit. */
 export function lookedFor(w: World, view: View): Rect[] {
-  const T = w.T, z = view.z ?? 1, leaves = canopy(w.level, T), out: Rect[] = [];
+  const T = w.T, leaves = canopy(w.level, T), out: Rect[] = [];
   if (leaves && w.level.tree) out.push({ ...leaves, h: w.level.tree.y - leaves.y });
   if (w.stone && w.stone.gone <= 0) out.push({ x: w.stone.x - T.stone.w / 2, y: w.stone.y - T.stone.h / 2, w: T.stone.w, h: T.stone.h });
   if (w.fruit) out.push({ x: w.fruit.x - 12, y: w.fruit.y - 12, w: 24, h: 24 });
-  for (const p of w.passengers) { const q = passengerPose(p, w); if (q.copter === null) out.push({ x: q.x - 20, y: q.y - 84, w: 40, h: 84 }); }
-  return out.map(r => ({ x: (r.x - view.x) * z, y: (r.y - view.y) * z, w: r.w * z, h: r.h * z }));
+  return [...onScreen(out, view), ...alive(w, view)];
 }
 /** The copters on the screen, up to their flags and down to their skids. */
 export const copterBoxes = (w: World, view: View): Rect[] => w.copters.map(c => {
@@ -171,6 +191,27 @@ export function mapSolid(w: World, view: View, clouds: readonly Rect[], two: boo
   const parts = two ? pairBoxes(w).slice(-2) : hudBoxes(w, -1).slice(-1), hides = [...lookedFor(w, view), ...clouds].some(r => parts.some(p => overlaps(r, p)));
   return Math.min(hides ? 0.5 : 1, seeThrough(w, view, two ? midPart(w) : parts[0]!));
 }
+/** How solid the backing of a pilot's own text, `parts`, should be: see-through with a copter behind it, half so with someone or the pterodactyl. */
+const textSolid = (w: World, view: View, living: readonly Rect[], parts: readonly Rect[]): number =>
+  Math.min(living.some(r => parts.some(p => overlaps(r, p))) ? 0.5 : 1, ...parts.map(p => seeThrough(w, view, p)));
+/** How solid each part of the display should be: the map, then the text of the pilot, or of each of two. */
+export function hudSolid(w: World, view: View, clouds: readonly Rect[], crew: readonly number[]): number[] {
+  const two = crew.length > 1, living = alive(w, view), texts = two ? pairParts(w).slice(0, 2) : [hudBoxes(w, crew[0]!).slice(0, -1)];
+  return [mapSolid(w, view, clouds, two), ...texts.map(parts => textSolid(w, view, living, parts))];
+}
+/** How solid the text and marks on a part `solid` this much are: they stay readable when it is see-through. */
+const ink = (solid: number) => 0.7 + 0.3 * solid;
+/** A dark backing for text over the scenery, one shape however the boxes overlap. */
+export function backing(g: CanvasRenderingContext2D, boxes: readonly Rect[], solid: number) {
+  g.save(); g.globalAlpha = solid; g.fillStyle = 'rgba(16, 10, 24, 0.65)';
+  g.beginPath(); for (const b of boxes) g.rect(b.x, b.y, b.w, b.h); g.fill();
+  g.restore();
+}
+/** What `draw` writes over the scenery: on a backing that is `solid` this much, itself readable whatever is behind it. */
+export function written(g: CanvasRenderingContext2D, boxes: readonly Rect[], solid: number, draw: () => void) {
+  backing(g, boxes, solid);
+  g.save(); g.globalAlpha = ink(solid); draw(); g.restore();
+}
 /** The map's next solidity on its way to `to`: quickly out of the way, slowly back, so that what comes and goes does not make it flicker. */
 export const calmly = (now: number, to: number, dt: number): number => to < now ? Math.max(to, now - 4 * dt) : Math.min(to, now + 0.8 * dt);
 
@@ -180,30 +221,35 @@ export const gearRefused = (w: World, me: number, inp: Pick<PilotInput, 'useGear
 /** Seconds the gear icon shakes, crossed out, after a refused press. */
 export const REFUSED = 0.5;
 
-/** `refused`: seconds left of the sign for a refused gear press; `solid`: how solid the map is. */
-export function drawHud(g: CanvasRenderingContext2D, w: World, me: number, view: View, refused = 0, solid = 1) {
-  drawKept(g, title(w), 16, 14, 2, PLAIN, 'left');
-  drawPanel(g, w, me, refused);
+/** `refused`: seconds left of the sign for a refused gear press; `solid`: how solid the map and the text are (hudSolid). */
+export function drawHud(g: CanvasRenderingContext2D, w: World, me: number, view: View, refused = 0, solid: readonly number[] = [1, 1]) {
+  written(g, hudBoxes(w, me).slice(0, -1), solid[1]!, () => {
+    drawKept(g, title(w), 16, 14, 2, PLAIN, 'left');
+    drawPanel(g, w, me, refused);
+  });
   drawFailing(g, w);
-  drawMap(g, w, me, view, solid);
+  drawMap(g, w, me, view, solid[0]);
 }
 const drawFailing = (g: CanvasRenderingContext2D, w: World) => { if (w.failing > 0) drawPixelText(g, 'Too many passengers lost!', w.T.screen.w / 2, 150, 4, RED); };
 
 const pairTitle = (w: World) => { const { total, spare } = tally(w); return `Fares ${w.delivered}/${total} · ${spare < 0 ? 'too many lost' : spare ? `may lose ${spare}` : 'lose nobody'}`; };
 /** Two pilots on one computer: pilot 1's panel top left, pilot 2's top right, the map between them. `refused`: as above, for each. */
-export function drawPairHud(g: CanvasRenderingContext2D, w: World, crew: readonly number[], view: View, refused: readonly number[], solid = 1) {
-  crew.forEach((id, i) => inCorner(g, w, view, i, () => drawPanel(g, w, id, refused[i])));
+export function drawPairHud(g: CanvasRenderingContext2D, w: World, crew: readonly number[], view: View, refused: readonly number[], solid: readonly number[] = [1, 1, 1]) {
+  crew.forEach((id, i) => inCorner(g, w, i, solid[i + 1]!, () => drawPanel(g, w, id, refused[i])));
   drawFailing(g, w);
-  g.save(); g.globalAlpha = solid;
-  drawKept(g, pairTitle(w), w.T.screen.w / 2, drawMap(g, w, crew, view, solid) + 6, 2, PLAIN);
-  g.restore();
+  underMap(g, w, crew, view, solid[0]!, y => drawKept(g, pairTitle(w), w.T.screen.w / 2, y + 6, 2, PLAIN));
+}
+/** Two's map, and what `draw` writes under it, from the row it is given. */
+export function underMap(g: CanvasRenderingContext2D, w: World, crew: readonly number[], view: View, solid: number, draw: (y: number) => void) {
+  const y = drawMap(g, w, crew, view, solid);
+  written(g, pairBoxes(w).slice(-1), solid, () => draw(y));
 }
 /** The map and the line under it. */
 export const midPart = (w: World): Rect => { const [map, line] = pairBoxes(w).slice(-2) as [Rect, Rect]; return { x: Math.min(map.x, line.x), y: map.y, w: Math.max(map.w, line.w), h: line.y + line.h - map.y }; };
 /** Pilot `i`'s name on their colour, and what `draw` puts under it, as if in the left corner. */
-export function inCorner(g: CanvasRenderingContext2D, w: World, view: View, i: number, draw: () => void) {
-  const x = i ? w.T.screen.w - PAIR.panel : 0;
-  g.save(); g.globalAlpha = seeThrough(w, view, { x, y: 0, w: PAIR.panel, h: 100 }); g.translate(x, 0);
+export function inCorner(g: CanvasRenderingContext2D, w: World, i: number, solid: number, draw: () => void) {
+  backing(g, pairParts(w)[i]!, solid);
+  g.save(); g.globalAlpha = ink(solid); g.translate(i ? w.T.screen.w - PAIR.panel : 0, 0);
   const name = `${i + 1} ${pilotName(w.copters.find(c => c.id === i)?.pilot ?? '')}`;
   g.fillStyle = '#241a1c'; g.fillRect(14, 8, textWidth(name, 2) + 16, 24);
   g.fillStyle = MARKS[i]!.cloth; g.fillRect(16, 10, textWidth(name, 2) + 12, 20);
@@ -215,7 +261,7 @@ export function inCorner(g: CanvasRenderingContext2D, w: World, view: View, i: n
 /** One pilot's nuggets, gear, stamina, and where their riders go. */
 function drawPanel(g: CanvasRenderingContext2D, w: World, me: number, refused = 0) {
   const c = w.copters.find(k => k.id === me), T = w.T;
-  drawAmount(g, w.stats.pilots.find(p => p.id === me)?.nuggets ?? 0, 236, 38, 2);
+  drawAmount(g, nuggetsOf(w, me), 236, 38, 2);
   if (c) {
     const A = tuningOf(w, me).active;
     if (A) { // dim while it recovers, the bar filling up until it is ready
@@ -256,7 +302,7 @@ export function drawStamina(g: CanvasRenderingContext2D, c: Copter, y: number, T
 
 /** The minimap: in the top right corner, or for two on one computer top centre. Gives back the row it ends on. */
 export function drawMap(g: CanvasRenderingContext2D, w: World, me: number | readonly number[], view: View, solid = 1): number {
-  const two = typeof me !== 'number', box = two ? pairMap(w.level) : { ...MAP, side: 0 }, m = minimap(w, me, view, box.w, box.h, box.side > 0), ox = two ? Math.round((w.T.screen.w - m.w) / 2) : w.T.screen.w - m.w - MAP.gap, oy = MAP.gap;
+  const two = typeof me !== 'number', box = two ? pairMap(w.level) : soloMap(w.level), line = two || !box.side ? 1 : 2, m = minimap(w, me, view, box.w, box.h, box.side > 0), ox = two ? Math.round((w.T.screen.w - m.w) / 2) : w.T.screen.w - m.w - MAP.gap - box.side, oy = MAP.gap;
   g.save(); g.translate(ox, oy); g.globalAlpha = solid;
   g.fillStyle = '#000a'; g.fillRect(-2 - box.side, -2, m.w + 4 + 2 * box.side, m.h + 4);
   if (box.side) g.fillRect(-2, -2, m.w + 4, m.h + 4); // the level itself darker than the strips of numbers
@@ -264,11 +310,12 @@ export function drawMap(g: CanvasRenderingContext2D, w: World, me: number | read
   g.fillStyle = '#3c78c8'; for (const r of m.water) g.fillRect(r.x, r.y, r.w, r.h);
   // two pilots' picture may reach past the level: only what is of the level is framed
   const v = m.view, x0 = Math.max(0, v.x), y0 = Math.max(0, v.y);
-  g.strokeStyle = '#fff6'; g.strokeRect(x0, y0, Math.min(m.w, v.x + v.w) - x0, Math.min(m.h, v.y + v.h) - y0);
+  g.globalAlpha = ink(solid); // only the land fades far
+  g.strokeStyle = '#fff6'; g.lineWidth = line; g.strokeRect(x0, y0, Math.min(m.w, v.x + v.w) - x0, Math.min(m.h, v.y + v.h) - y0);
   // from a number beside the map to its pad
-  if (box.side) { g.fillStyle = STATION.fill; g.globalAlpha = solid * 0.5; m.stations.forEach((k, i) => { const c = w.level.caves[i]!, x = c.x * m.scale, end = (c.x + c.w) * m.scale, y = Math.round(c.floor * m.scale); if (k.x < 0) g.fillRect(-2, y, x + 2, 1); else g.fillRect(end, y, m.w + 2 - end, 1); }); }
-  for (const k of m.stations) { g.globalAlpha = solid * (k.flooded ? 0.45 : 1); drawKept(g, k.text, k.x + 1, k.y + 1, k.px, STATION, 'left'); }
-  g.globalAlpha = solid;
+  if (box.side) { g.fillStyle = STATION.fill; g.globalAlpha = ink(solid) * 0.5; m.stations.forEach((k, i) => { const c = w.level.caves[i]!, x = c.x * m.scale, end = (c.x + c.w) * m.scale, y = Math.round(c.floor * m.scale); if (k.x < 0) g.fillRect(-2, y, x + 2, line); else g.fillRect(end, y, m.w + 2 - end, line); }); }
+  for (const k of m.stations) { g.globalAlpha = ink(solid) * (k.flooded ? 0.45 : 1); drawKept(g, k.text, k.x + 1, k.y + 1, k.px, STATION, 'left'); }
+  g.globalAlpha = ink(solid);
   for (const k of m.markers) {
     g.fillStyle = '#241a1c'; g.fillRect(k.x - DOT / 2 - 1, k.y - DOT / 2 - 1, DOT + 2, DOT + 2); // stands out on a number too
     g.fillStyle = two && (k.kind === 'me' || k.kind === 'friend') ? MARKS[k.kind === 'me' ? 0 : 1].cloth : MARK[k.kind]; g.fillRect(k.x - DOT / 2, k.y - DOT / 2, DOT, DOT);

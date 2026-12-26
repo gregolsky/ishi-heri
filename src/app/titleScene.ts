@@ -123,7 +123,7 @@ export class TitleScene {
     this.world.t = t;
     if (!this.backdrop.draw(g, lv.biome, view, lv)) this.sky(g);
     const art = this.mapFile && terrainFiles(this.mapFile);
-    const baked = !!art && this.terrain.draw(g, art.png, view);
+    const baked = !!art && (!art.back || this.terrain.draw(g, art.back, view)) && (this.water.drawUnder(g, lv, view, undefined, t), this.terrain.draw(g, art.png, view)); // back, water, rock (terrainLayer.ts)
     if (!baked) drawWorld(g, this.world, view, false);
     const low = hintOf(sc, note), message = (sc.s !== 'title' && 'error' in sc && sc.error) || (sc.s === 'host' || sc.s === 'join' ? trouble : ''), all = boards(sc, message, low);
     this.actors(g, sc, view, t, dt, all);

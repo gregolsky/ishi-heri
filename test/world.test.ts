@@ -112,6 +112,38 @@ describe('passengers and fares', () => {
       expect(p.state).toBe('waiting');
       for (const c of w.copters) expect(Math.abs(p.x - c.x)).toBeGreaterThanOrEqual(clear);
     });
+    const wide = (w = 700) => testLevel({ caves: [{ n: 1, x: 100, w, floor: 900 }, { n: 2, x: 1560, w: 360, floor: 900 }] });
+    const touch = T.copter.drawn / 2 + T.overboard.body.w / 2; // nearer, the copter's reach overlaps their body
+    // review, 2026-12-26: back home after a crash or a leaf landing they used to appear on their spot, under the copter
+    it('one coming back on foot appears clear of it, and its take-off knocks nobody', () => {
+      const w = setUp(1, 2, wide(400)), p = w.passengers[0]!, c = w.copters[0]!;
+      Object.assign(p, { state: 'walking', back: T.dt });
+      for (let i = 0; i < seconds(10) && p.state !== 'waiting'; i++) run(w, 1);
+      expect(p.state).toBe('waiting');
+      expect(Math.abs(p.x - c.x)).toBeGreaterThanOrEqual(touch);
+      Object.assign(c, { ground: false, vy: -40 });
+      expect(run(w, seconds(1))).not.toContain('passengerKnocked');
+    });
+    // review, 2026-12-26: 132-134 px off they stood safe yet walked under it to the far side
+    it.each([132, 133, 133.9])('one already standing clear (%f px off) stays put', d => {
+      const w = setUp(1, 2, wide()), p = w.passengers[0]!;
+      Object.assign(p, { state: 'waiting', x: waitX(w, 1) }); w.copters[0]!.x = waitX(w, 1) - d;
+      run(w, seconds(3));
+      expect(p.x).toBe(waitX(w, 1));
+    });
+    it('of the places clear of the copters they take the nearest', () => {
+      // A over their spot, B further left: room left of B, and between B and A
+      const xs = [120, 500].map(from => {
+        const w = setUp(2, 2, wide(1000)), a = w.copters[0]!;
+        Object.assign(w.copters[1]!, padCentre(caveByNumber(w.level, 1), H), { x: a.x - 2 * touch - 200, ground: true, vx: 0, vy: 0 });
+        w.passengers.push({ ...w.passengers[1]!, id: 98, copter: 1 });
+        Object.assign(w.passengers[0]!, { state: 'walkingBack', x: caveByNumber(w.level, 1).x + from });
+        run(w, seconds(15));
+        return w.passengers[0]!.x - w.copters[1]!.x;
+      });
+      expect(xs[0]).toBeLessThan(0); // came from the door: left of B
+      expect(xs[1]).toBeGreaterThan(0); // came from between them: stays between
+    });
     it('rising water still reaches one who stopped beside it', () => {
       const level = testLevel({ water: [{ x: 0, y: 900, w: 700, h: 100, rise: { to: 700, speed: 200, delay: 2 } }] });
       const w = setUp(1, 2, level);

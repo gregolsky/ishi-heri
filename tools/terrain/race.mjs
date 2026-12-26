@@ -228,11 +228,12 @@ export function gatePosts(gates, M, W, H, RK, B, over, seed) {
 /**
  * The rim of free rock (islands, hanging rocks; not what stands on the floor): calls paint(j, d) for each rock px whose
  * side or underside is open within `depth` px, d = 0 on the very edge. Tops are left alone. `rock(j)` says what counts
- * as rock (the solid mask and the keels). Lets dark rock read against a dark, busy backdrop at speed.
+ * as rock (the solid mask and the keels). Lets dark rock read against a dark, busy backdrop at speed. `all`: rock standing
+ * on the floor too (a level's volcano rock).
  */
-export function rimFree(rock, W, H, depth, paint) {
+export function rimFree(rock, W, H, depth, paint, all = false) {
   const floor = new Uint8Array(W * H), stack = [];
-  for (let x = 0; x < W; x++) { const j = (H - 1) * W + x; if (rock(j)) { floor[j] = 1; stack.push(j); } }
+  if (!all) for (let x = 0; x < W; x++) { const j = (H - 1) * W + x; if (rock(j)) { floor[j] = 1; stack.push(j); } }
   while (stack.length) {
     const j = stack.pop(), x = j % W;
     for (const k of [j - W, j + W, x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1]) if (k >= 0 && k < W * H && !floor[k] && rock(k)) { floor[k] = 1; stack.push(k); }

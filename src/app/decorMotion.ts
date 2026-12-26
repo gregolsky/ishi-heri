@@ -114,3 +114,13 @@ export function critterAt(kind: string, left: number, right: number, t: number, 
   const frame = moving ? (m.hop ? (lift > 1 ? 2 : 3) : 2 + (Math.floor(t * (kind === 'beetle' ? 6 : 12)) % 2)) : ((t * 1.3 + seed * 5) % 2.2 < 0.5 ? 1 : 0);
   return { x, lift, dir, moving, frame };
 }
+
+/** A scared bird's flight: up and away for FLY s (fading over its last half second), and, from `back`, the same path flown home. */
+export interface Flight { t0: number; dir: 1 | -1; back?: number }
+export const FLY = 2.5;
+/** Where a bird of a flight is at t, off its perch (dx, dy), how visible, and which way it faces; null while it is away. */
+export function flightAt(fl: Flight, t: number): { dx: number; dy: number; alpha: number; dir: 1 | -1 } | null {
+  const u = fl.back !== undefined ? Math.max(0, FLY - (t - fl.back)) : t - fl.t0; // how far along the path out
+  if (u >= FLY) return null;
+  return { dx: fl.dir * u * 90, dy: -(u * u * 40 + u * 30), alpha: Math.min(1, (FLY - u) / 0.5), dir: fl.back !== undefined ? (-fl.dir as 1 | -1) : fl.dir };
+}

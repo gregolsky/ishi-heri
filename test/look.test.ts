@@ -10,8 +10,10 @@ import { IDLE, newCopter, stepCopter, type Copter } from '../src/core/copter';
 import type { GameEvent } from '../src/core/events';
 import { payment } from '../src/core/fare';
 import { caveByNumber, testLevel } from '../src/core/level';
-import { newWorld, type Passenger } from '../src/core/world';
-import { T } from './helpers';
+import { newWorld, stepWorld, type Passenger, type World } from '../src/core/world';
+import { hostSystems } from '../src/core/game';
+import { LEVELS } from '../src/level/levels';
+import { seconds, T } from './helpers';
 import manifest from '../public/sprites/manifest.json';
 
 const MT = T.maxTilt;
@@ -287,9 +289,66 @@ describe('characters', () => {
   });
   it('walking: walks right back to the waiting spot (the pad\'s right end) as the respawn delay runs out', () => {
     const spot = passengerPose(p({}), w).x;
-    const start = passengerPose(p({ state: 'walking', back: T.fare.respawnDelay }), w), end = passengerPose(p({ state: 'walking', back: 0 }), w);
-    expect(start).toMatchObject({ anim: 'walk', flip: false, x: spot - WALK_FROM });
-    expect(end.x).toBe(spot);
+    // the world walks them in (core walkHome); the drawing shows where they are, facing the spot
+    expect(passengerPose(p({ state: 'walking', x: spot - WALK_FROM }), w)).toMatchObject({ anim: 'walk', flip: false, x: spot - WALK_FROM });
+  });
+  // review, 2026-12-26: stepping aside for a full copter they slid in the standing pose, or walked facing away
+  describe('stepping aside for a full copter parked over the spot', () => {
+    const full = () => {
+      const f = newWorld(testLevel(), ['hero-b'], T);
+      Object.assign(f.copters[0]!, { x: waitX(f, 1) - 60, y: cave.floor - T.copter.h / 2, ground: true });
+      f.passengers.push(p({ id: 99, from: 2, to: 2, state: 'riding', copter: 0 }));
+      return f;
+    };
+    const aside = waitX(w, 1) - 60 - T.copter.drawn / 2 - T.overboard.body.w / 2 - 2;
+    it('waiting under it, they walk to the side, facing it; once there they stand', () => {
+      const f = full();
+      expect(passengerPose(p({ x: waitX(f, 1) }), f)).toMatchObject({ anim: 'walk', flip: true });
+      expect(passengerPose(p({ x: aside }), f).anim).not.toBe('walk');
+    });
+    it('out of the door or back from a knock, they face where they stop, not their spot behind the copter', () => {
+      const f = full();
+      expect(passengerPose(p({ state: 'walkingBack', x: aside + 50 }), f)).toMatchObject({ anim: 'walk', flip: true });
+      expect(passengerPose(p({ state: 'emerging', x: aside - 50 }), f)).toMatchObject({ anim: 'walk', flip: false });
+    });
+    it('once it is gone they walk on to their spot', () => {
+      const f = full(); f.copters[0]!.y = 200; f.copters[0]!.ground = false;
+      expect(passengerPose(p({ x: aside }), f)).toMatchObject({ anim: 'walk', flip: false });
+    });
+    // review, 2026-12-26: drawn from the time left alone, the walk-in jumped 154 px when a copter set down, and could start over air
+    const walkIn = (f: World, q: Passenger, each: (x: number, i: number) => void) => {
+      Object.assign(q, { state: 'landed' as Passenger['state'], x: 900, y: 500, back: T.dt }); // landed somewhere else: they come home on foot
+      f.passengers.push(q);
+      for (let i = 0; i < seconds(T.fare.respawnDelay + 2) && q.state !== 'waiting'; i++) { stepWorld(f, {}, hostSystems(f.copters.map(c => c.id))); if (['walking', 'waiting'].includes(q.state)) each(passengerPose(q, f).x, i); }
+    };
+    it('coming home on foot, a copter setting down over the spot and leaving again moves them smoothly, and they stop clear of it', () => {
+      const f = newWorld(testLevel(), ['hero-b'], T), c = f.copters[0]!; f.passengers.length = 0;
+      f.passengers.push(p({ id: 99, from: 2, to: 2, state: 'riding', copter: 0 }));
+      Object.assign(c, { x: 1200, y: 300, ground: false });
+      const q = p({ id: 5 }); let last = NaN, step = 0;
+      walkIn(f, q, (x, i) => {
+        if (i === 60) Object.assign(c, { x: waitX(f, 1) - 60, y: cave.floor - T.copter.h / 2, ground: true, vx: 0, vy: 0 }); // sets down
+        if (i === 120) Object.assign(c, { x: 1200, y: 300, ground: false }); // and leaves
+        if (i === 140) Object.assign(c, { x: waitX(f, 1) - 60, y: cave.floor - T.copter.h / 2, ground: true, vx: 0, vy: 0 }); // and back for good
+        if (!Number.isNaN(last)) step = Math.max(step, Math.abs(x - last)); last = x;
+      });
+      expect(step).toBeLessThanOrEqual(3 * T.walk.speed * T.dt + 1e-9);
+      expect(q.state).toBe('waiting');
+      expect(q.x).toBe(last); // the world and the drawing agree
+      expect(Math.abs(q.x - c.x)).toBeGreaterThanOrEqual(T.copter.drawn / 2 + T.overboard.body.w / 2);
+    });
+    it('the walk-in is always over their own pad, wherever a full copter is parked on it', () => {
+      for (const lv of LEVELS) for (const k of lv.caves) for (let at = k.x; at <= k.x + k.w; at += 40) {
+        const f = newWorld({ ...lv, ptero: null }, ['hero-b'], T), c = f.copters[0]!; f.passengers.length = 0;
+        f.passengers.push(p({ id: 99, from: k.n === 1 ? 2 : 1, to: k.n === 1 ? 2 : 1, state: 'riding', copter: 0 }));
+        Object.assign(c, { x: at, y: k.floor - T.copter.h / 2, ground: true, vx: 0, vy: 0 });
+        const q = Object.assign(p({ id: 5, from: k.n }), { state: 'landed' as Passenger['state'], back: T.dt, x: k.x + k.w / 2, y: k.floor }); f.passengers.push(q);
+        for (let i = 0; i < seconds(T.fare.respawnDelay) + 30 && q.state !== 'waiting'; i++) {
+          stepWorld(f, {}, hostSystems([0]));
+          if (q.state === 'walking') { const x = passengerPose(q, f).x; expect(x >= k.x && x <= k.x + k.w, `${lv.name} cave ${k.n}, copter at ${at}: ${x}`).toBe(true); }
+        }
+      }
+    }, 60000);
   });
   it('waiting and bored: P1 with the … bubble over their head; calm and impatient have none', () => {
     const bored = T.fare.start - (MOOD.boredAfter + 1) * T.fare.decayPerSecond, impatient = T.fare.start - (MOOD.impatientAfter + 1) * T.fare.decayPerSecond;

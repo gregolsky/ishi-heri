@@ -1,5 +1,7 @@
 // Bakes the terrain of every level (levels/) and race course (races/) into public/terrain/ (npm run build:terrain):
-//   <map>.png         the lit terrain the game draws (water is drawn live, at its current height)
+//   <map>-back.png    levels only: back walls, cave heaps and doors, drawn before the water
+//   <map>.png         the solid rock, drawn after the water (water is drawn live, at its current height); a race's few
+//                     back pixels are painted in here, so a course ships no -back
 //   <map>-fringe.png  the grass tuft tips drawn again over the sprites
 //   index.json        { <map>: level key/painter key } so a test can tell a stale bake (src/app/terrain/key.ts)
 // node tools/build-terrain.mjs [02-step-up ...]   (no names: every level not fresh, up to 3 at a time; TERRAIN_OUT=dir for previews)
@@ -30,10 +32,11 @@ function save(buf, file) {
 
 function bake(name) {
   const t = performance.now(), lv = readMap(name), key = bakeStamp(lv, PAINTER);
-  const p = paintLevel(lv, lv.biome), flat = new P.Buf(lv.width, lv.height);
-  // no water in it: the game draws water live, at its current height
-  for (const b of [p.back, p.terrain]) for (let i = 0; i < flat.px.length; i++) if (b.px[i] >>> 24) flat.px[i] = b.px[i];
-  save(flat, `${OUT}/${name}.png`);
+  const p = paintLevel(lv, lv.biome);
+  // no water in them: the game draws water live, at its current height, between the back and the rock
+  if (lv.gates) p.terrain.px.forEach((c, i) => { if (!(c >>> 24)) p.terrain.px[i] = p.back.px[i]; }); // a course: under 1% back, not worth a picture
+  else save(p.back, `${OUT}/${name}-back.png`);
+  save(p.terrain, `${OUT}/${name}.png`);
   save(p.fringe, `${OUT}/${name}-fringe.png`);
   console.log(`${name}: ${lv.biome} ${lv.width}x${lv.height} ${Math.round(performance.now() - t)} ms`);
   return key;
@@ -47,12 +50,12 @@ if (process.env.TERRAIN_CHILD) {
   const indexFile = `${OUT}/index.json`, index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, 'utf8')) : {};
   for (const k of Object.keys(index)) if (!all.includes(k)) delete index[k];
   if (!process.env.TERRAIN_OUT) for (const f of readdirSync(OUT)) { // generated files of levels that no longer exist
-    const base = f.replace(/(-fringe)?(-\d+)?\.png$/, ''); // a wide level's columns end in -0, -1, ...
+    const base = f.replace(/(-fringe|-back)?(-\d+)?\.png$/, ''); // a wide level's columns end in -0, -1, ...
     if (base !== f && !all.includes(base)) rmSync(`${OUT}/${f}`);
   }
   // fresh: baked from the level's current rects by the current painter sources
   const fresh = n => { const lv = readMap(n);
-    return index[n] === bakeStamp(lv, PAINTER) && ['.png', '-fringe.png'].every(e => imageParts(`${OUT}/${n}${e}`, lv.width).every(q => existsSync(q.url))); };
+    return index[n] === bakeStamp(lv, PAINTER) && ['.png', '-fringe.png', ...(lv.gates ? [] : ['-back.png'])].every(e => imageParts(`${OUT}/${n}${e}`, lv.width).every(q => existsSync(q.url))); };
   const names = process.argv.length > 2 ? process.argv.slice(2) : all.filter(n => !fresh(n));
   const queue = [...names];
   // up to 3 bakes at once, fewer when memory is short (a big level takes about 1.5 GB)

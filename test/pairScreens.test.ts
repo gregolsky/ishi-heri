@@ -116,6 +116,14 @@ describe('after a level, for two', () => {
     const r = fail(), w = r.s.world; r.keys('Space', 'Enter'); expect(r.s.world).toBe(w); r.after.update(DEAF); r.keys('Space', 'Space'); expect(r.s.world).toBe(w); r.keys('Enter'); expect(r.s.world).not.toBe(w); expect(r.s.levelIndex).toBe(0);
     const q = fail(); q.after.update(DEAF); q.keys('ArrowDown', 'Enter'); expect(q.quit).not.toHaveBeenCalled(); q.keys('Space'); expect(q.quit).toHaveBeenCalledOnce();
   });
+  it('either pilot tapping on keeps the failed screen and the race results still, at most 2 s', () => {
+    const r = rig(); r.s.world.done = true; r.s.world.failing = 1; r.s.world.stats.drowned = 99; r.s.world.mayLose = 0; r.after.update(0); const first = r.said.mock.lastCall;
+    for (let i = 0; i < 6; i++) { r.after.update(0.3); r.keys(i % 2 ? 'ArrowUp' : 'KeyD'); expect(r.said.mock.lastCall).toEqual(first); }
+    r.after.update(0.3); r.keys('KeyW'); expect(r.said).toHaveBeenLastCalledWith(expect.stringContaining('Leave'));
+    const s = new PairSession([course()], ['hero-b', 'heroine-b'], T), say = vi.fn(), a = new AfterRace(s, new TimesStore(() => ({ getItem: () => null, setItem: () => {} })), 'c', say, () => {}, { seats: () => [[0], [1]], names: ['Kachi', 'Fuwari'] });
+    s.world.done = true; a.update(0); say.mockClear(); for (let i = 0; i < 6; i++) { a.update(0.3); a.key(i % 2 ? 'ArrowUp' : 'KeyD'); } expect(say).not.toHaveBeenCalled();
+    a.update(0.3); a.key('KeyW'); expect(say).toHaveBeenLastCalledWith(expect.stringContaining('Leave'));
+  });
   it('the last level ends the game when both have seen it', () => { const r = rig(1); r.clear(); r.keys('Space'); expect(r.quit).not.toHaveBeenCalled(); r.keys('Enter'); expect(r.quit).toHaveBeenCalledOnce(); });
 });
 

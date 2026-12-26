@@ -7,7 +7,7 @@ import { AfterRace } from './app/afterRace';
 import { drawGates, drawPairRace, drawRaceHud, raceTime } from './app/raceHud';
 import { TimesStore } from './app/raceTimes';
 import { drawHint, drawHostLeft, drawNotice, drawTitleCard, HOST_LEFT, noticeOf, OTHER_VERSION } from './app/cards';
-import { calmly, copterBoxes, drawDebugActors, drawHud, drawPairHud, gearRefused, hudBoxes, lookedFor, mapSolid, pairBoxes, REFUSED } from './app/debugRender';
+import { calmly, copterBoxes, drawDebugActors, drawHud, drawPairHud, gearRefused, hudBoxes, hudSolid, lookedFor, pairBoxes, REFUSED } from './app/debugRender';
 import { Hints, RestHint } from './app/hints';
 import { HintSpot } from './app/hintPlace';
 import { drawKept, textWidth } from './app/pixelFont';
@@ -166,8 +166,8 @@ function play(session: Session) {
   // Read-only hook for tools/coop-e2e.mjs.
   if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __ugh: { world: () => session.world, ownId: () => session.ownId, intro: () => session.intro, view: () => view } });
   keys.attach(window);
-  /** How solid the map is now (debugRender.ts mapSolid). */
-  let solid = 1;
+  /** How solid each part of the display is now (debugRender.ts hudSolid). */
+  let solid = [1, 1, 1];
   /** The hint for all, and each of two pilots' own. */
   const spots = [new HintSpot(), new HintSpot(), new HintSpot()];
   let view: View = { x: 0, y: 0, w: T.screen.w, h: T.screen.h, ...(two ? { z: 1 } : {}) }, lead = 0, last = performance.now();
@@ -227,8 +227,9 @@ function play(session: Session) {
     nuggets.update(w, events, ticks * T.dt);
     nuggets.draw(wg, shown);
     if (debug || !sprites) drawDebugActors(wg, w, session.ownId, shown);
-    solid = calmly(solid, mapSolid(w, view, sprites?.clouds ?? [], !!two), ticks * T.dt);
-    if (two) { if (race) drawPairRace(g, w, session.crew, view, solid); else drawPairHud(g, w, session.crew, view, refused, solid); }
+    solid = hudSolid(w, view, sprites?.clouds ?? [], two ? session.crew : [session.ownId]).map((to, i) => calmly(solid[i]!, to, ticks * T.dt));
+    if (after.on) solid = [1, 1, 1]; // nothing here: the screens after a flight cover only some of it, and it would stick out around them
+    else if (two) { if (race) drawPairRace(g, w, session.crew, view, solid); else drawPairHud(g, w, session.crew, view, refused, solid); }
     else if (race) drawRaceHud(g, w, session.ownId, view, solid); else drawHud(g, w, session.ownId, view, refused[0], solid);
     if (banner) { g.save(); g.globalAlpha = 0.7; drawKept(g, banner, label.x + 4, label.y + 4, 2, undefined, 'left'); g.restore(); }
     const n = session.levelIndex;

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AfterLevel } from '../src/app/afterLevel';
+import { AfterLevel, Deaf, DEAF, DEAF_MOST } from '../src/app/afterLevel';
 import { FAILED_ITEMS } from '../src/app/failed';
 import { itemRect } from '../src/app/pause';
 import { PurseStore } from '../src/app/purse';
+import { route } from '../src/app/route';
 import { hostSystems } from '../src/core/game';
 import { isFailed, needed, tally } from '../src/core/goal';
 import { caveByNumber, padCentre, testLevel, type Level } from '../src/core/level';
@@ -135,6 +136,18 @@ describe('the failed screen', () => {
     const a = setup(); a.fail(); a.after.key('ArrowDown'); a.after.key('Enter'); a.after.key('ArrowUp'); a.after.key('ArrowDown'); a.after.key('Enter'); expect(a.quits()).toBe(0); a.after.key('Enter'); expect(a.quits()).toBe(1);
     const b = setup(), r = itemRect(FAILED_ITEMS[1], 1); b.fail(); b.after.click(r.x + 5, r.y + 5); expect(b.quits()).toBe(0); b.after.click(r.x + 5, r.y + 5); expect(b.quits()).toBe(1);
     const c = setup(); Object.assign(c.session.world, { done: true, failing: 1 }); c.after.update(0.1); const w = c.session.world; c.after.key('Enter'); expect(c.session.world).toBe(w);
+  });
+  it('bug: pedalling on as it came up moved to Leave; moving waits as long as choosing, and a held key never moves', () => {
+    const { session, after, said } = setup(); Object.assign(session.world, { done: true, failing: 1 }); after.update(DEAF - 0.1); const first = said.at(-1);
+    for (const k of ['ArrowUp', 'KeyW', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) after.key(k); expect(said.at(-1)).toBe(first);
+    expect(route({ code: 'ArrowUp', repeat: true, ctrlKey: false, metaKey: false }, { pause: false, after: true, intro: false, stranded: false }).go).toBeNull();
+    after.update(DEAF); after.key('ArrowUp'); expect(said.at(-1)).toMatch(/^Leave, 2 of 2/);
+  });
+  it('a pilot who taps on past the first moment moves nothing either, but is heard after 2 s at the most', () => {
+    const { session, after, said } = setup(); Object.assign(session.world, { done: true, failing: 1 }); after.update(0); const first = said.at(-1);
+    for (let t = 0.3; t < DEAF_MOST - 0.01; t += 0.3) { after.update(0.3); after.key('ArrowRight'); after.key('KeyW'); expect(said.at(-1), `${t}`).toBe(first); }
+    after.update(0.3); after.key('KeyW'); expect(said.at(-1)).toMatch(/^Leave, 2 of 2/); after.key('KeyW'); expect(said.at(-1)).toMatch(/^Try again/);
+    const d = new Deaf(); d.open(10); expect([d.early(10.3, false), d.early(10.5)]).toEqual([true, false]); d.open(20); expect([d.early(20.3), d.early(20.7), d.early(21.2), d.early(21.3)]).toEqual([true, true, false, false]);
   });
 });
 

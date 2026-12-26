@@ -56,7 +56,7 @@ export function drawPause(g: CanvasRenderingContext2D, cursor: number, solo: boo
   const items = withSound(shown, sound);
   const w = Math.max(460, ...items.map(l => textWidth(l, PX) + 2 * PAD + 96)); // two pilots' questions are longer
   card.draw(g, JSON.stringify([cursor, solo, items, word]), own => {
-    own.fillStyle = 'rgba(16, 10, 24, 0.6)'; own.fillRect(Math.round(W / 2 - w / 2), 170, w, H - 252 + (word ? 40 : 0));
+    own.fillStyle = 'rgba(16, 10, 24, 0.95)'; own.fillRect(Math.round(W / 2 - w / 2), 170, w, H - 252 + (word ? 40 : 0));
     drawText(own, solo ? 'Paused' : 'The game goes on', W / 2, 192, solo ? 4 : 3, STONE);
     drawItems(own, items, cursor);
     if (word) drawText(own, wordLine(word), W / 2, 472, 2, PLAIN);

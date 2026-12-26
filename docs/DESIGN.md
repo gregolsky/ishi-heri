@@ -75,8 +75,9 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **Ghost** (`app/ghost.ts`): from the impact a ghost made of their own still, pale blue and see-through with a wisp for legs,
   rises 120 px, swaying, and fades out in 2 s (`overboard.ghost`). A drawing only. If they fell out of the picture, it rises whole from the picture's nearest
   edge instead (each player's own picture), and stays there while the camera moves, until the spot itself comes in. A level that is cleared meanwhile waits for it. Sound: `land-hard`.
-- **Not under a full copter.** Someone walking to their waiting spot (out of the cave, or back after a knock) stops beside a copter
-  with no seat for them that is parked over the spot or lifting off it, and walks on once it is gone; under it, its take-off
+- **Not under a full copter.** Someone walking to their waiting spot (out of the cave, back after a knock, or home after a crash or
+  a leaf landing) stops beside a copter with no seat for them that is parked over the spot or lifting off it, at the nearest place
+  clear of every such copter, walking and facing that way, and walks on once it is gone; a spot the copter does not touch is kept; under it, its take-off
   knocked them off however gently it rose (two autopilots on 06b and 18, 2026-12-25).
 - **Starts.** A copter just set down within 1 px of a passenger's floor, no faster than a parked one, knocks nobody; it used to on the first tick.
 - Host-run and synced like every passenger state. Stats: knocked off, fell, rescued from water, drowned.
@@ -193,7 +194,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   | Fur cushions | riders' goodwill drains 2x, 3x slower | 40, 80 |
   | Hook line | hover slowly up to 110 px over a passenger, on a pad or in water, with no rock in between, to pull them up | 135 |
   | Reed snorkels | +6 s of breath per level; the best pair on either copter counts | 15, 40 |
-  | Leaf parachutes | each saves one passenger per level whose fall off a cliff would be fatal: they float down at 120 px/s, stand for 1.5 s, and 3 s later wait at their cave again, for 20 goodwill less; both pilots' leaves count together, one that ends in water is used up too | 50, 95 |
+  | Leaf parachutes | each saves one passenger per level whose fall off a cliff would be fatal: they float down at 120 px/s, stand for 1.5 s, and 3 s later wait at their cave again, for 20 goodwill less; both pilots' leaves count together (a guest who leaves takes their leaves along, never below none), one that ends in water is used up too | 50, 95 |
   | Log pontoons | float higher, leave the water sooner | 40 |
   | Fruit pouch | packed with one fruit each level, eaten at 15 stamina (fills the bar); an empty pouch keeps a tree's fruit more than half of which would be wasted (above 50) | 65 |
   | Better sling | scoop a stone up to 60 px below the skids in flight, carry it at half the weight, throw it 1.5x as fast | 30 |
@@ -244,11 +245,14 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   pilot 1 gets the whole keyboard; two pads fly one each. An unplugged pad pauses and the keyboard is shared again; plugged in again,
   its first press in the pause menu takes the seat back.
 - **Display**: pilot 1's stamina, nuggets, gear and destination top left, pilot 2's top right, the map top centre, with the caves' numbers large beside it, each on a faint line to its pad; always at screen size.
-- **The map gives way** (`mapSolid`, alone and for two): see-through with a copter behind it, half with the tree, the stone, a fruit, a passenger or a thought cloud; it goes quickly and comes back slowly, so it does not flicker.
+- **The map gives way** (`mapSolid`, alone and for two): see-through with a copter behind it, half with the tree, the stone, a fruit, a passenger, the pterodactyl or a thought cloud; it goes quickly and comes back slowly, so it does not flicker.
+  Only the land on it goes: numbers and dots stay readable. The dark backing of the text does the same (`hudSolid`), but only for copters, people and the pterodactyl. Behind the screens after a flight the display is not drawn.
+- **Small windows** (`soloMap`): on a picture shown with fewer than 960 pixels across, the map of a pilot alone has its numbers large and beside it, as for two; strokes one pixel wide would be lost.
 - **Rest hint** (`RestHint`, src/app/hints.ts; alone, for two, online for the own copter, and in races): after 1 s of pedalling on a bar of 10 or less, until they rest or eat; once per level or race and three times a session.
 - **Where a hint goes** (`placeHint`, src/app/hintPlace.ts; every hint): at the bottom, else near the top, else half way up, wherever it covers no copter, tree, stone, fruit, passenger, cloud or part of the display. It stays there while it shows, half see-through if something comes behind it. Two pilots' own hints have their number and colour, at their own side while there is room.
 - **Agreeing** (`stepShared`): either pauses, moves the cursor and carries on; restarting, leaving, trying again, racing again and going
-  on to the workshop need the stone key of both. The mouse asks but cannot agree with itself. Screens ignore keys for their first 0.5 s.
+  on to the workshop need the stone key of both. The mouse asks but cannot agree with itself. Screens ignore keys for their first 0.5 s. On the failed
+  screen and the race results each early press starts that again, up to 2 s; in the workshop the stone key does, with no limit (`Deaf`).
 - **Workshop by turns**, pilot 1 first; the other one's keys do nothing meanwhile. Purses: `ugh2.purse` and `ugh2.purse2`.
 - **Best times**: the better time of the two is offered to the course's one best time, unless it has seconds added for being brought
   up to the leader; then the other one's is. Added seconds show as "+3 s" beside the racer and in the results.

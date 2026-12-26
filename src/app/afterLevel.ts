@@ -20,6 +20,21 @@ import { WorkshopScene } from './workshopScene';
 
 /** Seconds a screen that comes up in mid-flight ignores keys: Enter also works the stone, and may still be on its way. */
 export const DEAF = 0.5;
+/** The most such a wait can grow to where a choice costs nothing yet, for somebody who presses all the time. */
+export const DEAF_MOST = 2;
+/** A screen's first moment, longer for a pilot still tapping their flying keys: each early press starts it again, up to `most`. */
+export class Deaf {
+  private since = 0;
+  private quiet = 0;
+  constructor(private most = DEAF_MOST) {}
+  open(t: number) { this.since = this.quiet = t; }
+  /** Does a press at `t` come too early? `again`: it starts the wait again. */
+  early(t: number, again = true): boolean {
+    if (t - this.quiet >= DEAF || t - this.since >= this.most) return false;
+    if (again) this.quiet = t;
+    return true;
+  }
+}
 
 /**
  * After a cleared level: the pay goes into the purse, then the results, the workshop, and on to the next level.
@@ -36,8 +51,9 @@ export class AfterLevel {
   private ready = false;
   /** Leaving was asked for once: asking again leaves. */
   private sure = false;
-  /** When the workshop opened, on `t`. */
-  private opened = 0;
+  /** Of the failed screen, and of the workshop: no end there, a stray Enter spends nuggets. */
+  private deaf = new Deaf();
+  private shopDeaf = new Deaf(Infinity);
   /** The failed screen's item. */
   private cursor = 0;
   /** Which of two pilots here has asked for the item under the cursor, and whose turn in the workshop it is. */
@@ -63,7 +79,7 @@ export class AfterLevel {
     const w = this.session.world;
     if (!w.done) return;
     if (this.cleared !== w) {
-      this.cleared = w; this.t = 0; this.shop = null; this.ready = false; this.sure = false; this.cursor = 0; this.by = null; this.turn = 0;
+      this.cleared = w; this.t = 0; this.deaf.open(0); this.shop = null; this.ready = false; this.sure = false; this.cursor = 0; this.by = null; this.turn = 0;
       if (isFailed(w)) this.say(`Level failed. ${failedLines(w).join(' ')} ${this.item()}`); else this.pay();
     }
     if (!this.shop && !isFailed(w) && this.t < COUNT_UP && Math.floor((this.t + dt) * 10) > Math.floor(this.t * 10)) this.play('count-tick');
@@ -101,7 +117,7 @@ export class AfterLevel {
   /** Carries out the failed screen's item. */
   private choose() {
     if (this.session.stranded) return this.quit();
-    if (this.t < DEAF || this.ready) return;
+    if (this.deaf.early(this.t) || this.ready) return;
     if (FAILED_ITEMS[this.cursor] === 'Leave') return this.leave('Enter');
     this.ready = true; this.play('menu-confirm');
     this.say('Trying again once the other pilot is ready. Escape to leave.');
@@ -119,7 +135,7 @@ export class AfterLevel {
   /** One of two pilots here chooses on the results or the failed screen: what happens takes both. */
   private share(crew: Crew, a: Key, who: number) {
     const failed = isFailed(this.session.world);
-    if (this.t < DEAF) return;
+    if (failed ? this.deaf.early(this.t) : this.t < DEAF) return;
     if (!failed && this.t < COUNT_UP) { this.t = COUNT_UP; return; }
     const s = stepShared(this.choice, 2, a, who);
     if (s.cursor !== this.cursor || s.by !== this.by || s.pick !== undefined) this.play(s.cursor !== this.cursor ? 'menu-move' : 'menu-confirm');
@@ -138,6 +154,7 @@ export class AfterLevel {
   private pairKey(crew: Crew, code: string) {
     const who = whoPressed(crew.seats(), code), a = keyAction(code), failed = isFailed(this.session.world);
     if (this.shop) { const s = shopKey(code); if (s && (who < 0 || who === this.turn)) this.act(s); return; } // the other one waits their turn
+    if (failed && a && this.deaf.early(this.t)) return;
     if (a === 'back') { if (!failed || this.cursor === 0) this.share(crew, 'down', -1); }
     else if (a === 'ok' || (failed && (a === 'up' || a === 'down')) || (!failed && this.t < COUNT_UP)) this.share(crew, a ?? 'left', who);
   }
@@ -148,8 +165,9 @@ export class AfterLevel {
     // Esc asks to leave; on the failed screen it goes to Leave, in the open workshop to Fly on, and a count-up is skipped first
     if (a === 'back' && (this.session.stranded || (this.shop || failed ? this.ready : this.t >= COUNT_UP))) return this.leave('Escape');
     if (failed) {
+      if (a && !this.session.stranded && this.deaf.early(this.t)) return;
       if (a === 'ok') this.choose();
-      else if (a === 'back' && this.t >= DEAF) this.move(1);
+      else if (a === 'back') this.move(1);
       else if ((a === 'up' || a === 'down') && !this.ready) this.move(1 - this.cursor);
       return;
     }
@@ -193,7 +211,7 @@ export class AfterLevel {
   /** The purse of whoever is in the workshop: of two pilots here, each in turn. */
   private get customer() { return this.crew && this.turn ? this.crew.purse : this.purse; }
   private openShop(turn: 0 | 1) {
-    this.turn = turn; this.shop = openFor(this.customer.get()); this.opened = this.t; this.sure = false;
+    this.turn = turn; this.shop = openFor(this.customer.get()); this.shopDeaf.open(this.t); this.sure = false;
     this.say(`${this.crew ? `${this.crew.names[turn]}: ` : ''}Workshop. ${this.shelf(this.shop, this.customer.get())}`);
   }
   /** What a screen reader hears of the workshop, with the customer's own stone key. */
@@ -202,7 +220,7 @@ export class AfterLevel {
   private act(a: ShopAction) {
     if (this.session.stranded) { if (a === 'ok') this.quit(); return; }
     if (this.ready) return;
-    if (this.t - this.opened < DEAF) { if (a === 'ok') this.opened = this.t; return; } // the Enter that opened it, pressed again and again, must not buy or fly on
+    if (this.shopDeaf.early(this.t, a === 'ok')) return; // the Enter that opened it, pressed again and again, must not buy or fly on
     const purse = this.customer, before = purse.get(), s = stepShop(this.shop!, a, before);
     this.shop = s.shop; this.play(shopSound(before, s));
     if (s.purse !== before) { purse.set(s.purse); if (!this.turn) this.session.gear = fitted(s.purse); }

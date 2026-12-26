@@ -7,11 +7,11 @@ import { imageParts, terrainFiles } from './terrain/key';
 
 /** Every picture a level or course draws besides the sprites. */
 export function levelFiles(level: Level, mapFile: string): string[] {
-  const { png, fringe } = terrainFiles(mapFile);
-  return [backdropFile(level.biome), ...[png, fringe].flatMap(f => imageParts(f, level.width).map(p => p.url)), ...decorFiles(level)];
+  const { back, png, fringe } = terrainFiles(mapFile);
+  return [backdropFile(level.biome), ...[back, png, fringe].flatMap(f => f ? imageParts(f, level.width).map(p => p.url) : []), ...decorFiles(level)];
 }
 
-/** Has the pictures of the level on screen and of the one that comes next, and no others: decoded, all levels and courses would take about 1 GB. */
+/** Has the pictures of the level on screen and of the one that comes next, and no others: decoded, all levels and courses would take about 1.4 GB. */
 export class Ahead {
   private has = '';
   constructor(private files: Files, private of: (map: number) => readonly string[]) {}

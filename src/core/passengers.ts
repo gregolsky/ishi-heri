@@ -28,12 +28,12 @@ export const waitX = (w: World, cave: number) => { const c = caveByNumber(w.leve
  * Where someone on foot at their cave heads: their waiting spot, or the nearest place on the pad beside a copter with no seat
  * for them parked over it (or lifting off it), never under it: there its take-off would knock them off, however gently it lifted.
  */
-function standX(w: World, p: Passenger) {
-  const to = waitX(w, p.from), cave = caveByNumber(w.level, p.from), T = w.T, clear = T.copter.drawn / 2 + T.overboard.body.w / 2 + 2;
+export function standX(w: World, p: { from: number; x: number }) {
+  const to = waitX(w, p.from), cave = caveByNumber(w.level, p.from), T = w.T, touch = T.copter.drawn / 2 + T.overboard.body.w / 2, clear = touch + 2;
   const low = (k: Copter) => isAlive(k) && k.y - T.copter.h / 2 < cave.floor && k.y + T.copter.h / 2 > cave.floor - T.overboard.body.h;
-  const full = w.copters.filter(k => low(k) && !seatFree(w, k.id)), under = (x: number) => full.some(k => Math.abs(k.x - x) < clear);
-  if (!under(to)) return to;
-  const beside = full.flatMap(k => [k.x - clear, k.x + clear]).filter(x => x >= cave.x + T.overboard.body.w / 2 && x <= to && !under(x))
+  const full = w.copters.filter(k => low(k) && !seatFree(w, k.id)), under = (x: number, d: number) => full.some(k => Math.abs(k.x - x) < d);
+  if (!under(to, touch)) return to; // the spot itself is clear: the 2 px margin is only for picking a new place
+  const beside = full.flatMap(k => [k.x - clear, k.x + clear]).filter(x => x >= cave.x + T.overboard.body.w / 2 && x <= to && !under(x, clear))
     .sort((a, b) => Math.abs(a - p.x) - Math.abs(b - p.x));
   return beside[0] ?? to; // shortcut: on a pad too short to stand clear of them all they still walk to their spot, under a copter
 }
@@ -120,8 +120,12 @@ function dock(w: World, copter: number, cave: number) {
   if (waiting) { waiting.state = 'boarding'; waiting.copter = copter; }
 }
 
+/** How far left of where they will stand someone lost comes walking home from (never off their pad's left end). */
+export const WALK_IN = 160;
+
 function drop(w: World, p: Passenger) {
-  p.state = 'walking'; p.copter = null; p.back = w.T.fare.respawnDelay;
+  const cave = caveByNumber(w.level, p.from), to = standX(w, { from: p.from, x: waitX(w, p.from) });
+  Object.assign(p, { state: 'walking', copter: null, back: w.T.fare.respawnDelay, x: Math.max(cave.x + w.T.overboard.body.w / 2, to - WALK_IN), y: cave.floor });
   w.events.push({ type: 'passengerLost', passenger: p.id });
 }
 
@@ -160,6 +164,18 @@ function onFoot(w: World, p: Passenger) {
   } else if (p.state === 'entering') p.back -= T.dt;
 }
 
+/**
+ * Lost and coming home: they walk in to where they will stand, arriving as the delay runs out; a copter setting down or leaving
+ * meanwhile only changes their pace (at most 3x walking speed, arriving a little late if need be), never jumps them.
+ */
+function walkHome(w: World, p: Passenger) {
+  const T = w.T, to = standX(w, p);
+  p.back -= T.dt;
+  const pace = Math.min(3 * T.walk.speed, p.back > T.dt ? Math.abs(to - p.x) / p.back : Infinity);
+  p.x = approach(p.x, to, pace * T.dt);
+  if (p.back <= 0 && p.x === to) p.state = 'waiting';
+}
+
 /** Passengers wait at caves, walk to a parked copter, ride, pay at their cave and walk in. */
 export const passengers: System = w => {
   if (w.done) return; // nobody is delivered behind the results, and a guest joining there must not reopen the level
@@ -167,7 +183,7 @@ export const passengers: System = w => {
   openFares(w);
   const calmed = w.copters.some(c => using(c, tuningOf(w, c.id), 'whistle')); // nobody on foot loses patience
   for (const p of w.passengers) {
-    if (p.state === 'walking') { if ((p.back -= T.dt) <= 0) Object.assign(p, { state: 'waiting', x: waitX(w, p.from), y: caveByNumber(w.level, p.from).floor }); continue; }
+    if (p.state === 'walking') { walkHome(w, p); continue; }
     if (!isLeaving(p) && flooded(w, p.to)) p.to = dryCave(w, p.to, p.from) ?? p.to;
     if (FLOODABLE.includes(p.state) && inWater({ x: p.x, y: p.y - 1 }, waterNow(w.level, w.t))) Object.assign(p, { state: 'swimming', copter: null, vx: 0, vy: 0, air: breath(w) });
     if (p.state === 'waiting' || p.state === 'boarding') { const c = toucher(w, p); if (c) knock(w, p, c); }
