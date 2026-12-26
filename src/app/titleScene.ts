@@ -11,7 +11,8 @@ import { WaterPainter } from './terrain/water';
 import { drawGlyph } from './glyphs';
 import { pilotSprite } from './look';
 import { PAD_ACTIONS, type Setup } from './gamepad';
-import { CONTROLS, CREDIT_LINES, EITHER_SIDE, itemLabels, itemRects, LAYOUT, padLines, PILOT_NAMES, PILOTS, pilotX, type Screen } from './menu';
+import { plate, using } from './using';
+import { BACK, CONTROLS, CONTROLS_TOUCH, CREDIT_LINES, EITHER_SIDE, goesBack, itemLabels, itemRects, LAYOUT, padLines, PILOT_NAMES, PILOTS, pilotX, type Screen } from './menu';
 import { MARKS } from './pilotMarks';
 import type { Rect } from '../core/geom';
 import { caps, stoneKey } from './seats';
@@ -79,9 +80,11 @@ export const hop = (t: number) => Math.round(Math.abs(Math.sin(t * 5)) * 10);
 
 /** The board under each screen's texts: [top, bottom, width]. Solid, so that nothing of the level behind runs into a word; the level shows all around it. */
 const BOARDS: Record<Screen['s'], [number, number, number]> = { title: [214, 484, 580], course: [200, 482, 580], race: [200, 408, 580], pair: [146, 486, 952], pilot: [146, 442, 740], host: [156, 480, 580], join: [156, 380, 580], code: [156, 380, 580], controls: [156, 489, 936], sound: [156, 489, 936], pad: [156, 476, 780] };
+/** Wider under tiles for a finger. */
+const WIDE: Partial<Record<Screen['s'], number>> = { title: 760, race: 760, course: 936 };
 /** All boards of a screen: the title's, its own (wider for a long message), and the hint row's. */
 export function boards(sc: Screen, message: string, hint: string): Rect[] {
-  const [top, bottom, least] = BOARDS[sc.s], mid = (w: number, y: number, h: number): Rect => ({ x: W / 2 - w / 2, y, w, h });
+  const [top, bottom, narrow] = BOARDS[sc.s], least = using.touch ? Math.max(narrow, WIDE[sc.s] ?? 0) : narrow, mid = (w: number, y: number, h: number): Rect => ({ x: W / 2 - w / 2, y, w, h });
   return [mid(380, 20, 124), mid(Math.max(least, textWidth(message, 2) + 48), top, bottom - top), mid(Math.min(952, textWidth(hint, 2) + 40), 490, 34)];
 }
 function board(g: CanvasRenderingContext2D, r: Rect) {
@@ -132,6 +135,7 @@ export class TitleScene {
     drawText(g, low, W / 2, 500, 2, sc.s === 'title' && note ? GOLD : DIM);
     drawText(g, 'Ishi-heri', W / 2, 34, 6, STONE);
     drawText(g, 'Flying Taxi!', W / 2, 92, 4, WOOD);
+    if (goesBack(sc)) { plate(g, BACK); drawText(g, 'Back', BACK.x + BACK.w / 2, BACK.y + 32, 3, PLAIN); }
     switch (sc.s) {
       case 'title': this.items(g, sc, sc.cursor, t); break;
       case 'course': case 'race':
@@ -185,6 +189,7 @@ export class TitleScene {
   private items(g: CanvasRenderingContext2D, sc: Screen, cursor: number, t: number) {
     const labels = itemLabels(sc);
     itemRects(sc).forEach((r, i) => {
+      if (using.touch) { if (r.w) { const px = textWidth(labels[i]!, LAYOUT.px) > r.w - 24 ? 2 : LAYOUT.px; plate(g, r); drawText(g, labels[i]!, r.x + r.w / 2, r.y + (r.h - textHeight(px)) / 2, px, PLAIN); } return; }
       const on = i === cursor, y = r.y + LAYOUT.pad;
       if (on) {
         g.fillStyle = 'rgba(20, 12, 28, 0.55)'; g.fillRect(r.x - 40, r.y, r.w + 80, r.h);
@@ -276,6 +281,10 @@ export class TitleScene {
   private controls(g: CanvasRenderingContext2D, sc: Screen, cursor: number, t: number) {
     const [what, left, right] = CONTROL_X;
     drawText(g, 'Controls', what, 170, 3, GOLD, 'left');
+    if (using.touch) {
+      CONTROLS_TOUCH.forEach(([label, how], i) => { drawText(g, label, what, 204 + i * 31, 3, DIM, 'left'); drawText(g, how, 500, 204 + i * 31, 3, PLAIN, 'left'); });
+      return this.items(g, sc, cursor, t);
+    }
     drawText(g, 'Left pilot', left, 170, 3, GOLD, 'left');
     drawText(g, 'Right pilot', right, 170, 3, GOLD, 'left');
     CONTROLS.forEach((row, i) => row.forEach((text, k) => drawText(g, text, CONTROL_X[k]!, 204 + i * 30, 3, k ? PLAIN : DIM, 'left')));
@@ -290,8 +299,14 @@ const CHOOSE = 'Up/Down: move · Enter: choose';
 export const WAKE = `${CHOOSE} · Gamepad: press a button`;
 /** The title's note for a pad the browser knows. */
 export const PAD_READY = 'Gamepad: d-pad or stick flies · A: stone, choose · B: gear · Start: menu';
+/** The same with touch. */
+export const TOUCH_HINT: Record<Screen['s'], string> = {
+  title: 'Tap to choose', course: 'Tap to choose', race: 'Tap to choose', pilot: 'Tap a pilot to fly', pair: 'This needs two keyboards or gamepads', host: 'Tell your friend the code',
+  join: 'Type the code, then tap Join', code: 'Type the word, then tap Go', controls: 'The buttons show in flight', sound: 'Tap to change', pad: 'The gamepad answers here',
+};
 /** The row at the bottom: the keys, or on the title screen a `note`. */
 export function hintOf(sc: Screen, note = ''): string {
+  if (using.touch) return (sc.s === 'title' && note) || TOUCH_HINT[sc.s];
   switch (sc.s) {
     case 'title': return note || WAKE;
     case 'course': case 'race': return `${CHOOSE} · Esc: back`;

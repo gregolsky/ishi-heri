@@ -2,6 +2,7 @@ import type { Rect } from '../core/geom';
 import { MARKS } from './pilotMarks';
 import { Layer } from './layer';
 import { drawText, PLAIN, STONE, textWidth } from './pixelFont';
+import { using } from './using';
 
 /** Full-screen cards over the game: the level's title card (the results after it are results.ts). */
 
@@ -24,13 +25,14 @@ export function drawTitleCard(g: CanvasRenderingContext2D, heading: string, name
 }
 
 /** Shown to a guest whose host has gone, over the frozen game. */
-export const HOST_LEFT = ['The host has left', 'Enter: back to the title'] as const;
+export const hostLeft = () => ['The host has left', `${using.touch ? 'Tap' : 'Enter'}: back to the title`] as const;
 const goodbye = new Layer();
 export function drawHostLeft(g: CanvasRenderingContext2D) {
-  goodbye.draw(g, 'host left', own => {
+  const [left, home] = hostLeft();
+  goodbye.draw(g, home, own => {
     own.fillStyle = SHADE; own.fillRect(0, 0, W, H);
-    drawText(own, HOST_LEFT[0], W / 2, 210, 5, STONE);
-    drawText(own, HOST_LEFT[1], W / 2, 290, 3, PLAIN);
+    drawText(own, left, W / 2, 210, 5, STONE);
+    drawText(own, home, W / 2, 290, 3, PLAIN);
   });
 }
 

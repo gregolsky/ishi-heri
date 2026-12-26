@@ -2,15 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://bucket.coracle.social wss://relay.nostrhub.fr wss://yabu.me wss://relay.primal.net wss://nostrelay.circum.space wss://relay.snort.social; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Ishi-heri Flying Taxi!</title>
   <meta name="description" content="Fly a stone-age pedal-copter taxi: pick passengers up, set them down gently and earn gold nuggets. Alone, two at one computer, or online with a friend. Free, in the browser.">
+  <meta name="theme-color" content="#110d18">
   <link rel="icon" type="image/png" href="./icon.png">
+  <link rel="apple-touch-icon" href="./icon-512.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <style>
     html, body { margin: 0; height: 100%; background: #110d18; color: #eee; font: 16px monospace; }
     body { display: grid; place-items: center; }
-    #stage { position: relative; width: min(100vw, 177.78vh); container-type: inline-size; }
+    #stage { position: relative; width: min(100vw, 177.78vh); width: min(100vw, 177.78dvh); container-type: inline-size; }
     #game { position: relative; display: block; width: 100%; image-rendering: pixelated; }
     /* Under the game canvas: the biome backdrop (src/app/backdrop.ts). Same size, same scaling. */
     #back { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
@@ -25,6 +28,19 @@
     #loading { position: absolute; inset: 0; background: #110d18; }
     #loading svg { display: block; width: 100%; height: 100%; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    /* On a phone or tablet the page itself never moves, zooms or marks text: every finger is the game's. */
+    @media (pointer: coarse) {
+      html, body { position: fixed; inset: 0; height: 100dvh; overflow: hidden; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+      #join-box input { user-select: text; -webkit-user-select: text; }
+      /* Taller for a finger than what is drawn under them. */
+      #join-box input, #join-box button { top: 24.9cqw; height: 8.7cqw; }
+      #join-box input:focus-visible { outline: none; } /* its drawn cursor shows it */
+    }
+    /* The buttons (src/app/touch.ts); its padding only tells them what a notch takes. */
+    #touch { position: fixed; inset: 0; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    #touch canvas { position: absolute; image-rendering: pixelated; }
+    #turn { position: fixed; inset: 0; background: #110d18; }
+    #turn svg { display: block; width: 100%; height: 100%; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -33,7 +49,7 @@
     <canvas id="back" width="960" height="540" aria-hidden="true"></canvas>
     <canvas id="game" width="960" height="540" aria-describedby="menu-say"></canvas>
     <div id="join-box" hidden>
-      <input id="code" maxlength="9" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false">
+      <input id="code" maxlength="9" placeholder="CODE" aria-label="Room code" autocomplete="off" autocapitalize="characters" autocorrect="off" enterkeyhint="go" spellcheck="false">
       <button id="join">Join</button>
     </div>
     <!-- Up from the first moment, before any script or picture: src/app/loading.ts. The title is in the game's letters (its `letters`). -->
@@ -46,6 +62,14 @@
         <path id="load-say" fill="#ffffff"/>
       </svg>
     </div>
+  </div>
+  <div id="touch" aria-hidden="true" hidden></div>
+  <div id="turn" hidden>
+    <svg viewBox="0 0 320 320" shape-rendering="crispEdges" role="img" aria-label="Turn your phone sideways">
+      <path fill="#4a3840" d="M136 60h48v88h-48z"/><path fill="#241a1c" d="M140 68h40v72h-40z"/>
+      <path fill="#d8c8a8" d="M104 168h112v64h-112z"/><path fill="#6a2c55" d="M116 174h88v52h-88z"/><path fill="#f0a656" d="M116 208h88v18h-88z"/>
+      <path id="turn-say" fill="#ffe890"/>
+    </svg>
   </div>
   <p id="menu-say" class="sr" aria-live="polite"></p>
   <div id="code-banner" class="sr"></div>

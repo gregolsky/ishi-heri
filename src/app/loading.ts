@@ -1,7 +1,8 @@
 import type { State } from './files';
 import { inkCells, textHeight, textWidth } from './pixelFont';
+import { using } from './using';
 
-export const FAILED_TEXT = ['Some pictures did not arrive', 'Press Enter to try again'];
+export const failedText = () => ['Some pictures did not arrive', using.touch ? 'Tap to try again' : 'Press Enter to try again'];
 /** A wait shorter than this (ms) shows no loading screen, which would only flash. The wait itself is never made longer. */
 export const BRIEF = 150;
 /** The bar's length (canvas px); index.html frames it. */
@@ -46,7 +47,7 @@ export class LoadingScreen {
   private fail(on: boolean) {
     if (on === this.failed) return;
     this.failed = on;
-    this.find('load-say').setAttribute('d', on ? FAILED_TEXT.map((l, i) => letters(l, 480, 380 + i * 30, 2)).join('') : '');
-    this.say(on ? `${FAILED_TEXT.join('. ')}.` : '');
+    this.find('load-say').setAttribute('d', on ? failedText().map((l, i) => letters(l, 480, 380 + i * 30, 2)).join('') : '');
+    this.say(on ? `${failedText().join('. ')}.` : '');
   }
 }

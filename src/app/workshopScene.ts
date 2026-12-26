@@ -7,7 +7,8 @@ import { drawPixels } from './pixelArt';
 import { SHOWN_2 } from './pilotMarks';
 import { drawText, PLAIN, STONE, textWidth, type TextStyle } from './pixelFont';
 import type { SpriteRenderer } from './spriteRender';
-import { bars, BUTTONS, chosen, onShelf, slotRect, type Button, type Shop } from './workshop';
+import { plate, using } from './using';
+import { bars, buttons, chosen, onShelf, slotRect, type Button, type Shop } from './workshop';
 
 /** Draws the workshop on the game canvas: the copter in the cave, the shelves, and the slab with the chosen upgrade. */
 
@@ -31,7 +32,7 @@ export class WorkshopScene {
     this.cave.draw(g, 'cave', paintCave);
     this.fire(g, t);
     this.copter(g, v.purse, w, ownId, sprites);
-    this.counter.draw(g, JSON.stringify(v), own => this.paintCounter(own, v, w));
+    this.counter.draw(g, JSON.stringify([v, using.touch]), own => this.paintCounter(own, v, w));
   }
 
   /** Everything in front that changes only with a key press: shelves, slab and purse. */
@@ -43,7 +44,7 @@ export class WorkshopScene {
       g.fillStyle = '#241a1c'; g.fillRect(526, y + h, 418, 20);
       g.fillStyle = '#8a5430'; g.fillRect(528, y + h + 2, 414, 14);
       g.fillStyle = '#5a3420'; g.fillRect(528, y + h + 16, 414, 2);
-      drawText(g, name === 'Gear' ? 'Gear key: Shift. One at a time' : name, 538, y + h + 2, 2, PLAIN, 'left');
+      drawText(g, name === 'Gear' ? (using.touch ? 'Gear button: one at a time' : 'Gear key: Shift. One at a time') : name, 538, y + h + 2, 2, PLAIN, 'left');
       onShelf(row).forEach((_, col) => this.slot(g, v, row, col));
     });
     this.slab(g, v, w);
@@ -101,7 +102,14 @@ export class WorkshopScene {
     if (price !== null) this.bar(g, 'Next', next, 500, '#7ac860');
     if (v.shop.note) drawText(g, v.shop.note, 690 - textWidth(v.shop.note, 2), 456, 2, GOLD, 'left');
     if (v.wait) { v.wait.split('\n').forEach((l, i) => drawText(g, l, 824, 430 + i * 24, 2, PLAIN)); return; }
-    const swap = !!equip(v.purse, u), ok = v.ok ?? 'Enter';
+    const swap = !!equip(v.purse, u);
+    if (using.touch) {
+      this.button(g, 'buy', swap ? 'Use it' : price === null ? (isActive(u.id) ? 'In use' : 'Fully fitted') : `Buy ${price}`, swap || (price !== null && price <= v.purse.nuggets));
+      this.button(g, 'sell', n ? `Sell ${u.prices[n - 1]}` : 'Sell', n > 0);
+      this.button(g, 'fly', 'Fly on', true);
+      return;
+    }
+    const ok = v.ok ?? 'Enter';
     this.button(g, 'buy', swap ? `${ok}: use it` : price === null ? (isActive(u.id) ? 'In use' : 'Fully fitted') : `${ok}: buy ${price}`, swap || (price !== null && price <= v.purse.nuggets));
     this.button(g, 'sell', `${v.ok === 'Stone' ? 'Gear' : 'X'}: sell${n ? ` ${u.prices[n - 1]}` : ''}`, n > 0);
     this.button(g, 'fly', v.fly ?? 'Fly on', true, v.shop.flying);
@@ -115,7 +123,8 @@ export class WorkshopScene {
   }
 
   private button(g: CanvasRenderingContext2D, b: Button, label: string, live: boolean, focus = false) {
-    const r = BUTTONS[b];
+    const r = buttons()[b];
+    if (using.touch && live) { plate(g, r); drawText(g, label, r.x + r.w / 2, r.y + (r.h - 14) / 2, 2, PLAIN); return; }
     g.fillStyle = focus ? '#ffe890' : '#241a1c'; g.fillRect(r.x, r.y, r.w, r.h);
     g.fillStyle = live ? '#7a4a30' : '#40323a'; g.fillRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
     drawText(g, focus ? `> ${label}` : label, r.x + r.w / 2, r.y + (r.h - 14) / 2, 2, focus ? GOLD : live ? PLAIN : DIM);

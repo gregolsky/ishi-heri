@@ -160,6 +160,20 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **Space is the stone key.** Pick up, drop, throw: leaning while pressing throws it that way at the copter's speed plus
   180 px/s, with a small toss up (defaults); no lean drops it. The guest sends its lean with the key.
 
+## Touch (src/app/touch.ts, src/app/using.ts)
+- **Buttons are keys.** Like gamepads, they send key events of their own (`TouchUp`, `TouchMenu`, …; `TOUCH_SET` in keyboard.ts), so core,
+  levels, network and pause know nothing of them. `layout` (where) and `Fingers` (which finger is on what) are pure; `Touch` puts them on the page.
+- **Places** come from the page's size, the safe area and the picture, read when they change, never from a phone's model. From the bottom
+  corners inwards, so mostly on the strips beside the picture; over it half see-through. Never on the level's text, stamina, riders or map.
+  Clouds and hints keep clear of what lies on the picture. Defaults: buttons 16 % of the height, 52 to 72 CSS px; the pedal 1.6 times that.
+- **Fingers.** Left and right, pedal and down: a thumb slides between the two. Stone, gear and menu count only where a finger comes
+  down, so a slip never drops the stone. Cancel, blur, a hidden page, a resize and any screen but the flight let go of everything.
+- **When.** `using.touch`: from the start where the main pointer is coarse (a phone, not a laptop with a touch screen), else after a tap; off
+  at the first game key, pad press or mouse click. It also picks the words (tap, not Enter) and the tiles menus are tapped on. Two at one
+  computer is not offered then.
+- **Interruptions.** Alone, a hidden page, portrait or leaving full screen opens the pause menu. Online nothing changes: a hidden page stops
+  drawing and with it that side's game; the other side is told after 3 s (NET.away). In flight the screen is kept awake where the browser can.
+
 ## Nuggets, results and workshop, 2026-12-22 ("default" marks a number open to tuning)
 - **Pay.** One rule, `core/fare.ts` `payment`: 100 goodwill is 10 nuggets, one lost per 5 s of waiting or riding (from the pad on),
   1 per hard landing with them aboard, 2 when knocked onto their own ledge; the least is 2. Rescued from water: half. A perfect landing

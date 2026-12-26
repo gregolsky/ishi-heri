@@ -11,7 +11,7 @@ export function seatsFor(pads: readonly number[]): Seats {
   const [a, b] = [...pads].sort();
   return a === undefined ? [[0], [1]] : b === undefined ? [[0, 1], [a]] : [[a], [b]];
 }
-const isPad = (set: number) => set > 1;
+const isPad = (set: number) => set === 2 || set === 3;
 const setOf = (code: string) => code === 'NumpadEnter' ? 1 : code === 'Pad0Menu' ? 2 : code === 'Pad1Menu' ? 3 : ALL_SETS.findIndex(s => Object.values(s).includes(code));
 
 /** Whose key it is: 0, 1, or -1 for nobody's own (Esc, X). */

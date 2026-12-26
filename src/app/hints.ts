@@ -1,10 +1,15 @@
 import { copterById, type World } from '../core/world';
+import { using } from './using';
 
 /** Help over the first flight: how to fly until the first take-off, and the stone key the first time the pilot parks by the stone. */
 
 /** Both key sets work for a pilot alone on their computer, in co-op too. */
 export const FLY_HINT = ['Hold Up or W to fly', 'Left, Right or A, D to lean'];
 export const STONE_HINT = ['Space or Enter: pick up the stone', 'drop it on the tree for a fruit'];
+
+/** The same with the buttons on a touch screen. */
+export const FLY_TOUCH = ['Hold the big button to fly', 'Arrows to lean: slide your thumb'];
+export const STONE_TOUCH = ['Stone button: pick up the stone', 'drop it on the tree for a fruit'];
 
 /** What an empty bar asks for: true in every level and race, for any keys or pad. */
 export const REST_HINT = ['Worn out! Land or float', 'and stop pedalling to rest'];
@@ -51,6 +56,6 @@ export class Hints {
     const by = c.ground && !!s?.resting && Math.abs(c.x - s.x) < T.copter.w / 2 + T.stone.grabReach && Math.abs(s.y + T.stone.h / 2 - c.y - T.copter.h / 2) < 8;
     if (by && this.stone === 'new') this.stone = 'showing';
     if (!by && this.stone === 'showing') this.stone = 'done';
-    return this.stone === 'showing' ? STONE_HINT : first && !this.flew ? FLY_HINT : null;
+    return this.stone === 'showing' ? (using.touch ? STONE_TOUCH : STONE_HINT) : first && !this.flew ? (using.touch ? FLY_TOUCH : FLY_HINT) : null;
   }
 }

@@ -4,6 +4,7 @@ import { fmtTime } from './cards';
 import { Layer } from './layer';
 import { drawAmount, GOLD, NUGGET_W } from './nuggets';
 import { drawPixels } from './pixelArt';
+import { plate, using } from './using';
 import { drawText, PLAIN, STONE, textWidth, type TextStyle } from './pixelFont';
 
 /** The results screen after a cleared level: what each pilot did and earned, counted up. */
@@ -47,11 +48,14 @@ const ROCK = ['..sss..', '.sssss.', 'sssssSs', 'ssssSSS', '.SSSSS.'];
 
 export interface Results { levelNo: number; name: string; stats: Stats; ownId: number; /** The run's fares: the level's list once per copter. */ fares: number; T: Tuning; purse: number; nextCode: string | null; /** Esc was pressed once. */ sure: boolean; /** Two pilots on one computer. */ pair?: { names: readonly [string, string]; purses: readonly [number, number]; foot: string } }
 
+/** The two ways on, for a finger: beside the level's word. */
+export const RESULT_TILES = { leave: { x: 66, y: 422, w: 290, h: 80 }, on: { x: 604, y: 422, w: 290, h: 80 } } as const;
+
 const card = new Layer();
 /** `t`: seconds since the screen came up; the count moves ten times a second, and the card is repainted only then. */
 export function drawResults(g: CanvasRenderingContext2D, r: Results, t: number) {
   const step = Math.min(COUNT_UP, Math.floor(t * 10) / 10), { T: _, ...shown } = r;
-  card.draw(g, JSON.stringify([shown, step]), own => paintResults(own, r, step));
+  card.draw(g, JSON.stringify([shown, step, using.touch]), own => paintResults(own, r, step));
 }
 
 function paintResults(g: CanvasRenderingContext2D, r: Results, t: number) {
@@ -89,7 +93,13 @@ function paintResults(g: CanvasRenderingContext2D, r: Results, t: number) {
   levelLines(r.stats, r.fares).forEach((l, i) => drawText(g, l, W / 2, 366 + i * 20, 2, i === 2 ? LOSS : PLAIN));
   if (r.nextCode) {
     drawText(g, r.nextCode, W / 2, 426, 5, STONE);
-    drawText(g, 'Remember this word to come back.', W / 2, 472, 2, PLAIN);
+    drawText(g, 'Remember this word to come back.', W / 2, using.touch ? 507 : 472, 2, PLAIN);
   } else drawText(g, 'The end! Thanks for flying.', W / 2, 440, 3, GOLD);
+  if (using.touch) {
+    if (t < COUNT_UP) return drawText(g, 'Tap: skip', W / 2, 480, 2, DIM);
+    const { leave, on } = RESULT_TILES;
+    for (const [at, label] of r.nextCode ? [[leave, r.sure ? 'Really leave?' : 'Leave'], [on, 'Workshop']] as const : [[on, 'To the title']] as const) { plate(g, at); drawText(g, label, at.x + at.w / 2, at.y + 30, 3, PLAIN); }
+    return;
+  }
   drawText(g, t < COUNT_UP ? 'Any key: skip' : r.pair ? r.pair.foot : r.nextCode ? `Enter: to the workshop   ${r.sure ? 'Leave? Esc again' : 'Esc: leave'}` : 'Enter: back to the title', W / 2, 500, 2, DIM);
 }

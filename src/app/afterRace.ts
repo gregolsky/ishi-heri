@@ -1,11 +1,12 @@
 import { placeOf, standings } from '../core/race';
 import type { World } from '../core/world';
 import type { Session } from '../net/session';
-import { Deaf } from './afterLevel';
+import { Deaf, leaveWords } from './afterLevel';
 import { Layer } from './layer';
 import { keyAction, type Key } from './menu';
 import { GOLD } from './nuggets';
-import { drawItems, itemAt, SURE } from './pause';
+import { drawItems, itemAt, sureText } from './pause';
+import { using, within } from './using';
 import { drawText, PLAIN, STONE, textWidth, type TextStyle } from './pixelFont';
 import { lateNote, ordinal, raceTime } from './raceHud';
 import type { TimesStore } from './raceTimes';
@@ -14,6 +15,8 @@ import { asked, MOUSE, stepShared, whoPressed, type Crew, type Shared } from './
 /** After a race: who came in when, the best time here, and a rematch or the title. */
 
 const ITEMS = ['Race again', 'Leave'] as const;
+/** Where the waiting line is, for a finger. */
+const WAIT = { x: 184, y: 240, w: 592, h: 90 };
 const W = 960, H = 540, DIM: TextStyle = { fill: '#b8a8c8', outline: '#241a1c' };
 
 /** `names`: of two racers on one computer. */
@@ -88,7 +91,7 @@ export class AfterRace {
     if (s.pick === undefined) return this.say(`${this.labels()[this.cursor]}.`);
     if (ITEMS[s.pick] === 'Leave') this.quit(); else this.session.ready({}, {});
   }
-  private labels() { return this.crew ? asked(ITEMS, this.choice, this.crew.seats()) : [ITEMS[0], this.sure ? SURE : ITEMS[1]]; }
+  private labels() { return this.crew ? asked(ITEMS, this.choice, this.crew.seats()) : [ITEMS[0], this.sure ? sureText() : ITEMS[1]]; }
 
   key(code: string) {
     const a = keyAction(code);
@@ -107,6 +110,7 @@ export class AfterRace {
   }
 
   click(x: number, y: number) {
+    if (using.touch && this.ready && !this.session.stranded) { if (within(WAIT, x, y)) this.leave('Tap'); return; }
     const i = this.session.stranded ? 0 : itemAt(ITEMS, x, y);
     if (i === null) return;
     if (this.crew) { if (i !== this.cursor) this.share('down', MOUSE); return this.share('ok', MOUSE); }
@@ -118,8 +122,8 @@ export class AfterRace {
     const s = this.session, w = s.world, rows = raceRows(w, s.ownId, this.crew?.names), best = this.best().slice(0, -1);
     if (!this.covers) { this.kept = w; this.behind = new Layer(); }
     this.behind.keep(g);
-    const wait = s.stranded ? 'The host has left. Enter: title' : this.ready ? `Waiting for the other pilot... ${this.sure ? 'Leave? Esc again' : 'Esc: leave'}` : null;
-    this.panel.draw(g, JSON.stringify([w.level.name, rows, best, wait, this.cursor, this.labels()]), own => this.paint(own, w.level.name, rows, best, wait));
+    const wait = s.stranded ? `The host has left. ${using.touch ? 'Tap' : 'Enter'}: title` : this.ready ? `Waiting for the other pilot... ${leaveWords(this.sure)}` : null;
+    this.panel.draw(g, JSON.stringify([w.level.name, rows, best, wait, this.cursor, this.labels(), using.touch]), own => this.paint(own, w.level.name, rows, best, wait));
   }
 
   private paint(g: CanvasRenderingContext2D, course: string, rows: ReturnType<typeof raceRows>, best: string, wait: string | null) {

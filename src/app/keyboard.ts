@@ -13,8 +13,10 @@ export const KEY_SETS: readonly [KeySet, KeySet] = [
 
 /** The keys the first and second gamepad press (gamepad.ts). */
 const padSet = (n: 0 | 1): KeySet => ({ up: `Pad${n}Up`, left: `Pad${n}Left`, right: `Pad${n}Right`, down: `Pad${n}Down`, drop: `Pad${n}Drop`, useGear: `Pad${n}Gear` });
-/** Every way to fly: the two sides of the keyboard, then two gamepads. */
-export const ALL_SETS: readonly KeySet[] = [...KEY_SETS, padSet(0), padSet(1)];
+/** The keys the buttons on a touch screen press (touch.ts). */
+export const TOUCH_SET: KeySet = { up: 'TouchUp', left: 'TouchLeft', right: 'TouchRight', down: 'TouchDown', drop: 'TouchDrop', useGear: 'TouchGear' };
+/** Every way to fly: the two sides of the keyboard, then two gamepads, then touch. */
+export const ALL_SETS: readonly KeySet[] = [...KEY_SETS, padSet(0), padSet(1), TOUCH_SET];
 
 /** What the page needs to know of a key press. */
 export type Press = Pick<KeyboardEvent, 'code' | 'repeat' | 'ctrlKey' | 'metaKey'>;

@@ -7,6 +7,7 @@ import { seatsFor, stoneKey, takeSeat, whoPressed, type Seats } from './seats';
 import type { VolumeStep } from './sound';
 import { CREDITS } from './soundData';
 import { textHeight, textWidth } from './pixelFont';
+import { tiles, using, within } from './using';
 
 /** The title menu as a pure state machine: screens, the actions that move between them, and the effects main.ts carries out. */
 
@@ -30,6 +31,11 @@ export const NEEDS_HTTPS = 'Co-op needs https or localhost; this page is plain h
 export const CONTROLS: readonly [what: string, left: string, right: string][] = [
   ['Pedal', 'W', 'Up'], ['Lean', 'A D', 'Left Right'], ['Unwind: drop faster', 'S', 'Down'], ['Stone: take, drop, throw', 'Space', 'Enter'],
   ['Use workshop gear', 'Left Shift', 'Right Shift'], ['Menu', 'Esc', 'Esc'],
+];
+/** The same with the buttons on a touch screen. */
+export const CONTROLS_TOUCH: readonly [what: string, how: string][] = [
+  ['Pedal', 'Big button, right thumb'], ['Lean', 'Arrows, left thumb'], ['Unwind: drop faster', 'Down arrow'], ['Stone: take, drop, throw', 'Stone button'],
+  ['Use workshop gear', 'Button with its picture'], ['Menu', 'Two bars at the top'],
 ];
 export const EITHER_SIDE = 'Alone, use either side or both';
 export const CONTROLS_ITEMS = ['Back', 'Set up a gamepad', 'Sound'];
@@ -91,7 +97,7 @@ export function keyAction(code: string): Key | null {
   if (ALL_SETS.some(s => s.left === code)) return 'left';
   if (ALL_SETS.some(s => s.right === code)) return 'right';
   if (code === 'NumpadEnter' || ALL_SETS.some(s => s.drop === code)) return 'ok';
-  if (code === 'Escape' || code === 'Pad0Menu' || code === 'Pad1Menu') return 'back';
+  if (code === 'Escape' || code === 'Pad0Menu' || code === 'Pad1Menu' || code === 'TouchMenu') return 'back';
   return null;
 }
 
@@ -215,6 +221,22 @@ export const LAYOUT = {
   hostItemY: 440, backY: 390, sound: [[480, 240], [270, 285], [270, 322], [690, 285], [690, 322], [480, 367]] as const,
 };
 
+/** Where a finger goes back: beside the game's name, where the screen has no such item. */
+export const BACK: Rect = { x: 14, y: 22, w: 170, h: 84 };
+export const goesBack = (sc: Screen) => using.touch && sc.s !== 'title' && !itemLabels(sc).includes('Back');
+/** The items as tiles for a finger; two at one computer need two keyboards or pads, so touch does without that one (no size). */
+function touchRects(sc: Screen, n: number): Rect[] {
+  const some = (items: readonly { go: string }[], cols: number, box: Rect) => { const at = tiles(items.filter(i => i.go !== 'pair').length, cols, box); return items.map(i => i.go === 'pair' ? { x: 0, y: 0, w: 0, h: 0 } : at.shift()!); };
+  switch (sc.s) {
+    case 'title': return some(TITLE_ITEMS, 2, { x: 112, y: 224, w: 736, h: 250 });
+    case 'race': return some(RACE_ITEMS, 2, { x: 112, y: 250, w: 736, h: 110 });
+    case 'course': return tiles(n, 3, { x: 22, y: 250, w: 916, h: 190 });
+    case 'controls': return tiles(n, 3, { x: 22, y: 396, w: 916, h: 84 });
+    case 'sound': { const at = tiles(n, 3, { x: 22, y: 212, w: 916, h: 180 }); return [0, 1, 2, 4, 5, 3].map(i => at[i]!); } // a row for each volume
+    default: return tiles(n, 1, { x: 320, y: 390, w: 320, h: 80 }); // the host's one
+  }
+}
+
 const textRect = (label: string, y: number, x = 480): Rect => {
   const { px, pad } = LAYOUT, w = textWidth(label, px) + 2 * pad;
   return { x: x - w / 2, y: y - pad, w, h: textHeight(px) + 2 * pad };
@@ -238,6 +260,7 @@ export function itemLabels(sc: Screen): string[] {
 export function itemRects(sc: Screen): Rect[] {
   const L = LAYOUT, labels = itemLabels(sc);
   if (sc.s === 'pilot') return labels.map((_, i) => ({ x: pilotX(i) - L.pilotW / 2, y: L.pilotFeet - L.pilotH, w: L.pilotW, h: L.pilotH + 40 }));
+  if (using.touch && labels.length) return touchRects(sc, labels.length);
   if (sc.s === 'host') return [textRect(labels[0]!, L.hostItemY)];
   if (sc.s === 'controls') return labels.map((l, i) => textRect(l, L.backY + i * L.dy));
   if (sc.s === 'sound') return labels.map((l, i) => textRect(l, L.sound[i]![1], L.sound[i]![0]));
@@ -246,7 +269,7 @@ export function itemRects(sc: Screen): Rect[] {
 
 /** The item under a point in canvas pixels, or null. */
 export function hitItem(sc: Screen, x: number, y: number): number | null {
-  const i = itemRects(sc).findIndex(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  const i = itemRects(sc).findIndex(r => within(r, x, y));
   return i < 0 ? null : i;
 }
 
@@ -261,7 +284,7 @@ export function describe(sc: Screen): string {
     case 'host': return `Room code ${[...sc.code].join(' ')}. Waiting for player 2. Enter starts alone, Escape goes back.`;
     case 'join': return sc.connecting ? `Connecting to room ${[...sc.connecting].join(' ')}... Escape to leave.` : sc.error ?? `Type the ${ROOM_CODE_LENGTH}-character room code and press Enter.`;
     case 'code': return sc.error ?? 'Type a level word and press Enter.';
-    case 'controls': return `Controls. ${CONTROLS.map(([what, left, right]) => `${what}: ${left === right ? left : `${left} or ${right}`}`).join('. ')}. ${EITHER_SIDE}. Escape goes back. ${CONTROLS_ITEMS[sc.cursor]}, ${sc.cursor + 1} of ${CONTROLS_ITEMS.length}.`;
+    case 'controls': return using.touch ? `Controls. ${CONTROLS_TOUCH.map(row => row.join(': ')).join('. ')}.` : `Controls. ${CONTROLS.map(([what, left, right]) => `${what}: ${left === right ? left : `${left} or ${right}`}`).join('. ')}. ${EITHER_SIDE}. Escape goes back. ${CONTROLS_ITEMS[sc.cursor]}, ${sc.cursor + 1} of ${CONTROLS_ITEMS.length}.`;
     case 'sound': return `Sound. ${SOUND_ITEMS[sc.cursor]}, ${sc.cursor + 1} of ${SOUND_ITEMS.length}. Up and Down to move, Enter to choose, Left and Right for softer and louder, M anywhere for on and off, Escape to go back. Credits: ${CREDIT_LINES.join('. ')}.`;
     case 'pad': return `${padLines(sc.setup).join(' ')} Escape goes back.`;
   }

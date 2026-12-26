@@ -12,14 +12,19 @@ import { itemAt } from './pause';
 import type { PurseStore } from './purse';
 import { shopSound } from './cues';
 import type { Sound } from './soundData';
-import { COUNT_UP, drawResults } from './results';
+import { COUNT_UP, drawResults, RESULT_TILES } from './results';
+import { using, within } from './using';
 import { asked, missing, MOUSE, stepShared, stoneKey, whoPressed, type Crew, type Shared } from './seats';
 import type { SpriteRenderer } from './spriteRender';
-import { describeShop, openFor, shopHit, shopKey, stepShop, type Shop, type ShopAction } from './workshop';
+import { describeShop, openFor, SHOP_WAIT, shopHit, shopKey, stepShop, type Shop, type ShopAction } from './workshop';
 import { WorkshopScene } from './workshopScene';
 
 /** Seconds a screen that comes up in mid-flight ignores keys: Enter also works the stone, and may still be on its way. */
 export const DEAF = 0.5;
+/** How to leave while waiting for the other pilot. */
+export const leaveWords = (sure: boolean) => using.touch ? (sure ? 'Leave? Tap again' : 'Tap here: leave') : sure ? 'Leave? Esc again' : 'Esc: leave';
+/** Where that is on the failed screen, for a finger. */
+const FAILED_WAIT = { x: 184, y: 250, w: 592, h: 90 };
 /** The most such a wait can grow to where a choice costs nothing yet, for somebody who presses all the time. */
 export const DEAF_MOST = 2;
 /** A screen's first moment, longer for a pilot still tapping their flying keys: each early press starts it again, up to `most`. */
@@ -184,6 +189,8 @@ export class AfterLevel {
   }
 
   click(x: number, y: number) {
+    // a finger has no Esc: it leaves by the words that say so
+    if (using.touch && this.ready && !this.session.stranded) { if (within(this.shop ? SHOP_WAIT : FAILED_WAIT, x, y)) this.leave('Tap'); return; }
     if (this.crew && !this.shop) {
       const i = isFailed(this.session.world) ? itemAt(FAILED_ITEMS, x, y) : this.cursor;
       if (i !== null && i !== this.cursor) this.share(this.crew, 'down', MOUSE);
@@ -199,7 +206,8 @@ export class AfterLevel {
     if (this.shop && this.session.stranded) this.quit(); // the only thing left to do
     else if (this.shop) { const a = shopHit(x, y); if (a) this.act(a); }
     else if (this.t < COUNT_UP) this.t = COUNT_UP;
-    else this.leaveResults();
+    else if (using.touch && !this.last && within(RESULT_TILES.leave, x, y)) this.leave('Tap');
+    else if (!using.touch || within(RESULT_TILES.on, x, y)) this.leaveResults();
   }
 
   private leaveResults() {
@@ -233,7 +241,7 @@ export class AfterLevel {
 
   draw(g: CanvasRenderingContext2D, sprites: SpriteRenderer | null) {
     const s = this.session, w = s.world, purse = this.customer.get(), { crew } = this;
-    const wait = s.stranded ? 'The host has left.\nEnter: title' : this.ready ? `Waiting for\nthe other pilot...\n${this.sure ? 'Leave? Esc again' : 'Esc: leave'}` : null;
+    const wait = s.stranded ? `The host has left.\n${using.touch ? 'Tap' : 'Enter'}: title` : this.ready ? `Waiting for\nthe other pilot...\n${leaveWords(this.sure)}` : null;
     if (this.shop) {
       this.scene.draw(g, { shop: this.shop, purse, wait, ...(crew ? { who: crew.names[this.turn], ok: stoneKey(crew.seats()[this.turn]), fly: this.turn ? 'Fly on' : `Done: ${crew.names[1]} next` } : {}) }, w, crew ? this.turn : s.ownId, sprites, this.t);
       return;

@@ -1,6 +1,7 @@
 import { buy, equip, isActive, levelOf, priceOf, sell, SHELVES, tune, UPGRADES, type Gear, type Purse, type Upgrade } from '../core/upgrades';
 import type { Tuning } from '../core/tuning';
 import { keyAction, type Key, type Rect } from './menu';
+import { using, within } from './using';
 
 /** The workshop between levels as a pure state machine: the shelves of upgrades, and the way out. workshopScene.ts draws it. */
 
@@ -48,7 +49,7 @@ export function stepShop(s: Shop, a: ShopAction, purse: Purse): ShopStep {
     case 'ok': {
       if (s.flying) return { ...stay({}), leave: true };
       const chosen = equip(purse, u), p = chosen ?? buy(purse, u);
-      return p ? { shop: { ...s, note: chosen || isActive(u.id) ? 'On the gear key!' : 'Fitted!' }, purse: p } : stay({ note: priceOf(purse.gear, u) === null ? 'Nothing better to buy.' : 'Not enough nuggets.' });
+      return p ? { shop: { ...s, note: chosen || isActive(u.id) ? `On the gear ${using.touch ? 'button' : 'key'}!` : 'Fitted!' }, purse: p } : stay({ note: priceOf(purse.gear, u) === null ? 'Nothing better to buy.' : 'Not enough nuggets.' });
     }
   }
 }
@@ -66,12 +67,17 @@ export const BUTTONS: Record<Button, Rect> = {
   buy: { x: 716, y: 398, w: 216, h: 34 }, sell: { x: 716, y: 440, w: 216, h: 34 }, fly: { x: 716, y: 482, w: 216, h: 38 },
 };
 
+/** The same, large enough for a finger. */
+const TILES: Record<Button, Rect> = { buy: { x: 716, y: 392, w: 216, h: 64 }, sell: { x: 716, y: 461, w: 105, h: 64 }, fly: { x: 827, y: 461, w: 105, h: 64 } };
+export const buttons = () => using.touch ? TILES : BUTTONS;
+/** Where the line about the other pilot is, once you wait for them. */
+export const SHOP_WAIT: Rect = { x: 700, y: 388, w: 244, h: 140 };
+
 /** What a click at a point in canvas pixels means, or null. */
 export function shopHit(x: number, y: number): ShopAction | null {
-  const inside = (r: Rect) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-  const item = UPGRADES.findIndex(u => { const row = SHELVES.indexOf(u.shelf); return inside(slotRect(row, onShelf(row).indexOf(u))); });
+  const item = UPGRADES.findIndex(u => { const row = SHELVES.indexOf(u.shelf), r = slotRect(row, onShelf(row).indexOf(u)); return within(using.touch ? { ...r, w: 82, h: 80 } : r, x, y); }); // a finger may mean the shelf under it
   if (item >= 0) return { item };
-  const button = (Object.keys(BUTTONS) as Button[]).find(b => inside(BUTTONS[b]));
+  const button = (Object.keys(BUTTONS) as Button[]).find(b => within(buttons()[b], x, y));
   return button ? { button } : null;
 }
 

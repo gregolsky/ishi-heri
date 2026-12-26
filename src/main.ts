@@ -6,7 +6,7 @@ import { musicLabel, Sound, soundLabel, WANT_KEY } from './app/sound';
 import { AfterRace } from './app/afterRace';
 import { drawGates, drawPairRace, drawRaceHud, raceTime } from './app/raceHud';
 import { TimesStore } from './app/raceTimes';
-import { drawHint, drawHostLeft, drawNotice, drawTitleCard, HOST_LEFT, noticeOf, OTHER_VERSION } from './app/cards';
+import { drawHint, drawHostLeft, drawNotice, drawTitleCard, hostLeft, noticeOf, OTHER_VERSION } from './app/cards';
 import { calmly, copterBoxes, drawDebugActors, drawHud, drawPairHud, gearRefused, hudBoxes, hudSolid, lookedFor, pairBoxes, REFUSED } from './app/debugRender';
 import { Hints, RestHint } from './app/hints';
 import { HintSpot } from './app/hintPlace';
@@ -17,7 +17,7 @@ import { FixedStep } from './app/loop';
 import { NuggetFx } from './app/nuggetFx';
 import { PairCanvas } from './app/pairCanvas';
 import { PurseStore, PURSE_2 } from './app/purse';
-import { describe, hitItem, keyAction, menuKey, pilotName, step, TITLE, type Action, type Effect, type Key, type Screen } from './app/menu';
+import { BACK, describe, goesBack, hitItem, keyAction, menuKey, pilotName, step, TITLE, type Action, type Effect, type Key, type Screen } from './app/menu';
 import { describePause, drawPause, menuItems, pauseHit, soundKey, stepPause, type Volumes, withSound } from './app/pause';
 import { levelFromQuery } from './app/query';
 import { route } from './app/route';
@@ -26,13 +26,15 @@ import { TerrainLayer } from './app/terrain/terrainLayer';
 import { drawWeather, drawWeatherFront } from './app/weatherLook';
 import { files, type State } from './app/files';
 import { Ahead, levelFiles } from './app/levelFiles';
-import { LoadingScreen } from './app/loading';
+import { letters, LoadingScreen } from './app/loading';
 import { spriteSet } from './app/sprites';
+import { Touch } from './app/touch';
+import { spoken, using, within } from './app/using';
 import { PAD_READY, scenicLevel, TitleScene } from './app/titleScene';
 import { IDLE } from './core/copter';
 import type { GameEvent } from './core/events';
 import { rulesOf } from './core/game';
-import { fitted } from './core/upgrades';
+import { fitted, tuningOf } from './core/upgrades';
 import { copterById } from './core/world';
 import { waterNow } from './core/water';
 import { TUNING as T } from './core/tuning';
@@ -63,7 +65,7 @@ sound.attach(window);
 
 const filesOf = new Map<number, string[]>();
 const ahead = new Ahead(files, map => { let f = filesOf.get(map); if (!f) filesOf.set(map, f = levelFiles(MAPS[map]!, MAP_FILES[map]!)); return f; });
-const loading = new LoadingScreen($, text => { $('menu-say').textContent = text || (menuOn ? describe(screen) : ''); });
+const loading = new LoadingScreen($, text => { $('menu-say').textContent = text || (menuOn ? spoken(describe(screen)) : ''); });
 /** The map whose pictures are still on their way, or null: until they are here nothing is drawn, simulated or answered. */
 let missing: { map: number; state: State } | null = null, sounds = false;
 /** Once a frame: may map `now` be drawn? `next`: the one to have ready after it. */
@@ -81,6 +83,12 @@ window.addEventListener('keydown', e => {
   e.stopImmediatePropagation();
   if (missing.state.failed && e.code === 'Enter' && !e.repeat) ahead.retry(missing.map);
 });
+window.addEventListener('click', () => { if (using.touch && missing?.state.failed) ahead.retry(missing.map); });
+
+/** What a game does when its page is hidden, turned to portrait or no longer the whole screen. */
+let interrupted = () => {};
+const touch = new Touch($('touch'), $('stage'), $('turn'), () => interrupted());
+$('turn-say').setAttribute('d', letters('Turn your phone', 160, 262, 3) + (document.fullscreenEnabled ? letters('or tap here', 160, 292, 2) : ''));
 
 /** Each pad's presses go out as key events of its own. */
 const pads = new Pads((type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, cancelable: true })));
@@ -103,7 +111,7 @@ function play(session: Session) {
   let padNote = '', padLeft = 0;
   /** The hint last said aloud. */
   let helped: readonly string[] | null = null;
-  const say = (text: string) => { if ($('menu-say').textContent !== text) $('menu-say').textContent = text; };
+  const say = (text: string) => { text = spoken(text); if ($('menu-say').textContent !== text) $('menu-say').textContent = text; };
   /** On the Sound and Music items, a key of either pilot changes the volume: true if this one did. */
   const louder = (key: Key) => {
     const by = soundKey(menuItems(session.solo)[pause!.cursor], key);
@@ -135,6 +143,7 @@ function play(session: Session) {
     say(pause === null ? '' : `${withSound(shared(pause), volumes())[pause.cursor]}.`);
     did(s.pick === undefined ? undefined : menuItems(true)[s.pick]);
   };
+  interrupted = () => { if (session.solo && pause === null && !after.on) openPause(); };
   $('join-box').hidden = true;
   const quit = () => location.reload(), nuggets = new NuggetFx(), hints = session.crew.map(() => new Hints()), rests = session.crew.map(() => new RestHint());
   /** The help shown now; seconds left of each pilot's sign for a refused gear press. */
@@ -160,7 +169,7 @@ function play(session: Session) {
   });
   canvas.addEventListener('click', e => {
     if (pause !== null && !after.on) { const i = pauseHit(...canvasPoint(e), session.solo, volumes()); if (i !== null) { if (i !== pause.cursor) pause = { cursor: i }; if (two) chooseBoth('ok', MOUSE); else choose('ok'); } }
-    else if (after.on) after.click(...canvasPoint(e)); else if (session.stranded) location.reload();
+    else if (after.on) after.click(...canvasPoint(e)); else if (session.stranded) location.reload(); else if (using.touch && session.intro > 0) session.skipIntro();
   });
   const keys = new KeyboardInput(), loop = new FixedStep(T.dt), terrain = new TerrainLayer($('back'));
   // Read-only hook for tools/coop-e2e.mjs.
@@ -195,6 +204,7 @@ function play(session: Session) {
     last = now;
     refused = refused.map(s => Math.max(0, s - ticks * T.dt));
     after.update(ticks * T.dt);
+    touch.show(session.loaded && !two && pause === null && !after.on && !session.stranded, tuningOf(session.world, session.ownId).active?.id);
     if (!session.loaded) { requestAnimationFrame(frame); return; }
     sound.frame(session.world, events, view, ticks * T.dt, !after.on && session.intro <= 0 && !session.stranded && !(pause !== null && session.solo));
     sound.music.want(trackOf(session.world.level), pause !== null && session.solo ? 'paused' : after.on || session.stranded ? 'soft' : 'play');
@@ -212,8 +222,8 @@ function play(session: Session) {
     if (sprites) sprites.marked = !!two;
     sprites?.update(w, events, ticks * T.dt);
     const low = two ? pairBoxes(w).at(-1)! : null, under = low ? low.y + low.h : 0; // two's own notes come below the line under their map
-    const banner = $('code-banner').textContent!, label = { x: 8, y: 514, w: textWidth(banner, 2) + 8, h: 22 };
-    const display = [...(two ? pairBoxes(w) : hudBoxes(w, session.ownId)), ...(banner ? [label] : []), ...(notice ? [{ x: 280, y: two ? under + 10 : 72, w: 400, h: 30 }] : [])];
+    const banner = $('code-banner').textContent!, label = { x: Math.max(8, ...touch.over.filter(r => r.x < T.screen.w / 2 && r.y + r.h > 514).map(r => r.x + r.w + 6)), y: 514, w: textWidth(banner, 2) + 8, h: 22 };
+    const display = [...(two ? pairBoxes(w) : hudBoxes(w, session.ownId)), ...(banner ? [label] : []), ...(notice ? [{ x: 280, y: two ? under + 10 : 72, w: 400, h: 30 }] : []), ...touch.over];
     const helping = pause === null && !after.on && !session.stranded && session.intro <= 0, things = [...copterBoxes(w, view), ...lookedFor(w, view), ...(sprites?.clouds ?? [])];
     // the clouds then keep clear of them
     const helps = helping ? (two ? [hint, ...worn] : [worn[0] ?? hint]).map((lines, i) => {
@@ -238,7 +248,7 @@ function play(session: Session) {
     else if (after.on) { two?.under(g, shown); after.draw(g, sprites); }
     else if (session.stranded) {
       drawHostLeft(g);
-      say(HOST_LEFT.join('. '));
+      say(hostLeft().join('. '));
     }
     if (notice && !session.stranded) drawNotice(g, notice, two ? under + 18 : undefined);
     if (helping) {
@@ -270,7 +280,7 @@ let joining: { session: GuestSession; net: Transport; code: string; since: numbe
 const codeInput = $<HTMLInputElement>('code');
 /** Why the co-op room cannot be reached, for the player; the game goes on trying. */
 let trouble = '';
-const setTrouble = (why: string) => { if (!menuOn || trouble === why) return; trouble = why; if (why) $('menu-say').textContent = `${why} Escape to go back.`; };
+const setTrouble = (why: string) => { if (!menuOn || trouble === why) return; trouble = why; if (why) $('menu-say').textContent = spoken(`${why} Escape to go back.`); };
 /** Seconds of knocking before we say so. */
 const KNOCKING = 30;
 
@@ -329,7 +339,7 @@ function act(a: Action) {
   if (heard) sound.play({ sound: heard });
   screen = next.screen;
   if (screen.s === 'pair' && (was !== 'pair' || screen.trying !== tried)) changed = performance.now();
-  $('menu-say').textContent = describe(screen);
+  $('menu-say').textContent = spoken(describe(screen));
   const boxed = screen.s === 'join' || screen.s === 'code';
   $('join-box').hidden = !boxed;
   $('join').textContent = screen.s === 'code' ? 'Go' : 'Join';
@@ -353,7 +363,9 @@ codeInput.addEventListener('keydown', e => {
 });
 $('join').onclick = () => act({ submit: codeInput.value });
 canvas.addEventListener('click', e => {
-  const i = menuOn ? hitItem(screen, ...canvasPoint(e)) : null;
+  if (!menuOn) return;
+  if (goesBack(screen) && within(BACK, ...canvasPoint(e))) return act('back');
+  const i = hitItem(screen, ...canvasPoint(e));
   if (i !== null) act({ click: i });
 });
 
@@ -384,5 +396,5 @@ const menuFrame = (now: number) => {
   requestAnimationFrame(menuFrame);
 };
 sound.onMute = label => { $('menu-say').textContent = label; };
-$('menu-say').textContent = describe(screen);
+$('menu-say').textContent = spoken(describe(screen));
 requestAnimationFrame(menuFrame);

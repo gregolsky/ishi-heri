@@ -3,7 +3,7 @@
 A stone-age pedal-copter taxi game for the browser, inspired by the 1992 game Ugh!: 35 levels, alone or with a friend over
 WebRTC (no server of our own).
 
-**Play it: https://gregolsky.pl/ishi-heri/** (a computer with a keyboard or gamepad, in Firefox or Chromium).
+**Play it: https://gregolsky.pl/ishi-heri/** (a computer with a keyboard or gamepad, in Firefox or Chromium, or a phone held sideways).
 
 ## How to play
 
@@ -28,6 +28,11 @@ A gamepad works too, beside the keyboard. Browsers hide a pad until one of its b
 with the d-pad or left stick; A is the stone (and chooses in menus), B or X the gear (and sells in the workshop), Start the menu.
 Any other pad opens a short set-up on the title screen that asks for each action once; Controls, "Set up a gamepad" does it again.
 Unplugged while you play alone, it pauses the game. Pads need https or localhost in some browsers.
+
+On a phone or tablet, buttons show in flight: arrows to lean under the left thumb (slide from one to the other), a big pedal under
+the right one with down, the stone and the gear near it, and the menu at the top. Everything else is tapped. A key or a gamepad puts the
+buttons away. The game asks for the whole screen where the browser allows it (iPhones do not: add it to the home screen instead), and
+pauses when you turn the phone upright or leave the page. Hosting co-op, keep the phone awake: the game runs on it.
 
 **Two players, one computer** (title menu, and in the race menu): each chooses a pilot with their own keys, then both try their keys
 together before they fly. The first pad that is pressed there flies pilot 2 and leaves the whole keyboard to pilot 1; two pads fly one

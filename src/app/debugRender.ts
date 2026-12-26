@@ -21,6 +21,7 @@ import { drawKept, drawText as drawPixelText, PLAIN, textWidth, type TextStyle }
 import { pilotName } from './menu';
 import { MARKS } from './pilotMarks';
 import { passengerPose } from './look';
+import { using } from './using';
 import { besideWidth, DOT, mapScale, minimap, type MarkerKind } from './minimap';
 
 /** Moves the context into world coordinates for one view; undo with g.restore(). */
@@ -120,8 +121,8 @@ export const fewPixels = (win: Pick<Window, 'innerWidth' | 'innerHeight' | 'devi
 /** Kept between changes: asking the browser for the window's size several times a frame is slow. */
 let isSmall = false;
 if (typeof window !== 'undefined') { const look = () => { isSmall = fewPixels(window); }; look(); window.addEventListener?.('resize', look); }
-/** The same for a pilot alone. On a shrunk picture its numbers are large and beside it too, in the same room. */
-export const soloMap = (lv: Level, small = isSmall) => { const side = small && !lv.race ? besideWidth(lv) : 0; return { w: MAP.w - 2 * side, h: MAP.h, side }; };
+/** The same for a pilot alone. On a shrunk picture, and on a phone, its numbers are large and beside it too, in the same room. */
+export const soloMap = (lv: Level, small = isSmall || using.touch) => { const side = small && !lv.race ? besideWidth(lv) : 0; return { w: MAP.w - 2 * side, h: MAP.h, side }; };
 /** The caves' numbers on the map: no colour a dot has. */
 const STATION: TextStyle = { fill: '#cfc6f2', outline: '#241a1c' };
 /** The level, the fares, and how many passengers may still be lost. */

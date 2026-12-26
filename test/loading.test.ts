@@ -3,7 +3,7 @@ import html from '../index.html?raw';
 import { noticeOf } from '../src/app/cards';
 import { Files, TRY, type Loaded, type State } from '../src/app/files';
 import { Ahead, levelFiles } from '../src/app/levelFiles';
-import { BRIEF, FAILED_TEXT, letters, LoadingScreen } from '../src/app/loading';
+import { BRIEF, failedText, letters, LoadingScreen } from '../src/app/loading';
 import { testLevel } from '../src/core/level';
 import { LEVEL_FILES, LEVELS } from '../src/level/levels';
 import { RACE_FILES, RACES } from '../src/level/races';
@@ -137,7 +137,7 @@ describe('the loading screen', () => {
   it('says what is wrong and how to go on, on the screen and aloud, until it is asked again', () => {
     const { s, part, said } = screen();
     s.update(at(0.5, true), 0); s.update(at(0.5, true), 16);
-    expect(part('load-say').at.d).not.toBe(''); expect(said).toEqual([`${FAILED_TEXT.join('. ')}.`]);
+    expect(part('load-say').at.d).not.toBe(''); expect(said).toEqual([`${failedText().join('. ')}.`]);
     s.update(at(0), 32); expect(part('load-say').at.d).toBe(''); expect(said).toHaveLength(2);
   });
 });
