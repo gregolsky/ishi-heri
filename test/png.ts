@@ -1,7 +1,7 @@
 // A PNG decoder for tests that check pixels: 8-bit RGBA, not interlaced (what the sprite build writes). Import the
 // file with `?inline` (a data URL) through import.meta.glob.
 
-export interface Pixels { w: number; h: number; alpha: (x: number, y: number) => number }
+export interface Pixels { w: number; h: number; alpha: (x: number, y: number) => number; rgb: (x: number, y: number) => [number, number, number] }
 
 export async function decodePng(dataUrl: string): Promise<Pixels> {
   const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), c => c.charCodeAt(0));
@@ -27,5 +27,6 @@ export async function decodePng(dataUrl: string): Promise<Pixels> {
       px[row + i] = (raw[src + i]! + pred) & 255;
     }
   }
-  return { w, h, alpha: (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : px[y * stride + x * 4 + 3]!) };
+  const at = (x: number, y: number) => y * stride + x * 4;
+  return { w, h, alpha: (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : px[at(x, y) + 3]!), rgb: (x, y) => [px[at(x, y)]!, px[at(x, y) + 1]!, px[at(x, y) + 2]!] };
 }

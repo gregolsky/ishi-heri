@@ -14,7 +14,7 @@ const Q = 8; // colours off the palette (back walls, rock under water) are dithe
 function paintLevel(lv, biomeName = 'plains', seed = 7) {
   const B = BIOMES[biomeName], t0 = Date.now(), S = buildSurface(lv, B, seed), t1 = Date.now();
   const { W, H, kind, ramp, val, nx, ny, shade, haze } = S;
-  const under = submerged(lv, i => S.M[i] || haze[i] === 2, W, H), wpal = B.water, HZ = B.haze;
+  const under = submerged(lv, i => kind[i] === KINDS.K_TERRAIN || kind[i] === KINDS.K_OVER || haze[i] === 2, W, H), wpal = B.water, HZ = B.haze; // under: all the rock picture holds (ledge lips too)
   // where the live veil (water.ts) is laid over this rock: still water, all but rock deeper than FACE_CUT inside a rect
   const veiled = (x, y) => lv.water.some(w => !w.rise && x >= w.x && x < w.x + w.w && y >= w.y + 2 && y < w.y + w.h) && !lv.solids.some(s => x >= s.x + FACE_CUT && x < s.x + s.w - FACE_CUT && y >= s.y && y < s.y + s.h);
   const airNear = (x, y, r) => { // px to the nearest open air (no rock, no back wall), up to r
@@ -38,7 +38,9 @@ function paintLevel(lv, biomeName = 'plains', seed = 7) {
   };
   const AMB = [0x58, 0x50, 0x68].map(v => lin(v) * LIVE.amb), SUN = [0xff, 0xf0, 0xdc].map(v => lin(v) * LIVE.sun), LX = -0.62, LY = -0.78;
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  const terrain = new P.Buf(W, H), back = new P.Buf(W, H);
+  const terrain = new P.Buf(W, H), back = new P.Buf(W, H), raw = new Uint32Array(W * H); // raw: the rock before the water's tint
+  const isRock = j => kind[j] === KINDS.K_TERRAIN || kind[j] === KINDS.K_OVER;
+  const FADE = 32; // a pool's base takes on the rock above it, mirrored, fading to its own over this many rows: no step where the rock ends
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, k = kind[i];
     if (!k) continue;
@@ -57,8 +59,14 @@ function paintLevel(lv, biomeName = 'plains', seed = 7) {
       const sun = Math.max(0, Math.min(1, 0.5 + nx[i] * LX + ny[i] * LY)), a = rgb(pal[ai]), dz = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 14;
       c = nearest(...a.map((v, j) => Math.round(srgb(lin(v) * (AMB[j] + SUN[j] * sun)) + dz)));
     }
-    const t = under[i];
     const base = haze[i] === 2; // a pool's base: drawn with the rock
+    if (isRock(i)) raw[i] = c;
+    else if (base) {
+      let d = 1; while (d <= FADE && y - d >= 0 && !isRock(i - d * W)) d++;
+      const m = i - (2 * d - 1) * W;
+      if (d <= FADE && m >= 0 && isRock(m)) { const a = rgb(raw[m]), b = rgb(c), f = d / FADE; c = P.col(a.map((v, j) => Math.round(v * (1 - f) + b[j] * f))); }
+    }
+    const t = under[i];
     if (t >= 0 && (base || (k !== KINDS.K_BACK && k !== KINDS.K_MOUTH))) { // rock under water: still solid, tinted by the water at its depth
       const [wi, wa] = bodyShade(t, y & 3, wpal.length, 1), a = rgb(c), T = wa * rockTint(t), v = wa * VEIL; // deeper: darker, as the water
       const f = veiled(x, y) ? Math.max(0, 1 - (1 - T) / (1 - v)) : T; // the veil adds the rest
@@ -78,8 +86,8 @@ function paintLevel(lv, biomeName = 'plains', seed = 7) {
 }
 
 /**
- * Rock under water: px -> depth under the surface of the water it stands in, -1 if dry. In a pool's rect, or a rock with
- * water on both sides of it in that row (a pedestal between deeper pools), within 200 px.
+ * Rock under water: px -> depth under the surface of the water it stands in, -1 if dry. In a pool's rect, or a run of rock
+ * across the row with water at both its ends (an island or pedestal between pools: the whole run, however wide).
  */
 function submerged(lv, rock, W, H) {
   const out = new Int16Array(W * H).fill(-1), rows = new Map(); // y -> water spans [x0, x1, surface]
@@ -88,16 +96,15 @@ function submerged(lv, rock, W, H) {
     if (!rows.has(y)) rows.set(y, []);
     rows.get(y).push([w.x, w.x + w.w, w.y]);
   }
-  for (const [y, spans] of rows) for (let x = 0; x < W; x++) {
-    const i = y * W + x;
-    if (!rock(i)) continue;
-    let t = -1, lt = -1, rt = -1;
-    for (const [a, b, top] of spans) {
-      if (x >= a && x < b) t = Math.max(t, y - top);
-      if (b <= x && x - b < 200) lt = Math.max(lt, y - top);
-      if (a > x && a - x < 200) rt = Math.max(rt, y - top);
-    }
-    out[i] = t >= 0 ? t : Math.min(lt, rt);
+  const depth = (spans, x, y) => { let t = -1; for (const [a, b, top] of spans) if (x >= a && x < b) t = Math.max(t, y - top); return t; };
+  // water just past an end of a run: the face may sit back from the rect edge up to FACE_CUT
+  const near = (spans, x, dx, y) => { for (let k = 1; k <= FACE_CUT + 1; k++) { const t = depth(spans, x + dx * k, y); if (t >= 0) return t; } return -1; };
+  for (const [y, spans] of rows) for (let x = 0; x < W;) {
+    if (!rock(y * W + x)) { x++; continue; }
+    let e = x; while (e < W && rock(y * W + e)) e++;
+    const lt = near(spans, x, -1, y), rt = near(spans, e - 1, 1, y), both = lt >= 0 && rt >= 0 ? Math.min(lt, rt) : -1;
+    for (let u = x; u < e; u++) { const t = depth(spans, u, y); out[y * W + u] = t >= 0 ? t : both; }
+    x = e;
   }
   return out;
 }

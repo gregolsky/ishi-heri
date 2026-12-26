@@ -266,6 +266,70 @@ describe('rock faces in pools', () => {
     expect(n).toBeGreaterThan(300);
     expect(bad).toEqual([]);
   }, 60000);
+
+  // still water only: rising water tints its rock live. A tinted pixel's channels are all steps of 8 (painter.cjs Q).
+  const still = LEVEL_FILES.map((f, i) => [f, LEVELS[i]!] as const).filter(([, lv]) => lv.water.some(r => !r.rise));
+  const load = async (f: string, lv: (typeof LEVELS)[number]) => {
+    const parts = await Promise.all(imageParts(terrainFiles(f).png, lv.width).map(async p => ({ ...p, px: await decodePng(await BAKED[`../public/${p.url.slice(2)}`]!()) })));
+    const at = (x: number) => parts.find(q => x >= q.x && x < q.x + q.w);
+    return { a: (x: number, y: number) => { const p = at(x); return p ? p.px.alpha(x - p.x, y) > 128 : false; }, rgb: (x: number, y: number) => { const p = at(x)!; return p.px.rgb(x - p.x, y); } };
+  };
+  const tinted = (c: number[]) => c.every(v => v % 8 === 0);
+  const wet = (lv: (typeof LEVELS)[number], x: number, y: number) => lv.water.some(r => !r.rise && x >= r.x && x < r.x + r.w && y > r.y && y < r.y + r.h);
+  it('one tint for all the rock under still water, pools\' banks and the rock between two pools alike', async () => {
+    const bad: string[] = [];
+    for (const [f, lv] of still) {
+      const P = await load(f, lv);
+      for (const r of lv.water) if (!r.rise) for (let y = r.y + 4; y < r.y + r.h; y += 6) {
+        // each run of rock across the row that stands in the water or between two pools
+        for (let x = Math.max(0, r.x - 400); x < Math.min(lv.width, r.x + r.w + 400);) {
+          if (!P.a(x, y)) { x++; continue; }
+          let e = x; while (e < lv.width && P.a(e, y)) e++;
+          const inPool = (u: number) => wet(lv, u, y), between = inPool(x - FACE_CUT - 1) || inPool(x - 1), after = inPool(e + FACE_CUT) || inPool(e);
+          if ((between && after) || inPool(x)) { let n = 0, k = 0; for (let u = x; u < e; u++) { n++; if (!tinted(P.rgb(u, y))) k++; } if (k > n * 0.05 + 2) bad.push(`${lv.name} y ${y} x ${x}-${e}: ${k} of ${n} dry`); }
+          x = e;
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  }, 60000);
+  it('no step in colour where a rock ends in a pool and its base goes on to the bed', async () => {
+    const bad: string[] = [];
+    let n = 0;
+    for (const [f, lv] of still) {
+      const P = await load(f, lv), lum = (c: number[]) => 0.3 * c[0]! + 0.59 * c[1]! + 0.11 * c[2]!;
+      for (const r of lv.water) if (!r.rise) for (const s of lv.solids) {
+        const sb = s.y + s.h;
+        if (sb <= r.y + 8 || sb >= r.y + r.h - 8 || s.x + s.w <= r.x || s.x >= r.x + r.w) continue;
+        let up = 0, dn = 0, m = 0;
+        for (let x = Math.max(s.x, r.x) + 14; x < Math.min(s.x + s.w, r.x + r.w) - 14; x++) { // the rock above its underside's curve, the base just under it
+          if (![1, 2, 3, 4].every(k => P.a(x, sb - 14 - k) && P.a(x, sb + 2 + k))) continue;
+          for (let k = 1; k <= 4; k++) { up += lum(P.rgb(x, sb - 14 - k)); dn += lum(P.rgb(x, sb + 2 + k)); } m++;
+        }
+        if (m < 6) continue;
+        n++; if (Math.abs(up - dn) / (4 * m) > 14) bad.push(`${lv.name} rock ${s.x},${s.y}: ${(up / 4 / m).toFixed(0)} above, ${(dn / 4 / m).toFixed(0)} below`);
+      }
+    }
+    expect(n).toBeGreaterThan(3);
+    expect(bad).toEqual([]);
+  }, 60000);
+  it('flush at the waterline: a still pool\'s banks and pillars meet its surface on the rect edge, where its wet band lies', async () => {
+    const bad: string[] = [];
+    let n = 0;
+    for (const [f, lv] of still) {
+      const P = await load(f, lv), inSolid = (x: number, y: number) => lv.solids.some(s => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h);
+      for (const r of lv.water) if (!r.rise) for (const s of lv.solids) for (const sd of [1, -1]) {
+        const ex = sd > 0 ? s.x : s.x + s.w - 1, out = ex - sd;
+        if (out < r.x || out >= r.x + r.w || s.y > r.y - 10 || s.y + s.h < r.y + 4) continue;
+        for (let y = r.y - 7; y <= r.y + 2; y++) {
+          if (inSolid(out, y) || inSolid(ex, y - 12) === false) continue;
+          n++; if (!P.a(ex, y) || !P.a(ex + sd, y)) bad.push(`${lv.name} x ${ex} y ${y}`);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(100);
+    expect(bad).toEqual([]);
+  }, 60000);
 });
 
 describe('terrain caves', () => {
@@ -404,8 +468,8 @@ describe('live water', () => {
   const solids = [{ x: 0, y: 300, w: 200, h: 200 }, { x: 500, y: 100, w: 100, h: 400 }, { x: 200, y: 480, w: 300, h: 20 }];
   const pool = { x: 200, y: 300, w: 300, h: 180 };
   it('finds where the surface meets rock, at any height', () => {
-    expect(shoreEdges(pool, 300, solids)).toEqual([{ x: 200, dir: 1 }, { x: 500, dir: -1 }]);
-    expect(shoreEdges(pool, 470, solids)).toEqual([{ x: 200, dir: 1 }, { x: 500, dir: -1 }]);
+    expect(shoreEdges(pool, 300, solids)).toEqual([{ x: 200, dir: 1, rock: solids[0] }, { x: 500, dir: -1, rock: solids[1] }]);
+    expect(shoreEdges(pool, 470, solids)).toEqual([{ x: 200, dir: 1, rock: solids[0] }, { x: 500, dir: -1, rock: solids[1] }]);
     expect(shoreEdges({ x: 600, y: 300, w: 100, h: 100 }, 300, [])).toEqual([]);
   });
   it('a full pool spills into a lower one beside it; a low one does not', () => {

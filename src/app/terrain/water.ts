@@ -9,14 +9,14 @@ type RGB = [number, number, number];
 const css = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const hash = (a: number, b: number) => { let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-/** Where a water surface at height `top` meets rock: x of each meeting and which way the water lies (+1 right). */
-export function shoreEdges(r: Rect, top: number, solids: Rect[]): { x: number; dir: 1 | -1 }[] {
-  const out: { x: number; dir: 1 | -1 }[] = [];
+/** Where a water surface at height `top` meets rock: x of each meeting, which way the water lies (+1 right), and the rock's rect. */
+export function shoreEdges(r: Rect, top: number, solids: Rect[]): { x: number; dir: 1 | -1; rock: Rect }[] {
+  const out: { x: number; dir: 1 | -1; rock: Rect }[] = [];
   for (const s of solids) {
     if (s.y > top + 1 || s.y + s.h <= top + 1) continue; // must cross the row just under the surface
     const a = s.x, b = s.x + s.w;
-    if (a > r.x && a <= r.x + r.w) out.push({ x: a, dir: -1 });
-    if (b >= r.x && b < r.x + r.w) out.push({ x: b, dir: 1 });
+    if (a > r.x && a <= r.x + r.w) out.push({ x: a, dir: -1, rock: s });
+    if (b >= r.x && b < r.x + r.w) out.push({ x: b, dir: 1, rock: s });
   }
   return out;
 }
@@ -314,9 +314,11 @@ export class WaterPainter {
       }
       this.surfaceLine(g, level, r, i, top, false);
       // where the surface meets rock: a wet band above (over the rock); foam and ice under the rock picture (drawUnder), so they start at its painted face
-      for (const e of shoreEdges(r, top, level.solids)) { // dark (a warm line read as a seam of lava)
-        for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(8,12,22,${hot ? 0.12 : 0.2})`; g.fillRect(e.dir > 0 ? e.x - 8 * (k + 1) : e.x, top - 6 + k, 8 * (k + 1), 6 - k); }
-        g.fillStyle = 'rgba(8,12,22,0.25)'; g.fillRect(e.dir > 0 ? e.x - 30 : e.x, top - 1, 30, 1);
+      // the wet band lies on the rock's face, flush at a still pool's line (surface.mjs); rising water's line meets uneven rock, so none there
+      if (!r.rise) for (const e of shoreEdges(r, top, level.solids)) { // dark (a warm line read as a seam of lava)
+        const band = (w: number, y: number, h: number) => { const y0 = Math.max(y, e.rock.y), ww = Math.min(w, e.rock.w); if (y + h > y0) g.fillRect(e.dir > 0 ? e.x - ww : e.x, y0, ww, y + h - y0); }; // on the rock's rect only
+        for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(8,12,22,${hot ? 0.12 : 0.2})`; band(8 * (k + 1), top - 6 + k, 6 - k); }
+        g.fillStyle = 'rgba(8,12,22,0.25)'; band(30, top - 1, 1);
       }
       if (!pass) this.foam(g, level, r, top, 0);
       if (hot) { // hot springs: bubbles rising and popping, steam drifting up off the surface

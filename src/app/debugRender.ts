@@ -149,6 +149,8 @@ export function hudBoxes(w: World, me: number): Rect[] {
 
 /** The same for two on one computer: each pilot's panel, then the map and the line under it. */
 export const pairBoxes = (w: World): Rect[] => pairParts(w).flat();
+/** Only the two panels. */
+export const pairPanels = (w: World): Rect[] => pairParts(w).slice(0, 2).flat();
 function pairParts(w: World): [Rect[], Rect[], Rect[]] {
   const m = w.T.screen.w, box = pairMap(w.level), s = mapScale(w.level, box.w, box.h), mw = w.level.width * s + 8 + 2 * box.side, mh = w.level.height * s, tw = (w.level.race ? 180 : textWidth(pairTitle(w), 2)) + 8;
   const panel = (id: number, x: number) => { const n = ridersOf(w, id).length; return [{ x: x + 10, y: 6, w: w.level.race ? 328 : Math.min(328, rowWidth(w, id)), h: w.level.race ? 90 : 64 }, // a race's bar is lower

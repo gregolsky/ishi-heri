@@ -128,12 +128,17 @@ function drawDots(g: CanvasRenderingContext2D, ds: Dot[], pal: readonly string[]
 
 /** The terrain image's opaque pixels, as a lookup (read once per level). */
 function rockMask(img: ImageBitmap): (x: number, y: number) => boolean {
+  const alpha = alphaOf(img);
+  return (x, y) => alpha(x, y) > 128;
+}
+/** A picture's alpha (0-255) as a lookup, 0 outside it. */
+function alphaOf(img: ImageBitmap): (x: number, y: number) => number {
   const W = img.width, H = img.height, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(img, 0, 0);
   const a = g.getImageData(0, 0, W, H).data;
-  return (x, y) => x >= 0 && y >= 0 && x < W && y < H && a[(Math.round(y) * W + Math.round(x)) * 4 + 3]! > 128;
+  return (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < W && y < H ? a[(y * W + x) * 4 + 3]! : 0; };
 }
 
 /** Decor off (?nodecor), for before/after comparisons. */
@@ -172,7 +177,7 @@ export class DecorLayer {
       // shortcut: race courses are baked in columns (key.ts imageParts), so their decor is not fitted to the rock; fit per column if pieces float
       const i = LEVELS.findIndex(l => l.name === level.name), file = LEVEL_FILES[i], rock = file ? files.picture(terrainFiles(file).png) : null;
       const back = file ? files.picture(terrainFiles(file).back) : null, opaque = rock && rockMask(rock); // the cave heaps are in the back picture
-      this.use(opaque ? fitToRock(raw, realRock(level, opaque), back ? rockMask(back) : () => false, d => halfWidth(art(d, 0, level.biome))) : raw);
+      this.use(opaque ? fitToRock(raw, realRock(level, opaque), back ? alphaOf(back) : () => 0, d => halfWidth(art(d, 0, level.biome))) : raw);
     }
     for (const d of this.decor) {
       if (d.kind === 'bird') this.flee(d, w);

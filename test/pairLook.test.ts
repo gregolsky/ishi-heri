@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { SMALL, TINY } from '../src/app/camera';
-import { pairBoxes, pinned, seeThrough } from '../src/app/debugRender';
+import { pairBoxes, pairPanels, pinned, seeThrough } from '../src/app/debugRender';
 import { canvasSize, detail } from '../src/app/pairCanvas';
-import { redToBlue } from '../src/app/pilotMarks';
+import { clothOf, FLAG, Flags, redToBlue } from '../src/app/pilotMarks';
 import { PURSE_1, PURSE_2 } from '../src/app/purse';
 import { nextMark } from '../src/app/raceHud';
 import { outside, stoneTile } from '../src/app/surround';
 import { drawWeather, hazeForTwo } from '../src/app/weatherLook';
+import { overlaps, type Rect } from '../src/core/geom';
 import { testLevel } from '../src/core/level';
 import { spellStart, WEATHER_KINDS } from '../src/core/weather';
 import { newWorld } from '../src/core/world';
@@ -23,6 +24,44 @@ describe('the display for two over a copter', () => {
     let last = seeThrough(w, view, map); for (let y = 70; y < 400; y++) { at(two, 480, y); const now = seeThrough(w, view, map); expect(Math.abs(now - last)).toBeLessThan(0.03); last = now; }
     expect(last).toBe(1);
   });
+});
+
+describe('two flags and the pilots\' panels', () => {
+  const panels: Rect[] = [{ x: 10, y: 6, w: 328, h: 90 }, { x: 624, y: 6, w: 328, h: 90 }], up = FLAG.h + FLAG.pole + 2, H = 540, at = (id: number, x: number, y: number) => ({ id, x, y });
+  const still = (a: [number, number], b: [number, number], p = panels) => new Flags().place([at(0, ...a), at(1, ...b)], p, H, 0);
+  const clear = (f: ReturnType<typeof still>, name = '') => {
+    const [one, two] = f.map(clothOf) as [Rect, Rect]; expect(overlaps(one, two), `${name} ${JSON.stringify(f)}`).toBe(false);
+    for (const c of [one, two]) { for (const p of panels) expect(overlaps(c, p), `${name} ${JSON.stringify(f)}`).toBe(false); expect(c.y).toBeGreaterThanOrEqual(0); expect(c.y + c.h).toBeLessThanOrEqual(H); }
+  };
+  it('apart and below the panels, each stands at the top of its own pole', () => { for (const f of still([200, 300], [300, 300])) expect(f.top).toBe(f.y - up); });
+  it('at the same place, just touching, side by side or nearly over one another, both can be read', () => {
+    expect(still([480, 300], [480, 300]).map(f => f.top)).toEqual([300 - up + 26, 300 - up]);
+    for (const dx of [0, 1, 12, 23, 24, 25, 30]) for (const dy of [0, 1, 12, 23, 24, 25, 40]) for (const s of [1, -1]) for (const t of [1, -1]) clear(still([480, 300], [480 + s * dx, 300 + t * dy]), `${s * dx},${t * dy}`);
+  });
+  it('close together at every edge of the screen too, and under a panel', () => {
+    for (const x of [14, 200, 480, 700, 946]) for (const y of [-60, 0, 40, 100, 130, 400, 560]) for (const dx of [0, 12]) for (const dy of [0, 5, -5, 24]) clear(still([x, y], [Math.min(946, x + dx), y + dy]), `${x},${y} ${dx},${dy}`);
+  });
+  it('bug: at the start of every race pilot 1\'s stamina bar covered pilot 2\'s flag', () => {
+    for (const lv of RACES) { const w = newWorld(lv, ['a', 'b'], T), foot = 90; w.t = 5; clear(new Flags().place([at(0, 174, 320), at(1, 174, foot)], pairPanels(w), H, 0), lv.name); }
+  });
+  it('nothing jumps as the copters fly past each other, along, across or under a panel', () => {
+    const paths: ((k: number) => [number, number, number, number])[] = [k => [380 + k * 200, 300, 580 - k * 200, 300], k => [380 + k * 200, 300, 580 - k * 200, 310], k => [480, 200 + k * 200, 480, 400 - k * 200],
+      k => [470, 200 + k * 200, 480, 400 - k * 200], k => [300 + k * 200, 70, 500 - k * 200, 90], k => [200, 300 - k * 260, 210, 40 + k * 260], k => [480 + Math.sin(k * 60) * 3, 300, 480, 300 + Math.cos(k * 47) * 3]];
+    for (const [n, path] of paths.entries()) {
+      const flags = new Flags(), steps = 120; let last: number[] | null = null, turns = 0, way = 0;
+      for (let i = 0; i <= steps; i++) {
+        const [ax, ay, bx, by] = path(i / steps), tops = flags.place([at(0, ax, ay), at(1, bx, by)], panels, H, 1 / 60).map(f => f.top);
+        if (last) tops.forEach((t, j) => expect(Math.abs(t - last![j]!), `path ${n}, step ${i}`).toBeLessThanOrEqual(13));
+        if (last) { const d = Math.sign(Math.round(tops[0]! - last[0]!)); if (d && way && d !== way) turns++; if (d) way = d; }
+        last = tops;
+      }
+      if (n < 6) expect(turns, `path ${n} to and fro`).toBeLessThanOrEqual(3);
+    }
+  });
+  it('hovering together with a little wobble, the same one stays below', () => {
+    const flags = new Flags(); for (let i = 0; i < 300; i++) { const [a, b] = flags.place([at(0, 480 + Math.sin(i) * 4, 300 + Math.sin(i * 1.7) * 6), at(1, 480, 300)], panels, H, 1 / 60); expect(a!.top).toBeGreaterThan(b!.top); clear([a!, b!]); }
+  });
+  it('one alone, the other being down, keeps its own place', () => expect(new Flags().place([at(1, 480, 300)], panels, H, 0)[0]!.top).toBe(300 - up));
 });
 
 const third = { x: 0, y: 0, w: 2880, h: 1620, z: 1 / 3 };

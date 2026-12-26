@@ -2,7 +2,7 @@ import type { Copter } from '../core/copter';
 import type { GameEvent } from '../core/events';
 import type { World } from '../core/world';
 import type { View } from './camera';
-import { enterView, pinned } from './debugRender';
+import { enterView, pairPanels, pinned } from './debugRender';
 import { DecorLayer } from './decorLayer';
 import { bodyPose, drawGear, drawLeaf, drawUse, HOOK_HANG } from './gearArt';
 import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box } from './bubble';
@@ -10,7 +10,7 @@ import { placeBubbles } from './bubblePlace';
 import { Ghosts } from './ghost';
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs';
 import { bubbleOf, copterLayers, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
-import { blueSheet, drawFlag, FLAG, SHOWN_2 } from './pilotMarks';
+import { blueSheet, clothOf, drawFlag, Flags, SHOWN_2, type Flag } from './pilotMarks';
 import { toRoman } from './roman';
 import { ACTOR_LAYERS, breath, GLIDE_AFTER, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
 import { canopy, fruitAt } from '../core/stone';
@@ -108,7 +108,7 @@ export class SpriteRenderer {
     this.decor.draw(g, w, view, true);
     this.ghosts.draw(g, this.s, view);
     if (over !== g) { const z = view.z ?? 1; g.restore(); enterView(over, { ...view, x: view.x * z, y: view.y * z }); }
-    if (this.marked) for (const c of w.copters) if (c.dead <= 0) { const at = this.flagAt(w, c); this.pin(over, at.x, at.y, (o, x, y) => drawFlag(o, c.id, x, y)); }
+    if (this.marked) this.placeFlags(w, view);
     for (const draw of this.later) draw(over);
     this.drawBubbles(over, w, view, hud); // over everything, foreground plants included
     over.restore();
@@ -145,7 +145,7 @@ export class SpriteRenderer {
       else { const a = this.sprite(pose.sprite).anims[pose.anim] ?? this.sprite(pose.sprite).anims.idle!; ay = pose.y - frameAt(a, pose.t).ay + 2; }
       items.push({ p, ...b, ax: ax * z, ay: ay * z, ...bubbleSize(b.text) });
     }
-    if (this.marked) for (const c of w.copters) if (c.dead <= 0) { const at = this.flagAt(w, c); avoid.push({ x: at.x * z - FLAG.w / 2 - 2, y: at.y * z - FLAG.pole - FLAG.h - 2, w: FLAG.w + 4, h: FLAG.h + FLAG.pole + 4 }); }
+    for (const f of this.flags) { const b = clothOf(f); avoid.push({ x: b.x + view.x, y: b.y + view.y, w: b.w, h: Math.max(b.h, f.y - f.top) }); }
     const boxes = placeBubbles(items, view, avoid);
     this.clouds = boxes.map(b => ({ ...b, x: b.x - view.x, y: b.y - view.y }));
     const seen = new Set<number>();
@@ -186,7 +186,17 @@ export class SpriteRenderer {
     }
   }
 
-  private flagAt(w: World, c: Copter) { return { x: c.x, y: c.y + w.T.copter.h / 2 - FLAG_UP }; }
+  private flags: Flag[] = [];
+  private staff = new Flags();
+  private flagsAt = 0;
+  private placeFlags(w: World, view: View) {
+    const z = view.z ?? 1, feet = w.copters.filter(c => c.dead <= 0).map(c => ({ id: c.id, x: (c.x - view.x) * z, y: (c.y + w.T.copter.h / 2 - FLAG_UP - view.y) * z }));
+    if (w.t < this.flagsAt) this.staff = new Flags(); // a new flight
+    this.flags = this.staff.place(feet, pairPanels(w), w.T.screen.h, Math.max(0, w.t - this.flagsAt));
+    this.flagsAt = w.t;
+  }
+  /** Two pilots' flags, on the screen as last placed: over the display, which they keep clear of only as far as it is the pilots' own. */
+  drawFlags(g: CanvasRenderingContext2D) { for (const f of this.flags) drawFlag(g, f); }
 
   private signs = new Map<number, HTMLCanvasElement>();
   /** The caves' numbers at screen size over their signs, coming in as the view gets too small for the cut ones. */

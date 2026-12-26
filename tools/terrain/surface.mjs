@@ -218,8 +218,10 @@ export function buildSurface(lv, B, seed = 7) {
       const cap = du < 11 ? 1 : 9;
       // flush where water lies against the face (the water's edge is the rect's), cut back elsewhere
       const wet = inWater(x, y + 3); // rock inside a pool: the water is drawn behind it, so its face may be uneven too
-      if (D0.lf[i] <= 10 && (wet || !inWater(x - D0.lf[i], y + 3)) && D0.lf[i] <= Math.min(cap, sideCut(y, x - D0.lf[i], 0))) keep = 0;
-      if (D0.rt[i] <= 10 && (wet || !inWater(x + D0.rt[i], y + 3)) && D0.rt[i] <= Math.min(cap, sideCut(y, x + D0.rt[i], 1))) keep = 0;
+      // flush round a still pool's line, where the wet band lies (water.ts): no band hanging in the air beside a cut face
+      const line = lv.water.some(w => !w.rise && x >= w.x - 12 && x < w.x + w.w + 12 && y >= w.y - 8 && y <= w.y + 3);
+      if (!line && D0.lf[i] <= 10 && (wet || !inWater(x - D0.lf[i], y + 3)) && D0.lf[i] <= Math.min(cap, sideCut(y, x - D0.lf[i], 0))) keep = 0;
+      if (!line && D0.rt[i] <= 10 && (wet || !inWater(x + D0.rt[i], y + 3)) && D0.rt[i] <= Math.min(cap, sideCut(y, x + D0.rt[i], 1))) keep = 0;
       const thick = du + D0.dn[i] - 1;
       if (D0.dn[i] <= 12 && du > 9 && thick < 900 && !dripAt(x, y + D0.dn[i] - 1, D0.dn[i] - 1, thick)) keep = 0;
     }

@@ -54,6 +54,22 @@ describe('the water over rock in a pool', () => {
     vi.unstubAllGlobals();
     return calls.filter(([a, b, y]) => a! < 360 && b! > 340 && y! >= tops[0]! + 2); // over the pillar's middle, under the surface
   };
+  // the dark wet band where the surface meets rock: [x0, x1, y0, y1]
+  const wetBand = (rise: boolean, top: number) => {
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx() }) }); vi.stubGlobal('Path2D', class { rect() {} });
+    const out: number[][] = [], own: Record<string, unknown> = { canvas: { width: 960, height: 700 }, fillStyle: '' };
+    const g = new Proxy(own, { get: (o, k) => k === 'fillRect' ? (x: number, y: number, w: number, h: number) => { if (String(own.fillStyle).startsWith('rgba(8,12,22')) out.push([x, x + w, y, y + h]); } : k in o ? o[k as string] : () => {}, set: (o, k, v) => { o[k as string] = v; return true; } }) as unknown as CanvasRenderingContext2D;
+    const level = { biome: 'plains', width: 800, height: 700, solids: [{ x: 300, y: top - 3, w: 20, h: 400 }], water: [{ x: 0, y: 450, w: 800, h: 200, ...(rise ? { rise: { to: 350, speed: 1, delay: 0 } } : {}) }] } as never, v = { x: 0, y: 0, w: 960, h: 700 } as never;
+    new WaterPainter().draw(g, level, v, 1 / 60, [top]);
+    vi.unstubAllGlobals();
+    return out;
+  };
+  it('the wet band lies on the rock\'s rect only (never in the air above a low rock or past a thin one), and not at rising water', () => {
+    const band = wetBand(false, 450);
+    expect(band.length).toBeGreaterThan(0);
+    for (const [a, b, y0] of band) { expect(a).toBeGreaterThanOrEqual(300); expect(b).toBeLessThanOrEqual(320); expect(y0).toBeGreaterThanOrEqual(447); }
+    expect(wetBand(true, 400)).toEqual([]);
+  });
   it('still water: the veil stays off the rock (the bake tinted it), risen water: the rock gets its tint live', () => {
     expect(veilOver(false)).toEqual([]);
     expect(veilOver(true).length).toBeGreaterThan(0);

@@ -240,6 +240,8 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **After a crash** (default) you come back at your own start.
 - **Beside a small level** (default) the picture shows rock in the biome's colours.
 - **Telling them apart** (default): pilot 1 red, pilot 2 blue (wings, tail, rotor tips), and a numbered flag on each mast.
+  The flags (`Flags`, src/app/pilotMarks.ts) are drawn over the display and slide down their masts to keep clear of both pilots' panels and of
+  each other. Copters may fly through one another; whichever flag is lower gives way, and stays the one while they are close, so they do not swap to and fro.
 - **Choosing** (menu.ts `pair`, seats.ts): both choose at once with their own keys, never the same pilot; then their key caps light up
   while they hold them together, so a key the keyboard loses is seen before the flight. A pad takes pilot 2 with its first press and
   pilot 1 gets the whole keyboard; two pads fly one each. An unplugged pad pauses and the keyboard is shared again; plugged in again,

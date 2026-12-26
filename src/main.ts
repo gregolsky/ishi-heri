@@ -231,6 +231,7 @@ function play(session: Session) {
     if (after.on) solid = [1, 1, 1]; // nothing here: the screens after a flight cover only some of it, and it would stick out around them
     else if (two) { if (race) drawPairRace(g, w, session.crew, view, solid); else drawPairHud(g, w, session.crew, view, refused, solid); }
     else if (race) drawRaceHud(g, w, session.ownId, view, solid); else drawHud(g, w, session.ownId, view, refused[0], solid);
+    if (two) sprites?.drawFlags(g);
     if (banner) { g.save(); g.globalAlpha = 0.7; drawKept(g, banner, label.x + 4, label.y + 4, 2, undefined, 'left'); g.restore(); }
     const n = session.levelIndex;
     if (session.intro > 0) drawTitleCard(g, race ? 'Race' : `Level ${n + 1}`, w.level.name, session.intro);

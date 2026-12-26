@@ -315,6 +315,8 @@ export function decorFor(level: Level): Decor[] {
         const x = Math.round(faceX - side * (hot ? 12 + u01(ri + k, seed + 9) * 14 : 6)), y = r.y + dy + Math.round(u01(ri + k, seed + 11) * 12);
         if (!clearOfPlay(level, x, y, k > 0) || (k === 0 && !clearOfPlay(level, x, r.y)) || pteroDist(level, { x, y: y + 20 }) < 50) continue;
         if (set.some(e => Math.hypot(e.x - x, e.y - y) < 40)) continue; // not over a fossil or a hollow set into the rock behind
+        // the face open beside the piece itself (a neighbouring rect lower down can close it: then this is a seam inside rock; courses are not fitted)
+        if ([y, y + 30].some(yy => level.solids.some(s => s !== r && faceX + side * 3 > s.x && faceX + side * 3 < s.x + s.w && yy > s.y && yy < s.y + s.h))) continue;
         if (hot && level.water.some(w => x > w.x - 240 && x < w.x + w.w + 240 && Math.abs(w.y - y) < 300)) continue;
         out.push({ kind: wallKind, x, y, left: x, right: x, v: (ri + k + (side > 0 ? 3 : 0)) % 6, mount: 'wall', dir: side });
       }
@@ -471,6 +473,8 @@ export function decorFor(level: Level): Decor[] {
 
 /** A roof piece scans down from this far over its cave's floor: just over the highest heap the painter builds (165 px). */
 const ROOF_SCAN = 175;
+/** A heap stone's edge is this opaque at its first pixel; a back wall fades in from much less. */
+const HARD = 250;
 /** Where a roof piece may move to sit wholly on a boulder (px), nearest first. */
 const ROOF_SHIFT = [0, -6, 6, -12, 12, -18, 18], ROOF_SHIFT_MAX = 18;
 const BUSHES: ReadonlySet<DecorKind> = new Set(['bush', 'jbush', 'frostbush']);
@@ -661,10 +665,11 @@ export function realRock(level: Pick<Level, 'width' | 'height' | 'solids'>, opaq
  * Moves each piece onto the baked rock: `solid(x, y)` says whether there is real rock there (realRock). Floor pieces sit on the
  * surface, hanging pieces start 2 px inside the underside, face pieces 2 px inside the face, pieces set into rock need rock
  * all round. A piece with no rock within reach is dropped. Run once per level, when the terrain pictures have loaded.
- * `boulders`: the back picture's opaque pixels, for the pieces on a cave's heap (not solid rock). `reach`: a piece's visible
- * half-width (px); all of it must rest on the heap.
+ * `heap`: the back picture's alpha (0-255), for the pieces on a cave's heap (not solid rock). The heap's stones have hard
+ * edges; a back wall's top fades in (the painter's haze), so a piece whose ground starts soft is on back wall and dropped.
+ * `reach`: a piece's visible half-width (px); all of it must rest on the heap.
  */
-export function fitToRock(ds: readonly Decor[], solid: (x: number, y: number) => boolean, boulders = solid, reach: (d: Decor) => number = () => 12): Decor[] {
+export function fitToRock(ds: readonly Decor[], solid: (x: number, y: number) => boolean, heap: (x: number, y: number) => number = (x, y) => (solid(x, y) ? 255 : 0), reach: (d: Decor) => number = () => 12): Decor[] {
   const out: Decor[] = [];
   for (const d of ds) {
     const x = Math.round(d.x);
@@ -680,7 +685,7 @@ export function fitToRock(ds: readonly Decor[], solid: (x: number, y: number) =>
       out.push({ ...d, x: fx - side * (d.kind === 'lava' ? 14 : 4) });
     } else if (d.mount === 'roof') { // down onto the cave's boulders; nothing there (open doorway, no roof) drops it
       // from just over the highest heap: open air there, or it is back wall behind the cave and the piece is dropped
-      const top = (cx: number) => { let yy = d.y; while (yy < d.y + ROOF_SCAN - 10 && !boulders(cx, yy)) yy++; return yy; };
+      const top = (cx: number) => { let yy = d.y; while (yy < d.y + ROOF_SCAN - 10 && !heap(cx, yy)) yy++; return heap(cx, yy) >= HARD ? yy : Infinity; }; // a soft top: back wall
       // only where the boulders are flat enough under the whole piece: a straight bottom across a curve looks cut out, past an edge it overhangs;
       // else a little to the side where they are
       const r = Math.max(4, reach(d) - 2), steps = Array.from({ length: Math.ceil(r / 6) }, (_, k) => Math.min(r, (k + 1) * 6));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decorFor, fitToRock, realRock, type Decor } from '../src/app/decor';
 import { LEVELS, LEVEL_FILES } from '../src/level/levels';
+import { RACES } from '../src/level/races';
 import { decodePng } from './png';
 import { art, halfWidth } from '../src/app/decorLayer';
 
@@ -8,10 +9,11 @@ import { art, halfWidth } from '../src/app/decorLayer';
 // so only its opaque pixels inside the level's solid rects are rock a piece may rest on; `<name>-back.png` holds the back
 // walls and the cave heaps (roof pieces stand on the heaps, never on back wall).
 const files = import.meta.glob<string>('../public/terrain/*.png', { query: '?inline', import: 'default' });
-const opaqueOf = async (i: number, part = '') => {
+const alphaOf = async (i: number, part = '') => {
   const px = await decodePng(await files[`../public/terrain/${LEVEL_FILES[i]!.split('/').pop()!.replace('.tmj', '')}${part}.png`]!());
-  return (x: number, y: number) => px.alpha(Math.round(x), Math.round(y)) > 128;
+  return (x: number, y: number) => px.alpha(Math.round(x), Math.round(y));
 };
+const opaqueOf = async (i: number, part = '') => { const a = await alphaOf(i, part); return (x: number, y: number) => a(x, y) > 128; };
 /** Roof pieces kept on all levels at commit 8fc93f9, before the picture was split: the cave heaps must still carry about as many. */
 const ROOF_BEFORE = 73;
 
@@ -33,8 +35,8 @@ describe('decor rests on real rock, never on back wall or painted overhang', () 
     const bad: string[] = [];
     let roofs = 0;
     for (const [i, l] of LEVELS.entries()) {
-      const opaque = await opaqueOf(i), back = await opaqueOf(i, '-back'), rock = realRock(l, opaque);
-      for (const d of fitToRock(decorFor(l), rock, back, e => halfWidth(art(e, 0, l.biome)))) {
+      const opaque = await opaqueOf(i), backA = await alphaOf(i, '-back'), back = (x: number, y: number) => backA(x, y) > 128, rock = realRock(l, opaque);
+      for (const d of fitToRock(decorFor(l), rock, backA, e => halfWidth(art(e, 0, l.biome)))) {
         if (!restsOnRock(d, rock)) bad.push(`${l.name} ${d.kind}/${d.mount} ${Math.round(d.x)},${Math.round(d.y)}`);
         if (d.mount !== 'roof') continue;
         roofs++;
@@ -44,10 +46,32 @@ describe('decor rests on real rock, never on back wall or painted overhang', () 
         // and none of it overhangs: the heap is under its whole width (a drift past a boulder's edge, pebbles over a round top)
         const r = halfWidth(art(d, 0, l.biome)) - 2;
         for (const dx of [-r, -r / 2, r / 2, r]) if (![-1, 0, 1, 2, 3, 4, 5].some(dy => back(d.x + dx, d.y - 2 + dy))) bad.push(`${l.name} roof ${d.kind} ${d.x},${d.y} overhangs at ${Math.round(dx)}`);
+        // and what it stands on is a heap stone, not the top of a back wall: a stone's edge is hard, a back wall's fades in
+        // (the painter's haze), and both are opaque past 128, so this looks at the first pixel of the ground in every column
+        for (let dx = -r; dx <= r; dx += 4) {
+          let y = d.y - 12;
+          while (y < d.y + 6 && backA(d.x + dx, y) === 0) y++;
+          const a = backA(d.x + dx, y); // 0: a crack between two stones under it (the overhang check above judges gaps)
+          if (a > 0 && a < 250) bad.push(`${l.name} roof ${d.kind} ${d.x},${d.y} on a soft edge (back wall) at ${Math.round(dx)}: alpha ${a}`);
+        }
       }
     }
     expect(bad).toEqual([]);
     expect(roofs).toBeGreaterThanOrEqual(ROOF_BEFORE - 5);
+  });
+  it('race courses (not fitted: baked in columns): every piece stands on, hangs from or sits in a solid rect, none on a back wall', () => {
+    const bad: string[] = [];
+    for (const l of RACES) {
+      const on = (x: number, y: number) => l.solids.some(s => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h);
+      const faceBeside = (x: number, y: number, n: number) => [...Array(2 * n + 1).keys()].some(k => on(x - n + k, y) !== on(x - n + k + 1, y));
+      for (const d of decorFor(l)) {
+        expect(d.mount, `${l.name} ${d.kind}: no cave heaps on a course`).not.toBe('roof');
+        const ok = d.mount === 'floor' || d.mount === 'pad' ? on(d.x, d.y + 1) && !on(d.x, d.y - 2) : d.mount === 'ceiling' ? on(d.x, d.y - 1)
+          : d.mount === 'wall' ? faceBeside(d.x, d.y, d.kind === 'lava' ? 28 : 8) : d.mount === 'inside' ? on(d.x, d.y) : true; // wall: an open face within reach (lava sits further in)
+        if (!ok) bad.push(`${l.name} ${d.kind}/${d.mount} ${d.x},${d.y}`);
+      }
+    }
+    expect(bad).toEqual([]);
   });
   it('realRock counts only opaque pixels inside a solid rect', () => {
     const rock = realRock({ width: 100, height: 100, solids: [{ x: 10, y: 50, w: 30, h: 20 }] }, () => true);
