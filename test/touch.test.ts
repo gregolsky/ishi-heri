@@ -14,13 +14,14 @@ import { itemAt, menuItems, pauseHit, sureText } from '../src/app/pause';
 import { route } from '../src/app/route';
 import { seatsFor, takeSeat } from '../src/app/seats';
 import { hintOf } from '../src/app/titleScene';
-import { Fingers, isOtherKey, KEEP, layout, under, type Button, type Space } from '../src/app/touch';
+import { Fingers, hasStone, isOtherKey, KEEP, layout, under, type Button, type Space } from '../src/app/touch';
 import { spoken, using } from '../src/app/using';
 import { PurseStore } from '../src/app/purse';
 import { COUNT_UP, RESULT_TILES } from '../src/app/results';
 import { HostSession } from '../src/net/session';
 import { BUTTONS, buttons, SHOP_WAIT, OPEN_SHOP, describeShop, shopHit, slotRect } from '../src/app/workshop';
 import { LEVELS } from '../src/level/levels';
+import { RACES } from '../src/level/races';
 import { T } from './helpers';
 
 beforeEach(() => { using.touch = true; });
@@ -35,9 +36,9 @@ const SIZES: [string, Space][] = [['915x412', space(915, 412)], ['notch', space(
 
 describe('where the buttons are', () => {
   it.each(SIZES)('%s: large enough, on the page, inside the safe area, apart, and off the map and the stamina', (_, s) => {
-    for (const gear of [true, false]) {
-      const at = layout(s, gear), all = Object.entries(at), z = s.picture.w / 960;
-      expect(all).toHaveLength(gear ? 7 : 6);
+    for (const gear of [true, false]) for (const stone of [true, false]) {
+      const at = layout(s, gear, stone), all = Object.entries(at), z = s.picture.w / 960;
+      expect(all).toHaveLength(5 + +gear + +stone); expect('Drop' in at).toBe(stone);
       for (const [name, r] of all) {
         expect(Math.min(r.w, r.h), name).toBeGreaterThanOrEqual(48);
         expect(r.x, name).toBeGreaterThanOrEqual(s.safe.left); expect(r.x + r.w, name).toBeLessThanOrEqual(s.w - s.safe.right);
@@ -52,8 +53,13 @@ describe('where the buttons are', () => {
   it('what they keep clear of holds every level\'s display', () => {
     for (const lv of LEVELS) { const [name, stamina, map] = hudBoxes(newWorld(lv, ['hero-b'], T), 0); for (const [box, keep] of [[stamina!, KEEP[0]], [map!, KEEP[1]]] as const) { expect(box.x).toBeGreaterThanOrEqual(keep.x); expect(box.y + box.h).toBeLessThanOrEqual(keep.y + keep.h); } expect(name!.y + name!.h).toBeLessThan(KEEP[0].h); }
   });
+  it('the stone has a button only where there is a stone, never in a race', () => {
+    expect(LEVELS.map((l, i) => hasStone(l) ? 0 : i + 1).filter(Boolean)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(RACES.some(hasStone)).toBe(false);
+    expect(hasStone({ ...RACES[0]!, stone: { x: 0, y: 0 } })).toBe(false);
+  });
   it('with browser bars nothing but the lower button lies on the picture', () => {
-    const s = space(915, 340), at = layout(s, true);
+    const s = space(915, 340), at = layout(s, true, true);
     expect(Object.entries(at).filter(([, r]) => overlaps(r, s.picture)).map(([k]) => k)).toEqual(['Down']);
   });
 });
@@ -61,7 +67,7 @@ describe('where the buttons are', () => {
 /** Fingers on the buttons of a phone, and what they press. */
 const rig = (gear = true) => {
   const sent: string[] = [], f = new Fingers((type, code) => sent.push(`${type === 'keydown' ? '+' : '-'}${code}`));
-  f.at = layout(space(915, 412), gear);
+  f.at = layout(space(915, 412), gear, true);
   const mid = (b: Button) => { const r = f.at[b]!; return [r.x + r.w / 2, r.y + r.h / 2] as const; };
   return { f, sent, mid };
 };

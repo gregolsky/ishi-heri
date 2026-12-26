@@ -3,8 +3,8 @@ import { clamp } from '../core/geom';
 import type { View } from './camera';
 import { files, type Files } from './files';
 
-/** The painted biome backdrop, the bottom-most layer (built by tools/build-backgrounds.mjs); each image pixel is drawn 2×2. */
-export const BACKDROP = { scale: 2, px: 0.15, py: 0.05 };
+/** The painted biome backdrop, the bottom-most layer (built by tools/build-backgrounds.mjs); each image pixel is drawn 2×2, which makes it `high`. */
+export const BACKDROP = { scale: 2, px: 0.15, py: 0.05, high: 756 };
 export const backdropFile = (biome: Biome) => `./backgrounds/${biome}.png`;
 
 /**

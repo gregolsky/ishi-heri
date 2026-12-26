@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // The backdrop needs a browser: a stand-in.
-vi.mock('../src/app/backdrop', () => ({ Backdrop: class { draw() { return true; } }, backdropFile: (b: string) => `./backgrounds/${b}.png` }));
+vi.mock('../src/app/backdrop', () => ({ BACKDROP: { high: 756 }, Backdrop: class { draw() { return true; } }, backdropFile: (b: string) => `./backgrounds/${b}.png` }));
 
 let here = true, size = { w: 100, h: 100 };
 const picture = (src: string) => (here ? { src, width: size.w, height: size.h } : null) as unknown as ImageBitmap | null;

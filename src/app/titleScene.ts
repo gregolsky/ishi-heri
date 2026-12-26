@@ -1,6 +1,6 @@
 import type { Level, Weight } from '../core/level';
 import { RACES } from '../level/races';
-import { Backdrop } from './backdrop';
+import { Backdrop, BACKDROP } from './backdrop';
 import { TUNING, type Tuning } from '../core/tuning';
 import { newWorld, type Passenger, type World } from '../core/world';
 import type { View } from './camera';
@@ -23,9 +23,9 @@ import { drawFrame, frameAt, type SpriteSet } from './sprites';
 /** Draws the title menu on the game canvas. Reads a Screen, never changes it: the logic is in menu.ts. */
 
 const W = 960, H = 540;
-const WOOD: TextStyle = { fill: '#e8a860', low: '#a8603a', outline: '#241a1c', lowFrom: 4 };
-const GOLD: TextStyle = { fill: '#ffe890', low: '#e8a840', outline: '#241a1c', lowFrom: 4 };
-const DIM: TextStyle = { fill: '#b8a8c8', outline: '#241a1c' };
+export const WOOD: TextStyle = { fill: '#e8a860', low: '#a8603a', outline: '#241a1c', lowFrom: 4 };
+export const GOLD: TextStyle = { fill: '#ffe890', low: '#e8a840', outline: '#241a1c', lowFrom: 4 };
+export const DIM: TextStyle = { fill: '#b8a8c8', outline: '#241a1c' };
 const ERROR: TextStyle = { fill: '#ff8070', outline: '#241a1c' };
 
 /** Dusk sky behind the level, top to bottom: [first row, colour]. */
@@ -124,13 +124,8 @@ export class TitleScene {
     g.imageSmoothingEnabled = false;
     const lv = this.world.level, view: View = { x: panX(t, lv.width - W), y: Math.max(0, lv.height - H), w: W, h: H };
     this.world.t = t;
-    if (!this.backdrop.draw(g, lv.biome, view, lv)) this.sky(g);
-    const art = this.mapFile && terrainFiles(this.mapFile);
-    const baked = !!art && (!art.back || this.terrain.draw(g, art.back, view)) && (this.water.drawUnder(g, lv, view, undefined, t), this.terrain.draw(g, art.png, view)); // back, water, rock (terrainLayer.ts)
-    if (!baked) drawWorld(g, this.world, view, false);
     const low = hintOf(sc, note), message = (sc.s !== 'title' && 'error' in sc && sc.error) || (sc.s === 'host' || sc.s === 'join' ? trouble : ''), all = boards(sc, message, low);
-    this.actors(g, sc, view, t, dt, all);
-    if (baked) { this.water.draw(g, lv, view, dt, undefined, t); this.terrain.draw(g, art.fringe, view, undefined, true); } // see-through water over the actors
+    this.layers(g, lv, view, t, dt, () => this.actors(g, sc, view, t, dt, all));
     for (const r of all) board(g, r);
     drawText(g, low, W / 2, 500, 2, sc.s === 'title' && note ? GOLD : DIM);
     drawText(g, 'Ishi-heri', W / 2, 34, 6, STONE);
@@ -156,6 +151,19 @@ export class TitleScene {
         break;
       case 'pad': this.pad(g, sc.setup); break;
     }
+  }
+
+  /** The level behind the words, with `actors` drawn at their depth in it. */
+  layers(g: CanvasRenderingContext2D, lv: Level, view: View, t: number, dt: number, actors: () => void) {
+    const k = Math.max(1, view.h / BACKDROP.high); // a view taller than the painting has it larger
+    g.save(); g.scale(k, k);
+    if (!this.backdrop.draw(g, lv.biome, { ...view, w: view.w / k, h: view.h / k }, lv)) this.sky(g);
+    g.restore();
+    const art = this.mapFile && terrainFiles(this.mapFile);
+    const baked = !!art && (!art.back || this.terrain.draw(g, art.back, view)) && (this.water.drawUnder(g, lv, view, undefined, t), this.terrain.draw(g, art.png, view)); // back, water, rock (terrainLayer.ts)
+    if (!baked) drawWorld(g, this.world, view, false);
+    actors();
+    if (baked) { this.water.draw(g, lv, view, dt, undefined, t); this.terrain.draw(g, art.fringe, view, undefined, true); } // see-through water over the actors
   }
 
   /** The sky behind the level: a painted image if the manifest lists one, else the dusk bands (drawn once). */

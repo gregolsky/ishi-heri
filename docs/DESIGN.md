@@ -171,6 +171,15 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **When.** `using.touch`: from the start where the main pointer is coarse (a phone, not a laptop with a touch screen), else after a tap; off
   at the first game key, pad press or mouse click. It also picks the words (tap, not Enter) and the tiles menus are tapped on. Two at one
   computer is not offered then.
+- **Stone button** only where the level has a stone, never in a race (`hasStone`); the gear button then takes its place.
+- **Upright** (src/app/splash.ts), only where the main pointer is coarse, so never in a tall desktop window. `uprightScreen`: before a game a
+  poster of it, in a game "Paused", online "The game goes on". `place` lays it out on a canvas at least 480 by 800 stretched over the page;
+  `Splash` draws it: the title's level (so nothing more to load) seen tall, its water raised under the first ledge. index.html has the title and
+  the call to turn from the first moment, as for the loading screen. The full screen tile shows only where full screen is possible.
+  With prefers-reduced-motion it is a still picture; it is drawn from the frame loops, which stop with the page hidden.
+- **Icons and link card.** favicon-16 and -32 are the copter drawn by hand at that size; the home screen icons are the 32 px one enlarged by a
+  whole number, smaller in the maskable one, which phones cut round. `public/share-1.png` is what chats show for a link; the game never loads
+  it. Chats keep it for long: a changed picture gets a new number, here and in index.html.
 - **Interruptions.** Alone, a hidden page, portrait or leaving full screen opens the pause menu. Online nothing changes: a hidden page stops
   drawing and with it that side's game; the other side is told after 3 s (NET.away). In flight the screen is kept awake where the browser can.
 

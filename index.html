@@ -6,9 +6,24 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://bucket.coracle.social wss://relay.nostrhub.fr wss://yabu.me wss://relay.primal.net wss://nostrelay.circum.space wss://relay.snort.social; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Ishi-heri Flying Taxi!</title>
   <meta name="description" content="Fly a stone-age pedal-copter taxi: pick passengers up, set them down gently and earn gold nuggets. Alone, two at one computer, or online with a friend. Free, in the browser.">
+  <!-- The card a chat shows for a link. Chats need whole addresses, and keep the picture for long: give a changed one a new number. -->
+  <link rel="canonical" href="https://gregolsky.pl/ishi-heri/">
+  <meta property="og:url" content="https://gregolsky.pl/ishi-heri/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ishi-heri">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:title" content="Ishi-heri Flying Taxi!">
+  <meta property="og:description" content="Fly a stone-age taxi: pick people up, land softly, earn gold. Alone or with a friend. Free, in your browser.">
+  <meta property="og:image" content="https://gregolsky.pl/ishi-heri/share-1.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A wooden pedal-copter with a passenger aboard comes down to a jungle cave, where a woman waits to be flown to stop III.">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#110d18">
-  <link rel="icon" type="image/png" href="./icon.png">
-  <link rel="apple-touch-icon" href="./icon-512.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <style>
     html, body { margin: 0; height: 100%; background: #110d18; color: #eee; font: 16px monospace; }
@@ -39,8 +54,13 @@
     /* The buttons (src/app/touch.ts); its padding only tells them what a notch takes. */
     #touch { position: fixed; inset: 0; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     #touch canvas { position: absolute; image-rendering: pixelated; }
-    #turn { position: fixed; inset: 0; background: #110d18; }
-    #turn svg { display: block; width: 100%; height: 100%; }
+    #turn, #turn-say { display: none; }
+    #turn { position: fixed; inset: 0; background: #110d18; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+    @media (orientation: portrait) and (pointer: coarse) { #turn, #turn-say { display: block; } #menu-say { display: none; } }
+    #turn > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #turn canvas { image-rendering: pixelated; }
+    #turn button { inset: auto; padding: 0; border: 0; background: transparent; }
+    #turn :focus-visible { outline: 3px solid #ffe890; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -55,8 +75,8 @@
     <!-- Up from the first moment, before any script or picture: src/app/loading.ts. The title is in the game's letters (its `letters`). -->
     <div id="loading">
       <svg viewBox="0 0 960 540" shape-rendering="crispEdges" role="progressbar" aria-label="Loading">
-        <path fill="#d8c8a8" d="M327 176h18v6h-18zM363 176h24v6h-24zM393 176h6v6h-6zM417 176h6v6h-6zM435 176h18v6h-18zM501 176h6v6h-6zM525 176h6v6h-6zM537 176h30v6h-30zM573 176h24v6h-24zM615 176h18v6h-18zM333 182h6v6h-6zM357 182h6v6h-6zM393 182h6v6h-6zM417 182h6v6h-6zM441 182h6v6h-6zM501 182h6v6h-6zM525 182h6v6h-6zM537 182h6v6h-6zM573 182h6v6h-6zM597 182h6v6h-6zM621 182h6v6h-6zM333 188h6v6h-6zM357 188h6v6h-6zM393 188h6v6h-6zM417 188h6v6h-6zM441 188h6v6h-6zM501 188h6v6h-6zM525 188h6v6h-6zM537 188h6v6h-6zM573 188h6v6h-6zM597 188h6v6h-6zM621 188h6v6h-6zM333 194h6v6h-6zM363 194h18v6h-18zM393 194h30v6h-30zM441 194h6v6h-6zM471 194h18v6h-18zM501 194h30v6h-30zM537 194h24v6h-24zM573 194h24v6h-24zM621 194h6v6h-6zM333 200h6v6h-6zM381 200h6v6h-6zM393 200h6v6h-6zM417 200h6v6h-6zM441 200h6v6h-6zM501 200h6v6h-6zM525 200h6v6h-6zM537 200h6v6h-6zM573 200h6v6h-6zM585 200h6v6h-6zM621 200h6v6h-6zM333 206h6v6h-6zM381 206h6v6h-6zM393 206h6v6h-6zM417 206h6v6h-6zM441 206h6v6h-6zM501 206h6v6h-6zM525 206h6v6h-6zM537 206h6v6h-6zM573 206h6v6h-6zM591 206h6v6h-6zM621 206h6v6h-6zM327 212h18v6h-18zM357 212h24v6h-24zM393 212h6v6h-6zM417 212h6v6h-6zM435 212h18v6h-18zM501 212h6v6h-6zM525 212h6v6h-6zM537 212h30v6h-30zM573 212h6v6h-6zM597 212h6v6h-6zM615 212h18v6h-18z"/>
-        <path fill="#e8a860" d="M338 234h20v4h-20zM362 234h4v4h-4zM386 234h4v4h-4zM402 234h4v4h-4zM414 234h12v4h-12zM434 234h4v4h-4zM450 234h4v4h-4zM462 234h12v4h-12zM506 234h20v4h-20zM534 234h12v4h-12zM554 234h4v4h-4zM570 234h4v4h-4zM582 234h12v4h-12zM610 234h4v4h-4zM338 238h4v4h-4zM362 238h4v4h-4zM386 238h4v4h-4zM402 238h4v4h-4zM418 238h4v4h-4zM434 238h8v4h-8zM450 238h4v4h-4zM458 238h4v4h-4zM474 238h4v4h-4zM514 238h4v4h-4zM530 238h4v4h-4zM546 238h4v4h-4zM554 238h4v4h-4zM570 238h4v4h-4zM586 238h4v4h-4zM610 238h4v4h-4zM338 242h4v4h-4zM362 242h4v4h-4zM390 242h4v4h-4zM398 242h4v4h-4zM418 242h4v4h-4zM434 242h4v4h-4zM442 242h4v4h-4zM450 242h4v4h-4zM458 242h4v4h-4zM514 242h4v4h-4zM530 242h4v4h-4zM546 242h4v4h-4zM558 242h4v4h-4zM566 242h4v4h-4zM586 242h4v4h-4zM610 242h4v4h-4zM338 246h16v4h-16zM362 246h4v4h-4zM394 246h4v4h-4zM418 246h4v4h-4zM434 246h4v4h-4zM446 246h8v4h-8zM458 246h4v4h-4zM466 246h12v4h-12zM514 246h4v4h-4zM530 246h20v4h-20zM562 246h4v4h-4zM586 246h4v4h-4zM610 246h4v4h-4zM338 250h4v4h-4zM362 250h4v4h-4zM394 250h4v4h-4zM418 250h4v4h-4zM434 250h4v4h-4zM450 250h4v4h-4zM458 250h4v4h-4zM474 250h4v4h-4zM514 250h4v4h-4zM530 250h4v4h-4zM546 250h4v4h-4zM558 250h4v4h-4zM566 250h4v4h-4zM586 250h4v4h-4zM610 250h4v4h-4zM338 254h4v4h-4zM362 254h4v4h-4zM394 254h4v4h-4zM418 254h4v4h-4zM434 254h4v4h-4zM450 254h4v4h-4zM458 254h4v4h-4zM474 254h4v4h-4zM514 254h4v4h-4zM530 254h4v4h-4zM546 254h4v4h-4zM554 254h4v4h-4zM570 254h4v4h-4zM586 254h4v4h-4zM338 258h4v4h-4zM362 258h20v4h-20zM394 258h4v4h-4zM414 258h12v4h-12zM434 258h4v4h-4zM450 258h4v4h-4zM462 258h16v4h-16zM514 258h4v4h-4zM530 258h4v4h-4zM546 258h4v4h-4zM554 258h4v4h-4zM570 258h4v4h-4zM582 258h12v4h-12zM610 258h4v4h-4z"/>
+        <path id="ishi" fill="#d8c8a8" d="M327 176h18v6h-18zM363 176h24v6h-24zM393 176h6v6h-6zM417 176h6v6h-6zM435 176h18v6h-18zM501 176h6v6h-6zM525 176h6v6h-6zM537 176h30v6h-30zM573 176h24v6h-24zM615 176h18v6h-18zM333 182h6v6h-6zM357 182h6v6h-6zM393 182h6v6h-6zM417 182h6v6h-6zM441 182h6v6h-6zM501 182h6v6h-6zM525 182h6v6h-6zM537 182h6v6h-6zM573 182h6v6h-6zM597 182h6v6h-6zM621 182h6v6h-6zM333 188h6v6h-6zM357 188h6v6h-6zM393 188h6v6h-6zM417 188h6v6h-6zM441 188h6v6h-6zM501 188h6v6h-6zM525 188h6v6h-6zM537 188h6v6h-6zM573 188h6v6h-6zM597 188h6v6h-6zM621 188h6v6h-6zM333 194h6v6h-6zM363 194h18v6h-18zM393 194h30v6h-30zM441 194h6v6h-6zM471 194h18v6h-18zM501 194h30v6h-30zM537 194h24v6h-24zM573 194h24v6h-24zM621 194h6v6h-6zM333 200h6v6h-6zM381 200h6v6h-6zM393 200h6v6h-6zM417 200h6v6h-6zM441 200h6v6h-6zM501 200h6v6h-6zM525 200h6v6h-6zM537 200h6v6h-6zM573 200h6v6h-6zM585 200h6v6h-6zM621 200h6v6h-6zM333 206h6v6h-6zM381 206h6v6h-6zM393 206h6v6h-6zM417 206h6v6h-6zM441 206h6v6h-6zM501 206h6v6h-6zM525 206h6v6h-6zM537 206h6v6h-6zM573 206h6v6h-6zM591 206h6v6h-6zM621 206h6v6h-6zM327 212h18v6h-18zM357 212h24v6h-24zM393 212h6v6h-6zM417 212h6v6h-6zM435 212h18v6h-18zM501 212h6v6h-6zM525 212h6v6h-6zM537 212h30v6h-30zM573 212h6v6h-6zM597 212h6v6h-6zM615 212h18v6h-18z"/>
+        <path id="taxi" fill="#e8a860" d="M338 234h20v4h-20zM362 234h4v4h-4zM386 234h4v4h-4zM402 234h4v4h-4zM414 234h12v4h-12zM434 234h4v4h-4zM450 234h4v4h-4zM462 234h12v4h-12zM506 234h20v4h-20zM534 234h12v4h-12zM554 234h4v4h-4zM570 234h4v4h-4zM582 234h12v4h-12zM610 234h4v4h-4zM338 238h4v4h-4zM362 238h4v4h-4zM386 238h4v4h-4zM402 238h4v4h-4zM418 238h4v4h-4zM434 238h8v4h-8zM450 238h4v4h-4zM458 238h4v4h-4zM474 238h4v4h-4zM514 238h4v4h-4zM530 238h4v4h-4zM546 238h4v4h-4zM554 238h4v4h-4zM570 238h4v4h-4zM586 238h4v4h-4zM610 238h4v4h-4zM338 242h4v4h-4zM362 242h4v4h-4zM390 242h4v4h-4zM398 242h4v4h-4zM418 242h4v4h-4zM434 242h4v4h-4zM442 242h4v4h-4zM450 242h4v4h-4zM458 242h4v4h-4zM514 242h4v4h-4zM530 242h4v4h-4zM546 242h4v4h-4zM558 242h4v4h-4zM566 242h4v4h-4zM586 242h4v4h-4zM610 242h4v4h-4zM338 246h16v4h-16zM362 246h4v4h-4zM394 246h4v4h-4zM418 246h4v4h-4zM434 246h4v4h-4zM446 246h8v4h-8zM458 246h4v4h-4zM466 246h12v4h-12zM514 246h4v4h-4zM530 246h20v4h-20zM562 246h4v4h-4zM586 246h4v4h-4zM610 246h4v4h-4zM338 250h4v4h-4zM362 250h4v4h-4zM394 250h4v4h-4zM418 250h4v4h-4zM434 250h4v4h-4zM450 250h4v4h-4zM458 250h4v4h-4zM474 250h4v4h-4zM514 250h4v4h-4zM530 250h4v4h-4zM546 250h4v4h-4zM558 250h4v4h-4zM566 250h4v4h-4zM586 250h4v4h-4zM610 250h4v4h-4zM338 254h4v4h-4zM362 254h4v4h-4zM394 254h4v4h-4zM418 254h4v4h-4zM434 254h4v4h-4zM450 254h4v4h-4zM458 254h4v4h-4zM474 254h4v4h-4zM514 254h4v4h-4zM530 254h4v4h-4zM546 254h4v4h-4zM554 254h4v4h-4zM570 254h4v4h-4zM586 254h4v4h-4zM338 258h4v4h-4zM362 258h20v4h-20zM394 258h4v4h-4zM414 258h12v4h-12zM434 258h4v4h-4zM450 258h4v4h-4zM462 258h16v4h-16zM514 258h4v4h-4zM530 258h4v4h-4zM546 258h4v4h-4zM554 258h4v4h-4zM570 258h4v4h-4zM582 258h12v4h-12zM610 258h4v4h-4z"/>
         <path fill="#4a3840" d="M282 312h396v28h-396z"/><path fill="#241a1c" d="M286 316h388v20h-388z"/>
         <rect id="load-bar" fill="#ffe890" x="286" y="316" width="0" height="20"/>
         <path id="load-say" fill="#ffffff"/>
@@ -64,13 +84,19 @@
     </div>
   </div>
   <div id="touch" aria-hidden="true" hidden></div>
-  <div id="turn" hidden>
-    <svg viewBox="0 0 320 320" shape-rendering="crispEdges" role="img" aria-label="Turn your phone sideways">
-      <path fill="#4a3840" d="M136 60h48v88h-48z"/><path fill="#241a1c" d="M140 68h40v72h-40z"/>
-      <path fill="#d8c8a8" d="M104 168h112v64h-112z"/><path fill="#6a2c55" d="M116 174h88v52h-88z"/><path fill="#f0a656" d="M116 208h88v18h-88z"/>
-      <path id="turn-say" fill="#ffe890"/>
+  <!-- A phone or tablet held upright: src/app/splash.ts draws on #poster. Until it does, the title and what to do, in the same places. -->
+  <div id="turn">
+    <svg viewBox="0 0 480 800" preserveAspectRatio="xMidYMin" shape-rendering="crispEdges" aria-hidden="true">
+      <use href="#ishi" transform="translate(-400 -210.667) scale(1.33333)"/><use href="#taxi" transform="translate(-360 -198.5) scale(1.25)"/>
     </svg>
+    <svg viewBox="0 0 480 800" preserveAspectRatio="xMidYMax" shape-rendering="crispEdges" aria-hidden="true">
+      <path fill="#d8c8a8" d="M221 602h38v66h-38z"/><path fill="#44224f" d="M224 608h32v54h-32z"/>
+      <path fill="#ffe890" transform="translate(0 687)" d="M34.5 0h15v3h-15zM52.5 0h3v3h-3zM64.5 0h3v3h-3zM70.5 0h12v3h-12zM88.5 0h3v3h-3zM100.5 0h3v3h-3zM124.5 0h3v3h-3zM136.5 0h3v3h-3zM145.5 0h9v3h-9zM160.5 0h3v3h-3zM172.5 0h3v3h-3zM178.5 0h12v3h-12zM214.5 0h12v3h-12zM232.5 0h3v3h-3zM244.5 0h3v3h-3zM253.5 0h9v3h-9zM268.5 0h3v3h-3zM280.5 0h3v3h-3zM286.5 0h15v3h-15zM322.5 0h15v3h-15zM343.5 0h9v3h-9zM376.5 0h12v3h-12zM394.5 0h3v3h-3zM415.5 0h9v3h-9zM430.5 0h3v3h-3zM442.5 0h3v3h-3zM40.5 3h3v3h-3zM52.5 3h3v3h-3zM64.5 3h3v3h-3zM70.5 3h3v3h-3zM82.5 3h3v3h-3zM88.5 3h6v3h-6zM100.5 3h3v3h-3zM124.5 3h3v3h-3zM136.5 3h3v3h-3zM142.5 3h3v3h-3zM154.5 3h3v3h-3zM160.5 3h3v3h-3zM172.5 3h3v3h-3zM178.5 3h3v3h-3zM190.5 3h3v3h-3zM214.5 3h3v3h-3zM226.5 3h3v3h-3zM232.5 3h3v3h-3zM244.5 3h3v3h-3zM250.5 3h3v3h-3zM262.5 3h3v3h-3zM268.5 3h6v3h-6zM280.5 3h3v3h-3zM286.5 3h3v3h-3zM328.5 3h3v3h-3zM340.5 3h3v3h-3zM352.5 3h3v3h-3zM376.5 3h3v3h-3zM388.5 3h3v3h-3zM394.5 3h3v3h-3zM412.5 3h3v3h-3zM424.5 3h3v3h-3zM430.5 3h3v3h-3zM442.5 3h3v3h-3zM40.5 6h3v3h-3zM52.5 6h3v3h-3zM64.5 6h3v3h-3zM70.5 6h3v3h-3zM82.5 6h3v3h-3zM88.5 6h3v3h-3zM94.5 6h3v3h-3zM100.5 6h3v3h-3zM127.5 6h3v3h-3zM133.5 6h3v3h-3zM142.5 6h3v3h-3zM154.5 6h3v3h-3zM160.5 6h3v3h-3zM172.5 6h3v3h-3zM178.5 6h3v3h-3zM190.5 6h3v3h-3zM214.5 6h3v3h-3zM226.5 6h3v3h-3zM232.5 6h3v3h-3zM244.5 6h3v3h-3zM250.5 6h3v3h-3zM262.5 6h3v3h-3zM268.5 6h3v3h-3zM274.5 6h3v3h-3zM280.5 6h3v3h-3zM286.5 6h3v3h-3zM328.5 6h3v3h-3zM340.5 6h3v3h-3zM352.5 6h3v3h-3zM376.5 6h3v3h-3zM388.5 6h3v3h-3zM394.5 6h3v3h-3zM412.5 6h3v3h-3zM424.5 6h3v3h-3zM433.5 6h3v3h-3zM439.5 6h3v3h-3zM40.5 9h3v3h-3zM52.5 9h3v3h-3zM64.5 9h3v3h-3zM70.5 9h12v3h-12zM88.5 9h3v3h-3zM97.5 9h6v3h-6zM130.5 9h3v3h-3zM142.5 9h3v3h-3zM154.5 9h3v3h-3zM160.5 9h3v3h-3zM172.5 9h3v3h-3zM178.5 9h12v3h-12zM214.5 9h12v3h-12zM232.5 9h15v3h-15zM250.5 9h3v3h-3zM262.5 9h3v3h-3zM268.5 9h3v3h-3zM277.5 9h6v3h-6zM286.5 9h12v3h-12zM328.5 9h3v3h-3zM340.5 9h3v3h-3zM352.5 9h3v3h-3zM376.5 9h12v3h-12zM394.5 9h3v3h-3zM412.5 9h15v3h-15zM436.5 9h3v3h-3zM40.5 12h3v3h-3zM52.5 12h3v3h-3zM64.5 12h3v3h-3zM70.5 12h3v3h-3zM76.5 12h3v3h-3zM88.5 12h3v3h-3zM100.5 12h3v3h-3zM130.5 12h3v3h-3zM142.5 12h3v3h-3zM154.5 12h3v3h-3zM160.5 12h3v3h-3zM172.5 12h3v3h-3zM178.5 12h3v3h-3zM184.5 12h3v3h-3zM214.5 12h3v3h-3zM232.5 12h3v3h-3zM244.5 12h3v3h-3zM250.5 12h3v3h-3zM262.5 12h3v3h-3zM268.5 12h3v3h-3zM280.5 12h3v3h-3zM286.5 12h3v3h-3zM328.5 12h3v3h-3zM340.5 12h3v3h-3zM352.5 12h3v3h-3zM376.5 12h3v3h-3zM394.5 12h3v3h-3zM412.5 12h3v3h-3zM424.5 12h3v3h-3zM436.5 12h3v3h-3zM40.5 15h3v3h-3zM52.5 15h3v3h-3zM64.5 15h3v3h-3zM70.5 15h3v3h-3zM79.5 15h3v3h-3zM88.5 15h3v3h-3zM100.5 15h3v3h-3zM130.5 15h3v3h-3zM142.5 15h3v3h-3zM154.5 15h3v3h-3zM160.5 15h3v3h-3zM172.5 15h3v3h-3zM178.5 15h3v3h-3zM187.5 15h3v3h-3zM214.5 15h3v3h-3zM232.5 15h3v3h-3zM244.5 15h3v3h-3zM250.5 15h3v3h-3zM262.5 15h3v3h-3zM268.5 15h3v3h-3zM280.5 15h3v3h-3zM286.5 15h3v3h-3zM328.5 15h3v3h-3zM340.5 15h3v3h-3zM352.5 15h3v3h-3zM376.5 15h3v3h-3zM394.5 15h3v3h-3zM412.5 15h3v3h-3zM424.5 15h3v3h-3zM436.5 15h3v3h-3zM40.5 18h3v3h-3zM55.5 18h9v3h-9zM70.5 18h3v3h-3zM82.5 18h3v3h-3zM88.5 18h3v3h-3zM100.5 18h3v3h-3zM130.5 18h3v3h-3zM145.5 18h9v3h-9zM163.5 18h9v3h-9zM178.5 18h3v3h-3zM190.5 18h3v3h-3zM214.5 18h3v3h-3zM232.5 18h3v3h-3zM244.5 18h3v3h-3zM253.5 18h9v3h-9zM268.5 18h3v3h-3zM280.5 18h3v3h-3zM286.5 18h15v3h-15zM328.5 18h3v3h-3zM343.5 18h9v3h-9zM376.5 18h3v3h-3zM394.5 18h15v3h-15zM412.5 18h3v3h-3zM424.5 18h3v3h-3zM436.5 18h3v3h-3z"/>
+    </svg>
+    <canvas id="poster" aria-hidden="true"></canvas>
+    <button id="turn-wide" aria-label="Full screen" hidden></button>
   </div>
+  <p id="turn-say" class="sr" aria-live="polite">Turn your phone to play.</p>
   <p id="menu-say" class="sr" aria-live="polite"></p>
   <div id="code-banner" class="sr"></div>
   <script type="module" src="/src/main.ts"></script>

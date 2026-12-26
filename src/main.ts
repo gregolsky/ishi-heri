@@ -26,9 +26,10 @@ import { TerrainLayer } from './app/terrain/terrainLayer';
 import { drawWeather, drawWeatherFront } from './app/weatherLook';
 import { files, type State } from './app/files';
 import { Ahead, levelFiles } from './app/levelFiles';
-import { letters, LoadingScreen } from './app/loading';
+import { LoadingScreen } from './app/loading';
 import { spriteSet } from './app/sprites';
-import { Touch } from './app/touch';
+import { hasStone, Touch } from './app/touch';
+import { Splash, uprightScreen } from './app/splash';
 import { spoken, using, within } from './app/using';
 import { PAD_READY, scenicLevel, TitleScene } from './app/titleScene';
 import { IDLE } from './core/copter';
@@ -74,7 +75,7 @@ function ready(now: number, next: number | null, at: number): boolean {
   missing = state && { map: now, state };
   loading.update(state, at);
   if (state) return false;
-  if (!sprites) { const s = spriteSet(files); sprites = new SpriteRenderer(s); title.useSprites(s); }
+  if (!sprites) { const s = spriteSet(files); sprites = new SpriteRenderer(s); title.useSprites(s); splash.useSprites(s); }
   if (!sounds && ahead.idle(next)) { sounds = true; void sound.load(); }
   return true;
 }
@@ -88,7 +89,13 @@ window.addEventListener('click', () => { if (using.touch && missing?.state.faile
 /** What a game does when its page is hidden, turned to portrait or no longer the whole screen. */
 let interrupted = () => {};
 const touch = new Touch($('touch'), $('stage'), $('turn'), () => interrupted());
-$('turn-say').setAttribute('d', letters('Turn your phone', 160, 262, 3) + (document.fullscreenEnabled ? letters('or tap here', 160, 292, 2) : ''));
+const splash = new Splash($('turn'), $('poster'), $('turn-wide'), $('turn-say'), scenic, title, T);
+/** Once a frame: the upright screen, if the phone is held so; true if it is. */
+function upright(solo: boolean, now: number): boolean {
+  const kind = uprightScreen(touch.upright, menuOn, solo);
+  if (kind) splash.draw(kind, now);
+  return !!kind;
+}
 
 /** Each pad's presses go out as key events of its own. */
 const pads = new Pads((type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, cancelable: true })));
@@ -204,7 +211,8 @@ function play(session: Session) {
     last = now;
     refused = refused.map(s => Math.max(0, s - ticks * T.dt));
     after.update(ticks * T.dt);
-    touch.show(session.loaded && !two && pause === null && !after.on && !session.stranded, tuningOf(session.world, session.ownId).active?.id);
+    touch.show(session.loaded && !two && pause === null && !after.on && !session.stranded, tuningOf(session.world, session.ownId).active?.id ?? null, hasStone(session.world.level));
+    upright(session.solo, now);
     if (!session.loaded) { requestAnimationFrame(frame); return; }
     sound.frame(session.world, events, view, ticks * T.dt, !after.on && session.intro <= 0 && !session.stranded && !(pause !== null && session.solo));
     sound.music.want(trackOf(session.world.level), pause !== null && session.solo ? 'paused' : after.on || session.stranded ? 'soft' : 'play');
@@ -375,7 +383,7 @@ let menuLast = performance.now();
 const menuFrame = (now: number) => {
   if (!menuOn) return;
   const course = screen.s === 'course' ? screen.cursor : screen.s === 'race' ? screen.course : null;
-  if (!ready(TITLE_MAP, course === null ? startLevel : LEVELS.length + course, now)) { menuLast = now; requestAnimationFrame(menuFrame); return; }
+  if (!ready(TITLE_MAP, course === null ? startLevel : LEVELS.length + course, now)) { upright(true, now); menuLast = now; requestAnimationFrame(menuFrame); return; }
   const raw = rawPads(), learning = screen.s === 'pad' && !isDone(screen.setup);
   const { strange } = pads.poll(raw, document.hasFocus() && !learning);
   if (!menuOn) return; // that press started a game
@@ -387,7 +395,7 @@ const menuFrame = (now: number) => {
   if (s?.otherVersion) setTrouble(`${OTHER_VERSION}. Both: get the same one.`);
   else if (joining && !trouble && now - joining.since > KNOCKING * 1000) setTrouble('Cannot reach that room. Check the code, or try another network.');
   const typed = { text: codeInput.value, from: codeInput.selectionStart ?? 0, to: codeInput.selectionEnd ?? 0, on: document.activeElement === codeInput };
-  title.draw(g, screen, now / 1000, Math.min(0.1, (now - menuLast) / 1000), note, trouble, held, typed);
+  if (!upright(true, now)) title.draw(g, screen, now / 1000, Math.min(0.1, (now - menuLast) / 1000), note, trouble, held, typed);
   menuLast = now;
   sound.music.want(TITLE_TRACK);
   // Player 2 has said hello: start the hosted game for both.

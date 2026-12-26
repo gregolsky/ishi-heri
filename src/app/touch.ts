@@ -1,4 +1,5 @@
 import { clamp, overlaps, type Rect } from '../core/geom';
+import type { Level } from '../core/level';
 import { TUNING } from '../core/tuning';
 import { ICONS } from './gearArt';
 import { ALL_SETS, TOUCH_SET } from './keyboard';
@@ -25,7 +26,7 @@ const EDGE = 14, GAP = 6, PAUSE = 48;
 export const KEEP: readonly [text: Rect, map: Rect] = [{ x: 10, y: 8, w: 560, h: 116 }, { x: 704, y: 8, w: 248, h: 148 }];
 
 /** Steering under the left thumb, the pedal and what goes with it under the right one: from the corners inwards, so mostly in the empty strips beside the picture. */
-export function layout({ w, h, safe, picture: p }: Space, gear: boolean): Buttons {
+export function layout({ w, h, safe, picture: p }: Space, gear: boolean, stone: boolean): Buttons {
   const u = clamp(h * 0.16, 52, 72), big = u * 1.6, z = p.w / TUNING.screen.w;
   const l = Math.max(safe.left, EDGE), r = w - Math.max(safe.right, EDGE), b = h - Math.max(safe.bottom, 8);
   const [text, map] = KEEP.map(k => ({ x: p.x + k.x * z, y: p.y + k.y * z, w: k.w * z, h: k.h * z })) as [Rect, Rect];
@@ -33,11 +34,14 @@ export function layout({ w, h, safe, picture: p }: Space, gear: boolean): Button
   const stoneY = b - big - GAP - u, above = small(r - u, stoneY - GAP - u), pause: Rect = { x: l, y: safe.top + 8, w: PAUSE, h: PAUSE };
   return {
     Left: steer(l), Right: steer(l + u + GAP),
-    Up: { x: r - big, y: b - big, w: big, h: big }, Down: small(r - big - GAP - u, b - u), Drop: small(r - u, stoneY),
-    ...(gear ? { Gear: above.y < 8 || overlaps(above, map) ? small(r - 2 * u - GAP, stoneY) : above } : {}),
+    Up: { x: r - big, y: b - big, w: big, h: big }, Down: small(r - big - GAP - u, b - u), ...(stone ? { Drop: small(r - u, stoneY) } : {}),
+    ...(gear ? { Gear: !stone ? small(r - u, stoneY) : above.y < 8 || overlaps(above, map) ? small(r - 2 * u - GAP, stoneY) : above } : {}),
     Menu: overlaps(pause, text) ? { ...pause, y: text.y + text.h } : pause,
   };
 }
+
+/** Is there a stone to pick up, and so a button for it? */
+export const hasStone = (level: Level) => !level.race && !!level.stone;
 
 // ---------- which button a finger is on ----------
 
@@ -131,11 +135,11 @@ export class Touch {
   private lock: { release(): Promise<void> } | null = null;
   private flying = false;
 
-  /** `layer`: holds the buttons; `stage`: the picture; `turn`: asks for landscape; `away`: the page was hidden, turned to portrait or left the whole screen. */
+  /** `layer`: holds the buttons; `stage`: the picture; `turn`: covers it all in portrait (splash.ts); `away`: the page was hidden, turned to portrait or left the whole screen. */
   constructor(private layer: HTMLElement, private stage: HTMLElement, turn: HTMLElement, away: () => void) {
     using.touch = coarse();
     const gone = () => { this.fingers.clear(); this.shown = null; if (using.touch) away(); };
-    const look = () => { turn.hidden = !this.portrait.matches; if (this.portrait.matches) gone(); };
+    const look = () => { stage.inert = this.portrait.matches; if (this.portrait.matches) gone(); };
     this.portrait.addEventListener('change', look); look();
     turn.addEventListener('click', widen);
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.flying = false; gone(); } });
@@ -156,24 +160,27 @@ export class Touch {
     window.addEventListener('keydown', e => { if (isOtherKey(e.code) && !(e.target instanceof HTMLInputElement)) using.touch = false; }, { capture: true });
   }
 
-  /** Once a frame: `flying`: does the pilot fly now; `gear`: what their gear button uses, if they have it. */
-  show(flying: boolean, gear: string | null = null) {
-    const on = flying && using.touch, want = on ? `on ${gear}` : '';
+  /** Is a phone or tablet held upright? */
+  get upright() { return this.portrait.matches; }
+
+  /** Once a frame: `flying`: does the pilot fly now; `gear`: what their gear button uses, if they have it; `stone`: is there one. */
+  show(flying: boolean, gear: string | null, stone: boolean) {
+    const on = flying && using.touch, want = on ? `on ${gear} ${stone}` : '';
     if (on !== this.flying) { this.flying = on; this.awake(on); }
     if (want !== this.shown) {
       this.shown = want;
       if (!on) this.fingers.clear();
       this.layer.hidden = !on;
-      this.place(on, gear);
+      this.place(on, gear, stone);
     }
     if (on) this.paint(gear);
   }
 
-  private place(on: boolean, gear: string | null) {
+  private place(on: boolean, gear: string | null, stone: boolean) {
     this.over = [];
     if (!on) return;
     const s = getComputedStyle(this.layer), p = this.stage.getBoundingClientRect(), z = TUNING.screen.w / p.width, px = (v: string) => parseFloat(v) || 0;
-    const at = this.fingers.at = layout({ w: innerWidth, h: innerHeight, safe: { left: px(s.paddingLeft), right: px(s.paddingRight), top: px(s.paddingTop), bottom: px(s.paddingBottom) }, picture: { x: p.x, y: p.y, w: p.width, h: p.height } }, gear !== null);
+    const at = this.fingers.at = layout({ w: innerWidth, h: innerHeight, safe: { left: px(s.paddingLeft), right: px(s.paddingRight), top: px(s.paddingTop), bottom: px(s.paddingBottom) }, picture: { x: p.x, y: p.y, w: p.width, h: p.height } }, gear !== null, stone);
     for (const [b, f] of this.faces) if (!at[b]) { f.cv.remove(); this.faces.delete(b); }
     for (const b of Object.keys(at) as Button[]) {
       const r = at[b]!, covers = overlaps(r, { x: p.x, y: p.y, w: p.width, h: p.height });

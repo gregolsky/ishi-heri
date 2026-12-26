@@ -32,7 +32,7 @@ Unplugged while you play alone, it pauses the game. Pads need https or localhost
 On a phone or tablet, buttons show in flight: arrows to lean under the left thumb (slide from one to the other), a big pedal under
 the right one with down, the stone and the gear near it, and the menu at the top. Everything else is tapped. A key or a gamepad puts the
 buttons away. The game asks for the whole screen where the browser allows it (iPhones do not: add it to the home screen instead), and
-pauses when you turn the phone upright or leave the page. Hosting co-op, keep the phone awake: the game runs on it.
+pauses when you turn the phone upright or leave the page. Opened upright, it shows what the game is and asks you to turn. Hosting co-op, keep the phone awake: the game runs on it.
 
 **Two players, one computer** (title menu, and in the race menu): each chooses a pilot with their own keys, then both try their keys
 together before they fly. The first pad that is pressed there flies pilot 2 and leaves the whole keyboard to pilot 1; two pads fly one
