@@ -48,6 +48,8 @@ export interface Level {
   maxWaiting?: number;
   /** How many passengers may be lost here whatever the 85 % rule says (goal.ts): the levels where new players learn to land. */
   mayLose?: number;
+  /** The tree stands under rock on purpose (the user's own pick, 2026-12-24): the validator asks for room to hang the stone in its leaves instead of open sky over it. */
+  treeUnderRock?: boolean;
   /** Weather in spells (weather.ts); none when missing. */
   weather?: WeatherSpec;
   /** A race course instead of a level with fares. */

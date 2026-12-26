@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { IMAGES } from '../src/app/decorLayer';
 import { devilAt } from '../src/app/decorMotion';
-import { clearOfPlay, decorFor, fitToRock, LOW_CLEAR, PAD_CLEAR, PAD_DOOR, PAD_SIGN, PAD_WAIT, TALL, pteroDist, routeTime, RUN_SPEED, runnerAt, stepRunner, tumbleAt, tumbleRoute, windAt, type Runner } from '../src/app/decor';
-import { newCopter } from '../src/core/copter';
+import { clearOfPlay, decorFor, fitToRock, poolBeds, LOW_CLEAR, PAD_CLEAR, PAD_DOOR, PAD_SIGN, PAD_WAIT, TALL, pteroDist, routeTime, dinoAt, tumbleAt, tumbleRoute, windAt } from '../src/app/decor';
 import { testLevel } from '../src/core/level';
-import { TUNING } from '../src/core/tuning';
 import { LEVELS } from '../src/level/levels';
 
 describe('world decoration', () => {
@@ -26,31 +24,26 @@ describe('world decoration', () => {
       for (const w of level.water) expect(d.right <= w.x - 25 || d.left >= w.x + w.w + 25, `${d.x} vs water`).toBe(true);
     }
   });
-  it('a small dinosaur flees a nearby copter but stays on its ledge', () => {
-    const d = { kind: 'runner' as const, x: 500, y: 900, left: 400, right: 600 };
-    const c = newCopter(0, 'hero-b', { x: 440, y: 850 }, TUNING);
-    expect(runnerAt(d, [c], 0).x).toBeGreaterThan(d.x);
-    c.x = 560;
-    expect(runnerAt(d, [c], 0).x).toBeLessThan(d.x);
-    c.x = 1000;
-    expect(runnerAt(d, [c], 0).x).toBe(d.x);
+  it('the little dinosaur runs its stretch, stops to look or peck, turns only at the ends: a pure function of the clock', () => {
+    const d = { x: 500, left: 300, right: 700 }, c = { look: 2.4, peck: 1.2, speed: 100 };
+    const s = Array.from({ length: 3000 }, (_, i) => dinoAt(d, i * 0.02, c));
+    expect(s.every(q => q.x >= 300 && q.x <= 700)).toBe(true);
+    for (const clip of ['run', 'look', 'peck', 'still']) expect(s.some(q => q.clip === clip), clip).toBe(true);
+    for (let i = 1; i < s.length; i++) {
+      const a = s[i - 1]!, b = s[i]!;
+      if (a.clip === 'run' && b.clip === 'run') { expect(Math.abs(b.x - a.x)).toBeLessThanOrEqual(c.speed * 0.02 + 1); expect(Math.sign(b.x - a.x) || b.dir).toBe(b.dir); } // its own pace, facing the way it runs
+      else if (a.clip !== 'run' && b.clip !== 'run') expect(b.x).toBe(a.x); // standing still while it looks or pecks
+    }
+    const turns = s.filter((q, i) => i && q.clip === 'run' && s[i - 1]!.clip !== 'run' && q.dir !== s.slice(0, i).reverse().find(p => p.clip === 'run')?.dir);
+    expect(turns.every(q => Math.min(Math.abs(q.x - 300), Math.abs(q.x - 700)) < 45)).toBe(true);
+    expect(dinoAt(d, 12.3, c)).toEqual(dinoAt(d, 12.3, c));
   });
   it('does not place props on a buried top behind a ledge', () => {
     // a mass whose top (820) lies just under a wider ledge (780..820): that top is buried, nothing stands on it
     const solids = [...testLevel().solids, { x: 800, y: 780, w: 420, h: 40 }, { x: 820, y: 820, w: 380, h: 80 }];
     expect(decorFor(testLevel({ solids })).some(d => d.y === 820 && d.x >= 820 && d.x < 1200)).toBe(false);
   });
-  it('a copter flying over it never makes it jump: it runs at most RUN_SPEED and faces the way it runs', () => {
-    const d = { kind: 'runner' as const, x: 500, y: 900, left: 300, right: 700 }, c = newCopter(0, 'hero-b', { x: 300, y: 850 }, TUNING);
-    let r: Runner | undefined, last = d.x;
-    for (let i = 0; i < 240; i++) {
-      c.x = 300 + i * 2; // passes right over it
-      r = stepRunner(r, d, [c], i / 60, 1 / 60);
-      expect(Math.abs(r.x - last)).toBeLessThanOrEqual(RUN_SPEED / 60 + 1e-9);
-      if (r.x !== last) expect(r.facing).toBe(r.x > last ? 1 : -1);
-      last = r.x;
-    }
-  });
+
 });
 
 describe('decoration on every level', () => {
@@ -68,7 +61,8 @@ describe('decoration on every level', () => {
           expect(Math.abs(d.x - (c.x + c.w / 2)), `${at} off the door`).toBeGreaterThanOrEqual(PAD_DOOR);
           expect(d.x, `${at} off the waiting spot`).toBeLessThanOrEqual(c.x + c.w - 14 - PAD_WAIT);
         } else if (d.mount === 'roof') { const c = level.caves.find(k => d.x > k.x && d.x < k.x + k.w && k.floor - 260 === d.y)!; expect(c, at).toBeDefined(); expect(Math.abs(d.x - (c.x + c.w / 2)), `${at} off the doorway`).toBeGreaterThanOrEqual(24); expect(d.x, `${at} off the waiting cloud`).toBeLessThanOrEqual(c.x + c.w - 80); }
-        else if (d.mount === 'bed') expect(level.water.some(w => w.y + w.h === d.y && d.x >= w.x + 50 && d.x <= w.x + w.w - 50), at).toBe(true);
+        else if (d.mount === 'bed') expect(poolBeds(level).some(b => b.y === d.y && d.x >= b.a && d.x <= b.b), at).toBe(true);
+        else if (d.mount === 'surface' || d.kind === 'algae') expect(clearOfPlay(level, d.kind === 'algae' ? d.left : d.x, d.y, d.kind === 'algae', PAD_CLEAR, true), at).toBe(true);
         else expect(clearOfPlay(level, d.x, d.y, d.mount === 'ceiling' || d.mount === 'inside' || (d.mount === 'wall' && level.caves.some(c => c.floor < d.y - 50)), d.mount === 'floor' && !TALL.has(d.kind) ? LOW_CLEAR : PAD_CLEAR), at).toBe(true);
         if (d.mount === 'ceiling') expect(pteroDist(level, { x: d.x, y: d.y + 40 }), at).toBeGreaterThanOrEqual(70);
         if (d.kind === 'devil' || d.kind === 'sand' || d.kind === 'tumble') expect(windAt(level, d.x, d.y - 10, 50), `${at} near wind`).toBeUndefined();
@@ -138,6 +132,11 @@ describe('fitting decoration to the baked rock', () => {
       if (d.mount === 'floor') expect(solid(d.x, d.y) || solid(d.x - 2, d.y) || solid(d.x + 2, d.y), `grass ${d.x}`).toBe(true);
     }
   });
+  it('pad pieces stand on the pad floor, not on the cave boulders behind them', () => {
+    const boulders = (x: number, y: number) => y >= 1200 || (y >= 1150 && x > 80 && x < 200); // the floor at 1200, boulders 50 px tall behind x 80..200
+    const [d] = fitToRock([{ kind: 'grass', x: 120, y: 1200, left: 120, right: 120, mount: 'pad' }], boulders);
+    expect(d!.y).toBe(1202); // the same 2 px into the ground a floor piece gets
+  });
   it('drops a piece with no rock in reach', () => {
     expect(fitToRock([{ kind: 'vine', x: 120, y: 300, left: 120, right: 120, mount: 'ceiling' }], solid)).toEqual([]); // left of the ledge: open air
   });
@@ -154,7 +153,7 @@ describe('fitting decoration to the baked rock', () => {
 
 describe('decoration images', () => {
   it('every image the layer asks for is shipped, and every shipped decor image is used', () => {
-    const files = new Set([...Object.values(IMAGES), 'tumble', 'devil']);
+    const files = new Set([...Object.values(IMAGES), 'tumble', 'devil']); // the small dino is drawn from its manifest clips; its still lives in art/
     const shipped = Object.keys(import.meta.glob('../public/sprites/decor-*.png')).map(f => f.replace(/.*decor-|\.png$/g, ''));
     expect(new Set(shipped)).toEqual(files);
   });

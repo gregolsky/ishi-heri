@@ -29,31 +29,33 @@ const active = (id: NonNullable<Tuning['active']>['id'], wait: number, time: num
 
 /** Prices against earnings: docs/DESIGN.md, checked by test/economy.test.ts. */
 export const UPGRADES: readonly Upgrade[] = [
-  { id: 'pillows', name: 'Pillow skids', shelf: 'Copter', line: 'No more hard landings, short of a crash.', prices: [110],
+  { id: 'pillows', name: 'Pillow skids', shelf: 'Copter', line: 'No more hard landings, short of a crash.', prices: [90],
     apply: T => { T.softLanding = T.crashSpeed; }, bar: { label: 'Safe landing speed', of: T => T.softLanding, max: 585 } },
-  { id: 'plates', name: 'Bone bumpers', shelf: 'Copter', line: 'Each bumper takes one crash per level for you.', prices: [70, 130],
+  { id: 'plates', name: 'Bone bumpers', shelf: 'Copter', line: 'Each bumper takes one crash per level for you.', prices: [55, 105],
     apply: (T, n) => { T.plates = n; }, bar: { label: 'Crashes taken', of: T => T.plates, max: 2 } },
-  { id: 'frame', name: 'Light frame', shelf: 'Copter', line: 'Pedalling tires you slower.', prices: [30, 70, 120],
+  { id: 'frame', name: 'Light frame', shelf: 'Copter', line: 'Pedalling tires you slower.', prices: [25, 55, 95],
     apply: (T, n) => { T.stamina.tire *= 1 - 0.15 * n; }, bar: { label: 'Seconds of pedalling', of: T => T.stamina.max / T.stamina.tire, max: 80 } },
-  { id: 'rudder', name: 'Wind rudder', shelf: 'Copter', line: 'Side winds push you less.', prices: [40, 90],
+  { id: 'rudder', name: 'Wind rudder', shelf: 'Copter', line: 'Side winds push you less.', prices: [30, 70],
     apply: (T, n) => { T.windPush = 1 - 0.3 * n; }, bar: { label: 'Side wind held off', of: T => 1 - T.windPush, max: 1 } },
-  { id: 'pontoons', name: 'Log pontoons', shelf: 'Copter', line: 'Float higher and leave the water sooner.', prices: [50],
+  { id: 'pontoons', name: 'Log pontoons', shelf: 'Copter', line: 'Float higher and leave the water sooner.', prices: [40],
     apply: T => { T.water.buoyancy = 2.8; T.water.drag = 1.5; }, bar: { label: 'Buoyancy', of: T => T.water.buoyancy, max: 3 } },
-  { id: 'seat', name: 'Second seat', shelf: 'Cabin', line: 'Carry two passengers at once.', prices: [220],
+  { id: 'seat', name: 'Second seat', shelf: 'Cabin', line: 'Carry two passengers at once.', prices: [175],
     apply: T => { T.seats = 2; }, bar: { label: 'Passenger seats', of: T => T.seats, max: 2 } },
-  { id: 'cushions', name: 'Fur cushions', shelf: 'Cabin', line: 'Riders stay patient longer, so they pay more.', prices: [50, 100],
+  { id: 'cushions', name: 'Fur cushions', shelf: 'Cabin', line: 'Riders stay patient longer, so they pay more.', prices: [40, 80],
     apply: (T, n) => { T.fare.ridePatience = 1 + n; }, bar: { label: 'Patience on board', of: T => T.fare.ridePatience, max: 3 } },
-  { id: 'pouch', name: 'Fruit pouch', shelf: 'Cabin', line: 'Packed with a fruit, eaten when you run out of breath.', prices: [80],
+  { id: 'pouch', name: 'Fruit pouch', shelf: 'Cabin', line: 'Packed with a fruit, eaten when you run out of breath.', prices: [65],
     apply: T => { T.pouch = 1; }, bar: { label: 'Fruit carried', of: T => T.pouch, max: 1 } },
-  { id: 'hook', name: 'Hook line', shelf: 'Rescue', line: 'Hover over a passenger to pull them up.', prices: [170],
+  { id: 'hook', name: 'Hook line', shelf: 'Rescue', line: 'Hover over a passenger to pull them up.', prices: [135],
     apply: T => { T.hook.length = 110; }, bar: { label: 'Line length', of: T => T.hook.length, max: 110 } },
-  { id: 'snorkel', name: 'Reed snorkels', shelf: 'Rescue', line: 'Passengers in the water drown slower.', prices: [20, 50],
+  { id: 'snorkel', name: 'Reed snorkels', shelf: 'Rescue', line: 'Passengers in the water drown slower.', prices: [15, 40],
     apply: (T, n) => { T.overboard.drown += 6 * n; }, bar: { label: 'Seconds of breath', of: T => T.overboard.drown, max: 24 } },
-  { id: 'sling', name: 'Better sling', shelf: 'Rescue', line: 'Scoop stones up in flight, carry light, throw far.', prices: [40],
+  { id: 'sling', name: 'Better sling', shelf: 'Rescue', line: 'Scoop stones up in flight, carry light, throw far.', prices: [30],
     apply: T => { T.stone.scoop = 60; T.stone.throw *= 1.5; T.weight.stone /= 2; }, bar: { label: 'Throwing speed', of: T => T.stone.throw, max: 300 } },
-  { ...active('turbo', 12, 1.5), name: 'Turbo pedals', line: 'A short burst of lift, even when worn out.', prices: [100] },
-  { ...active('whistle', 30, 8), name: 'Timer whistle', line: 'Those waiting stay patient for 8 seconds.', prices: [80] },
-  { ...active('horn', 40, 8), name: 'Bone horn', line: 'Scares a pterodactyl away for 8 seconds.', prices: [50] },
+  { id: 'chute', name: 'Leaf parachutes', shelf: 'Rescue', line: 'Those who fall off a cliff float down unhurt.', prices: [50, 95],
+    apply: (T, n) => { T.chutes = n; }, bar: { label: 'Passengers saved per level', of: T => T.chutes, max: 2 } },
+  { ...active('turbo', 12, 1.5), name: 'Turbo pedals', line: 'A short burst of lift, even when worn out.', prices: [80] },
+  { ...active('whistle', 30, 8), name: 'Timer whistle', line: 'Those waiting stay patient for 8 seconds.', prices: [65] },
+  { ...active('horn', 40, 8), name: 'Bone horn', line: 'Scares a pterodactyl away for 8 seconds.', prices: [40] },
 ];
 
 /** What a pilot has installed: upgrade id to level. */
@@ -105,7 +107,7 @@ export function buy(p: Purse, u: Upgrade): Purse | null {
   return price === null || price > p.nuggets ? null : { ...p, ...(isActive(u.id) ? { active: u.id } : {}), nuggets: p.nuggets - price, gear: { ...p.gear, [u.id]: levelOf(p.gear, u.id) + 1 } };
 }
 
-/** The purse after selling the top level back at the price it cost (default, so trying things out is free), or null if there is none. */
+/** The purse after selling the top level back at today's price (default: trying things out is free, unless the price changed since), or null if there is none. */
 export function sell(p: Purse, u: Upgrade): Purse | null {
   const n = levelOf(p.gear, u.id);
   if (!n) return null;

@@ -79,3 +79,38 @@ export function sparks(x: number, y: number, t: number, seed: number): Dot[] {
   }
   return out;
 }
+
+/**
+ * The eyes in a hollow at time t: null while whatever lives there has drawn back (about 5 s in every 23), else whether
+ * they are open (a blink of ~0.15 s every 3-7 s, sometimes twice) and which way they look (-1, 0, 1).
+ */
+export function eyesAt(t: number, seed: number): { open: boolean; look: -1 | 0 | 1 } | null {
+  if ((t + h1(seed) * 23) % 23 < 5) return null;
+  const P = 3 + h1(seed + 1) * 4, u = (t + h1(seed + 2) * P) % P, twice = h1(seed + Math.floor((t + h1(seed + 2) * P) / P)) < 0.3;
+  const open = !(u < 0.15 || (twice && u > 0.3 && u < 0.45));
+  const look = Math.floor((t + seed) / 2.5) % 4;
+  return { open, look: look === 1 ? -1 : look === 3 ? 1 : 0 };
+}
+
+/** How each small animal moves: speed (px/s), seconds per errand, hop height (0: it walks) and hop length (px). */
+export const CRITTER: Record<string, { speed: number; period: number; hop: number; step: number }> = {
+  lizard: { speed: 70, period: 5, hop: 0, step: 0 }, beetle: { speed: 10, period: 9, hop: 0, step: 0 }, crab: { speed: 18, period: 6, hop: 0, step: 0 },
+  hare: { speed: 45, period: 7, hop: 7, step: 22 }, frog: { speed: 28, period: 6, hop: 5, step: 18 }, bird: { speed: 22, period: 5, hop: 2, step: 8 },
+};
+
+/**
+ * A small animal at time t, a pure function of its range and the clock (every machine sees the same): each errand it
+ * goes from where it was to a new spot in [left, right] (dashing, scuttling or hopping), then waits there doing its idle
+ * thing. `lift`: px off the ground mid-hop. `frame`: 0 resting, 1 its idle move (a croak, a peck, an ear twitch, a claw
+ * snap), 2-3 moving (steps, or up in the hop).
+ */
+export function critterAt(kind: string, left: number, right: number, t: number, seed: number): { x: number; lift: number; dir: 1 | -1; moving: boolean; frame: number } {
+  const m0 = CRITTER[kind] ?? CRITTER.beetle!, reach = m0.speed * m0.period * 0.8, mid = (left + right) / 2; // every errand ends before the next: a longer range would make it jump
+  if (right - left > reach) { left = mid - reach / 2; right = mid + reach / 2; }
+  const m = m0, off = h1(seed), k = Math.floor(t / m.period + off), u = t - (k - off) * m.period;
+  const at = (n: number) => left + h1(seed * 31 + n) * (right - left), from = at(k - 1), to = at(k), dist = Math.abs(to - from), dur = dist / m.speed;
+  const moving = u < dur, f = moving ? u / dur : 1, dir: 1 | -1 = to >= from ? 1 : -1, x = Math.round(from + (to - from) * f);
+  const lift = moving && m.hop ? Math.round(Math.abs(Math.sin(f * Math.max(1, Math.round(dist / m.step)) * Math.PI)) * m.hop) : 0;
+  const frame = moving ? (m.hop ? (lift > 1 ? 2 : 3) : 2 + (Math.floor(t * (kind === 'beetle' ? 6 : 12)) % 2)) : ((t * 1.3 + seed * 5) % 2.2 < 0.5 ? 1 : 0);
+  return { x, lift, dir, moving, frame };
+}

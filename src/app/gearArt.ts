@@ -8,6 +8,8 @@ const PILLOW = ['..wwwwwwwwwwww..', '.wwwwwwwwwwwwww.', 'wwwWwwwwwwwwWwww', '.WW
 const BONE = ['.ww......ww.', 'wwwwwwwwwwww', 'WwwwwwwwwwwW', '.WW......WW.'];
 const LOG = ['.bbbbbbbbbbbbbb.', 'tbbBbbbbbBbbbbbt', 'kbbbbbBbbbbbBbbk', '.BBBBBBBBBBBBBB.'];
 export const FRUIT = ['..g.', '.rr.', 'rrrr', 'rrrR', '.RR.'];
+/** The HUD's mark for a leaf parachute left. */
+export const LEAFLET = ['.ggg..', 'gGggg.', 'ggGggb', '.ggg..'];
 const SLING = ['t....t', '.t..t.', '.bbbb.', '..BB..'];
 const LEAF = ['..ggg.....', '.gggggg...', 'gggGggggg.', 'ggGGGGGGgb', 'gggGggggg.', '.gggggg...', '..ggg.....'];
 
@@ -23,10 +25,24 @@ export const ICONS: Record<string, readonly string[]> = {
   pontoons: ['..............', '.bbbbbbbbbbbb.', 'tkbbbBbbbbbbkt', 'ktbbbbbbBbbbtk', '.BBBBBBBBBBBB.', '...w......w...', '.bbbbbbbbbbbb.', 'tkbbBbbbbBbbkt', 'ktbbbbbbbbbbtk', '.BBBBBBBBBBBB.'],
   pouch: ['....gg....', '...grrr...', '..rrrrrr..', '.wwwwwwww.', '..tttttt..', '.tttttttt.', 'ttbtttttbt', 'tttttttttt', 'btttttttbb', '.bbbbbbbb.'],
   sling: ['bb......bb', 'bbb....bbb', 'wbb....bbw', 'w.bb..bb.w', 'w..bbbb..w', 'w..sbbs..w', '.wssssssw.', '..sSssSs..', '...bbbb...', '...bbbb...', '...BBBB...'],
+  chute: ['....gggg....', '..gggGgggg..', '.ggggGgggGg.', 'gGgggGggGggg', 'ggGggGgGgggg', 'g..gGGGGg..g', '.t........t.', '..t......t..', '...t....t...', '....t..t....', '.....tt.....'],
   turbo: ['......yy..', '.....yyk..', '....yyk...', '...yyk....', '..yyyyyyy.', '..kkkyyyk.', '....yyk...', '...yyk....', '..yyk.....', '..yk......', '..k.......'],
   whistle: ['.......wwww', '.......wWWw', 'wwwwwwwwwww', 'wWnnWWwwwWw', 'wwwwwwwwWw.', '.WW.wwwwW..', '....WWWW...', '....b......', '...b.......', '..b........'],
   horn: ['..........ww', '.........www', 'ww......wwwW', 'wnw....wwwW.', 'wnnw.wwwwW..', 'wnnwwwwwW...', 'wnnwbwwW....', 'wnwwbWW.....', 'wwWW........', '.WW.........'],
 };
+
+/** A big leaf, seen from the side as a dome, its veins running from the stalk in the middle. */
+const CANOPY = ['..........gggggg..........', '......gggggggGgggggg......', '...ggGggggggGGgggggGgggg..', '..ggggGgggggGgggggGggggggg', '.gGggggGggggGggggGggggGgg.', 'ggGGgggGGgggGgggGgggGGgggg', 'gggGGgggGgggGggGGggGGggggg', 'GGGGGGGGGGGGGGGGGGGGGGGGGG', '.GG...GG...bb...GG...GG...'];
+/** The leaf parachute over someone whose feet are at (x, y), unfolded `u` 0..1, with its vines down to their shoulders. */
+export function drawLeaf(g: CanvasRenderingContext2D, x: number, y: number, u: number) {
+  const px = 3, half = CANOPY[0]!.length * px / 2, wide = 0.35 + 0.65 * u, top = Math.round(y - 88 - 40 * u), rim = top + 24;
+  g.fillStyle = '#6b8a3a';
+  for (const k of [-0.9, -0.45, 0.45, 0.9]) for (let v = 0, n = 22; v <= n; v++) { // vines in whole pixels, like the rest
+    const from = k * half * wide, to = Math.sign(k) * 9;
+    g.fillRect(Math.round(x + from + (to - from) * v / n) - 1, Math.round(rim + (y - 54 - rim) * v / n), 2, 3);
+  }
+  drawPixelsAt(g, CANOPY, px, (i, j) => [Math.round(x + (i * px - half) * wide), top + j * px]);
+}
 
 /** How far the hook line hangs out of the belly in flight. */
 export const HOOK_HANG = 14;

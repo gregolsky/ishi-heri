@@ -10,8 +10,9 @@ import { WaterPainter } from './water';
 
 /**
  * The world behind the sprites: the biome backdrop on its own canvas (Canvas2D), then the level's baked terrain PNG on
- * the game canvas; main.ts draws no level before both are here. Water is drawn live on the game canvas (it can rise),
- * over the sprites and see-through, then the grass fringe.
+ * the game canvas; main.ts draws no level before both are here. Water is drawn live on the game canvas (it can rise) in
+ * two passes: most of its body and the fish under the sprites (the decor's water life goes on that), a light veil, the
+ * surface and the foam over them; then the grass fringe.
  */
 export class TerrainLayer {
   private backdrop = new Backdrop(true); // on the #back canvas, which only it draws on
@@ -40,10 +41,11 @@ export class TerrainLayer {
     this.images.draw(g, png, view, w.level.width, view.z !== undefined); // two pilots' canvas is big: only used tiles, not the empty air
     if (view.z !== undefined) { enterView(g, view); drawSurround(g, w.level, view); g.restore(); }
     for (const e of events) this.splashFor(w, e);
+    this.water.drawUnder(g, w.level, view, waterTops, w.t); // most of the water's body, and its fish, under the sprites
     this.wet = { w, dt, tops: waterTops };
   }
 
-  /** Over the sprites: the see-through water (whatever is under its surface is tinted), then the grass tips. */
+  /** Over the sprites: the water's veil (whatever is under its surface is lightly tinted), its surface, then the grass tips. */
   drawAbove(g: CanvasRenderingContext2D, mapFile: string, view: View) {
     if (!this.wet) return;
     const { w, dt, tops } = this.wet;

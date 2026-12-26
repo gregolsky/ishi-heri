@@ -14,12 +14,13 @@ import { stepWeather, windNow } from './weather';
  * leaving (walking from the copter to the cave door) → thanking → entering (fading into the door) → gone.
  * walking: dropped in a crash, on their way back.
  * Touched by a copter while waiting or boarding: knocked (a fall arc) → in water: swimming → drowning (the last
- * seconds) → gone, unless they reach a floating copter (hopIn); on their own ledge: stunned → walkingBack → waiting; on other ground: gone.
+ * seconds) → gone, unless they reach a floating copter (hopIn); on their own ledge: stunned → walkingBack → waiting; on other ground: gone,
+ * unless a leaf parachute opens on the way: floating → landed → walking.
  */
 export type PassengerState = 'emerging' | 'waiting' | 'boarding' | 'hopIn' | 'riding' | 'hopOut' | 'leaving' | 'thanking' | 'entering' | 'walking'
-  | 'knocked' | 'swimming' | 'drowning' | 'stunned' | 'walkingBack';
+  | 'knocked' | 'swimming' | 'drowning' | 'stunned' | 'walkingBack' | 'floating' | 'landed';
 export const PASSENGER_STATES: readonly PassengerState[] = ['emerging', 'waiting', 'boarding', 'hopIn', 'riding', 'hopOut', 'leaving', 'thanking', 'entering', 'walking',
-  'knocked', 'swimming', 'drowning', 'stunned', 'walkingBack'];
+  'knocked', 'swimming', 'drowning', 'stunned', 'walkingBack', 'floating', 'landed'];
 
 export interface Passenger {
   id: number;
@@ -45,7 +46,7 @@ export interface Passenger {
   rescued?: boolean;
   /** Their copter's last touchdown was a perfect landing. */
   soft?: boolean;
-  /** Seconds left: until a walking (dropped) passenger is back at their cave, of a hop, of thanks, of fading into the door. */
+  /** Seconds left: until a walking (dropped) passenger is back at their cave, of a hop, of thanks, of fading into the door, of a leaf parachute unfolding, of standing where it set them down. */
   back: number;
 }
 

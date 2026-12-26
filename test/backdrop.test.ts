@@ -36,7 +36,8 @@ describe('world sprites stand on the ground', () => {
     for (const id of ['tree-a', 'stone', 'dino-a']) {
       const s = manifest.sprites[id]!;
       expect(s.base, id).toBeGreaterThan(0);
-      for (const a of Object.values(s.anims)) for (const f of a.frames) expect(f.ay, id).toBe(s.base! - s.sink!);
+      // the dino's idle is only its eye, drawn over breath frame 0 at the same anchor (see decorAnims.test.ts)
+      for (const [n, a] of Object.entries(s.anims)) if (!(id === 'dino-a' && n === 'idle')) for (const f of a.frames) expect(f.ay, id).toBe(s.base! - s.sink!);
     }
     expect(manifest.sprites['tree-a']!.sink).toBeGreaterThanOrEqual(2);
   });

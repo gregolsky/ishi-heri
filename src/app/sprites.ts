@@ -38,6 +38,16 @@ export function frameAt(a: Anim, t: number): Frame {
   return a.frames[a.frames.length - 1]!;
 }
 
+/**
+ * `a` looped `n` times, then `b` once, over and over (the pterodactyl's flaps then a glide, the dino's breaths then a
+ * peek): a pure function of t, so every machine agrees. Without `b`, just `a`.
+ */
+export function playBetween(a: Anim, n: number, b: Anim | undefined, t: number): { anim: Anim; frame: Frame } {
+  if (!b) return { anim: a, frame: frameAt(a, t) };
+  const len = (x: Anim) => x.frames.reduce((s, f) => s + f.ms, 0) / 1000, la = len(a) * n, all = la + len(b), u = ((t % all) + all) % all;
+  return u < la ? { anim: a, frame: frameAt(a, u) } : { anim: b, frame: frameAt({ ...b, loop: false }, u - la) };
+}
+
 /** Has a one-shot anim played through by time t? (A thank-you bow then gives way to the standing still.) */
 export const animOver = (a: Anim, t: number) => !a.loop && t * 1000 >= a.frames.reduce((s, f) => s + f.ms, 0);
 

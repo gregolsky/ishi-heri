@@ -4,7 +4,7 @@ import { boxAt, clamp, contains, type Point, type Rect } from '../src/core/geom'
 import { caveByNumber, padCentre, type Cave, type Level, type Weight } from '../src/core/level';
 import { isLeaving, waitX } from '../src/core/passengers';
 import type { Tuning } from '../src/core/tuning';
-import { flightDistances, knockedLanding, rescueSpots, RULES, stoneSides, waterBodyAt } from '../src/level/validate';
+import { flightDistances, hangSpot, knockedLanding, rescueSpots, RULES, stoneSides, waterBodyAt } from '../src/level/validate';
 import { canopy } from '../src/core/stone';
 import { newWorld, stepWorld, type Passenger, type World } from '../src/core/world';
 import { hostSystems } from '../src/core/game';
@@ -140,8 +140,11 @@ export function nextWaypoint(level: Level, T: Tuning, from: Point, goal: Point, 
 function overThem(w: World, c: Copter, vx: number, vy: number): [number, number] {
   const T = w.T, wide = (T.copter.drawn + T.overboard.body.w) / 2, tall = (T.copter.h + T.overboard.body.h) / 2;
   for (const p of w.passengers) {
-    if (p.state !== 'waiting' && p.state !== 'boarding' && p.state !== 'emerging') continue;
-    const left = (p.state === 'emerging' ? waitX(w, p.from) : p.x) - c.x, over = p.y - T.overboard.body.h / 2 - c.y; // how far they are to the right, and below
+    // anyone standing on a ledge, also one stunned or walking back after a knock (06b in a pair: a take-off through them)
+    if (!['waiting', 'boarding', 'emerging', 'stunned', 'walkingBack'].includes(p.state)) continue;
+    // one walking to a copter or back to their spot comes on towards it: keep clear of where they will be
+    const lead = p.state === 'boarding' || p.state === 'walkingBack' ? 40 : 0;
+    const left = (p.state === 'emerging' ? waitX(w, p.from) : p.x) - lead - c.x, over = p.y - T.overboard.body.h / 2 - c.y; // how far they are to the right, and below
     if (left <= 0 || over < -tall || over > tall + 15 + Math.max(0, c.vy) * 0.3) continue;
     if (left < wide + 8) { vy = Math.min(vy, -60); if (over < tall) vx = Math.min(vx, -40); }
     else if (vx > 0 && left < wide + 14 + Math.max(0, c.vx) * 0.6) return [0, -CRUISE.up];
@@ -206,6 +209,11 @@ export function autopilot(w: World, c: Copter, cave: Cave, shun = false): PilotI
     const top = Math.min(...rocks.filter(r => r.x < x1 && r.x + r.w > x0 && r.y >= bottom - 1).map(r => r.y));
     const tip = Number.isFinite(top) ? tipping({ x: c.x, y: top - T.copter.h / 2 }, rocks, T) : 0;
     if (tip) return fly(w, c, -tip * CRUISE.x / 4, LAND.sink);
+    // worn out above someone standing on the ground below: drift off their line while sinking, not straight down onto them
+    // (18 in a pair: it ran dry 500 px over a pad and dropped on the one waiting at its end, who fell in and drowned)
+    const wide = (T.copter.drawn + T.overboard.body.w) / 2 + 8;
+    const under = w.passengers.find(p => ['waiting', 'boarding', 'emerging', 'stunned', 'walkingBack'].includes(p.state) && p.y > c.y && Math.abs(p.x - c.x) < wide);
+    if (under) return fly(w, c, (c.x < under.x ? -1 : 1) * CRUISE.x / 2, LAND.sink);
     // worn out in an updraft: it would hold the copter up forever with no ground to rest on, so drift out sideways
     const up = w.level.wind.find(z => z.ay < 0 && contains(z.area, c));
     if (!up) return fly(w, c, 0, LAND.sink, true);
@@ -216,6 +224,11 @@ export function autopilot(w: World, c: Copter, cave: Cave, shun = false): PilotI
   if (!wp) return fly(w, c, 0, LAND.sink, true);
   if (!wp.final) {
     const dx = wp.at.x - c.x, dy = wp.at.y - c.y;
+    // pressed against a wall on the way (a stepped ledge's underside): straight up or down to the waypoint's height first;
+    // leaning into it, fly() pedals and climbs into the step above and hangs there (17 solo: 15 s, then dry). Not in races,
+    // whose racer slides along walls at speed (stopping there lets a resting racer beat it)
+    const side = { x: c.x - T.copter.w / 2 + Math.sign(dx) * 4, y: c.y - T.copter.h / 2, w: T.copter.w, h: T.copter.h };
+    if (!w.level.race && Math.abs(dy) > 20 && hitAny(side, blockers(w.level))) return fly(w, c, 0, clamp(dy * 2, -CRUISE.up, CRUISE.down));
     return fly(w, c, clamp(dx * 1.5, -CRUISE.x, CRUISE.x), clamp(dy * 2, -CRUISE.up, CRUISE.down));
   }
   // Over the pad: line up, then sink slowly; stop steering for the touchdown so the skids are level.
@@ -235,7 +248,7 @@ function worthIt(w: World, c: Copter): boolean {
   const T = w.T, s = w.stone!, tree = w.level.tree!, side = stoneSides({ ...w.level, stone: { x: s.x, y: s.y + T.stone.h / 2 } }, T)[0], leaves = canopy(w.level, T)!;
   if (!side) return false;
   const from = (p: Point) => { const f = fieldTo(w.level, T, p, w.t), i = nearestFree(f, c, true); return i < 0 ? Infinity : f.dist[i]! * G; };
-  const over = { x: tree.x, y: leaves.y - 80 }, toStone = from({ x: side.x, y: side.y - RULES.flyMargin }), toTree = flightDistances(w.level, T, { x: side.x, y: side.y - RULES.flyMargin })(over);
+  const over = w.level.treeUnderRock ? hangSpot(w.level, T)! : { x: tree.x, y: leaves.y - 80 }, toStone = from({ x: side.x, y: side.y - RULES.flyMargin }), toTree = flightDistances(w.level, T, { x: side.x, y: side.y - RULES.flyMargin })(over);
   if (toTree < 0 || !Number.isFinite(toStone)) return false;
   const next = fareCave(w, c), pad = next && padCentre(next, T.copter.h), goal = pad && { x: pad.x, y: pad.y - RULES.flyMargin - 1 };
   const detour = goal ? Math.max(0, flightDistances(w.level, T, over)(goal) - from(goal)) : 0;
@@ -270,7 +283,8 @@ export function fruitPilot(w: World, c: Copter, aim: Aim = { dx: 0, vx: 0, vy: 0
   if (s.heldBy === c.id) {
     if (c.ground && c.stamina < tired(T) + 6) return IDLE; // holding it, worn out: rest first
     // it comes in at the aim's speed from 40 px before the release point, and lets go passing it
-    const goal = { x: tree.x + aim.dx, y: leaves.y + 10 - T.copter.h / 2 - T.stone.rope - T.stone.h / 2 } /* the stone just inside the leaves' top */, run = Math.sign(aim.vx) * 40;
+    const at = hangSpot(w.level, T) ?? { x: tree.x, y: leaves.y + 10 - T.copter.h / 2 - T.stone.rope - T.stone.h / 2 }; // the stone just inside the leaves' top, lower under rock
+    const goal = { x: at.x + aim.dx, y: at.y }, run = Math.sign(aim.vx) * 40;
     const dx = goal.x - c.x, dy = goal.y - c.y, near = Math.abs(dy) < 40 && Math.abs(dx) < 50;
     if (near && Math.abs(dx) < 5) return { ...fly(w, c, aim.vx, aim.vy), left: false, right: false, drop: true }; // a plain drop: no lean, or it is a throw
     if (near && (aim.vx === 0 || Math.sign(dx) === Math.sign(aim.vx))) return fly(w, c, aim.vx || clamp(dx * 1.5, -60, 60), aim.vy + clamp(dy * 2, -40, 40));

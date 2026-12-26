@@ -5,3 +5,6 @@ export function buildSurface(lv: SurfaceLevel, biome: unknown, seed?: number): {
 export const RAMP_KEYS: string[];
 export const CAVE_KINDS: string[];
 export function caveKind(c: { n: number; x: number }, biome: string): number;
+export function regionAt(x: number, y: number, n: number, sc: number, s?: number): { k: number; seam: number };
+export function ledgeKind(B: { ledges: string[] }, x: number, face: number, seed: number): string;
+export function rockChoice(x: number, y: number, ms: { x0: number; x1: number; y0: number; y1: number }, n: number, seed: number): { k: number; fault: boolean; below: number };

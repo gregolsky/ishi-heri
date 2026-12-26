@@ -224,7 +224,7 @@
      "type": "",
      "x": 0,
      "y": 420,
-     "width": 740,
+     "width": 784,
      "height": 40,
      "rotation": 0,
      "visible": true
@@ -235,7 +235,7 @@
      "type": "",
      "x": 0,
      "y": 460,
-     "width": 660,
+     "width": 704,
      "height": 40,
      "rotation": 0,
      "visible": true
@@ -246,7 +246,7 @@
      "type": "",
      "x": 0,
      "y": 500,
-     "width": 580,
+     "width": 624,
      "height": 40,
      "rotation": 0,
      "visible": true

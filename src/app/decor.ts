@@ -1,6 +1,6 @@
 import type { Level } from '../core/level';
-import type { Copter } from '../core/copter';
 import { hash, type Point, type Rect } from '../core/geom';
+import { shoreEdges } from './terrain/water';
 
 /**
  * Foreground decoration, placed automatically from the level's terrain: floors, ceilings and rock faces.
@@ -15,11 +15,16 @@ export type DecorKind =
   | 'drift' | 'frostbush' | 'icicle' | 'snowrock'                              // winter
   | 'pebbles' | 'cinder' | 'lump' | 'vent' | 'lava'                            // volcano
   | 'roots' | 'moss' | 'rime' | 'weed' | 'bedrock'                             // faces, ceilings and pool beds
+  | 'kelp' | 'shell' | 'crust' | 'algae'                                       // under water: beds and submerged faces
+  | 'lily' | 'reed' | 'floe' | 'driftwood' | 'scum'                           // on the water, riding its surface
   | 'ribcage' | 'cactus' | 'mound' | 'pine' | 'spikes'                         // large pieces (code-drawn)
   | 'fallentree' | 'skeleton' | 'deadtree' | 'iceform' | 'basalt' | 'chartree' | 'lavaflow' // large pieces (SpriteCook stills)
-  | 'fossil' | 'painting' | 'crystal' | 'ember' | 'mammoth';                    // set into rock faces (low contrast)
+  | 'fossil' | 'painting' | 'crystal' | 'ember' | 'mammoth'                     // set into rock faces (low contrast)
+  | 'trilobite' | 'leafprint' | 'footprint' | 'skull' | 'amber' | 'tooth'        // more fossils (fossil itself: the spiral or the fish bones)
+  | 'hollow'                                                                    // a small recess in the rock: mushrooms, a nest, or eyes
+  | 'frog' | 'lizard' | 'beetle' | 'crab' | 'hare' | 'bird';                     // small animals (code-drawn, moving: decorMotion.critterAt)
 /** How a piece hangs: on a floor (x, y = the ground point), from a ceiling (y = the ceiling), on a rock face (y = the crack). */
-export type Mount = 'floor' | 'ceiling' | 'wall' | 'bed' | 'pad' | 'inside' | 'roof';
+export type Mount = 'floor' | 'ceiling' | 'wall' | 'bed' | 'pad' | 'inside' | 'roof' | 'surface';
 
 export interface Decor {
   kind: DecorKind; x: number; y: number;
@@ -34,6 +39,8 @@ export interface Decor {
   dir?: 1 | -1;
   /** Inside a dino's wind: sways harder towards dir. */
   windy?: boolean;
+  /** On the water (mount 'surface'): the body whose surface it rides, as it stands now (water may rise); on a bed: the body over it. */
+  pool?: number;
   /** Tumbleweeds: their path from this scrub (tumbleAt). */
   route?: TumbleRoute;
 }
@@ -93,11 +100,12 @@ const inRect = (r: Rect, x: number, y: number, m = 0) => x >= r.x - m && x <= r.
 /**
  * Is (x, y) clear of gameplay? The checks every piece shares: cave pads and their approaches (with the sign and the
  * passengers walking there), water edges, the copter's start, the stone, the tree (its fruit falls there).
+ * `underRock`: the point is under rock (a ledge's underside, a face below its top, inside), so a pad above it does not count.
+ * `wet`: the piece belongs in the water (beds, submerged faces, the surface), so being in it does not count against it.
  */
-export function clearOfPlay(level: Level, x: number, y: number, underRock = false, approach = PAD_CLEAR): boolean {
-  // underRock: the point is under rock (a ledge's underside, a face below its top, inside), so a pad above it does not count
+export function clearOfPlay(level: Level, x: number, y: number, underRock = false, approach = PAD_CLEAR, wet = false): boolean {
   if (level.caves.some(c => Math.abs(c.floor - y) < 120 && x > c.x - approach && x < c.x + c.w + approach && !(underRock && c.floor < y - 4))) return false;
-  if (level.water.some(w => x >= w.x - 25 && x <= w.x + w.w + 25 && w.y <= y && w.y + w.h >= y - 20)) return false;
+  if (!wet && level.water.some(w => x >= w.x - 25 && x <= w.x + w.w + 25 && w.y <= y && w.y + w.h >= y - 20)) return false;
   if (Math.abs(x - level.start.x) < 130 && Math.abs(y - level.start.y) < 160) return false;
   if (level.stone && Math.abs(x - level.stone.x) < 80 && Math.abs(y - level.stone.y) < 160) return false;
   if (level.tree && Math.abs(x - level.tree.x) < 130 && Math.abs(y - level.tree.y) < 120) return false;
@@ -142,7 +150,15 @@ const MOVING: ReadonlySet<DecorKind> = new Set(['sand', 'tumble', 'devil']);
 const KEEP: ReadonlySet<DecorKind> = new Set(['bones', 'fire', 'campfire', 'runner', 'fallentree', 'skeleton', 'deadtree', 'iceform', 'basalt', 'chartree', 'lavaflow']);
 /** The SpriteCook showpieces per biome: large stills, a few per level (the mammoth is winter's LANDMARK, set into rock). */
 const SHOW: Record<Level['biome'], DecorKind[]> = { plains: ['fallentree'], jungle: ['fallentree'], desert: ['skeleton'], winter: ['deadtree', 'iceform'], volcano: ['basalt', 'chartree', 'lavaflow'] };
-const INSIDE: Record<Level['biome'], DecorKind[]> = { plains: ['fossil', 'painting'], jungle: ['fossil', 'painting'], desert: ['fossil', 'painting', 'painting'], winter: ['crystal', 'crystal', 'fossil'], volcano: ['ember', 'ember', 'ember', 'fossil'] };
+/** Set into the rock besides the fossils, per biome, and how many a level gets. */
+const INSIDE: Record<Level['biome'], [DecorKind, number]> = { plains: ['painting', 2], jungle: ['painting', 2], desert: ['painting', 3], winter: ['crystal', 5], volcano: ['ember', 8] };
+/** The fossils each biome's rock holds: a few per level, the kind least used so far and never the same one close by. */
+export const FOSSILS: Record<Level['biome'], DecorKind[]> = {
+  plains: ['fossil', 'leafprint', 'footprint', 'skull', 'tooth'], jungle: ['fossil', 'leafprint', 'amber', 'trilobite', 'footprint'],
+  desert: ['fossil', 'trilobite', 'skull', 'tooth', 'footprint'], winter: ['fossil', 'tooth', 'skull', 'trilobite'], volcano: ['fossil', 'trilobite', 'skull'],
+};
+/** The same fossil kind keeps this far from itself (px); and any two pieces set into rock keep apart by SET_APART. */
+export const FOSSIL_APART = 600, SET_APART = 150;
 
 function pick(kinds: [DecorKind, number][], h: number): DecorKind {
   const total = kinds.reduce((s, [, w]) => s + w, 0);
@@ -194,15 +210,29 @@ export function decorFor(level: Level): Decor[] {
         }
         x += cw + spacing * (0.5 + u01(Math.round(x), seed ^ 0x55) * 1.1);
       }
-      if (level.biome === 'desert' && !windAt(level, (a + b) / 2, f.y - 20, 60)) {
+      // the movers' own stretch: never across the stone or the tree (a dust devil roaming through the tree)
+      const near = (p: Point | null | undefined, dx: number): [number, number][] => p && Math.abs(p.y - f.y) < 120 ? [[p.x - dx, p.x + dx]] : [];
+      const [ma, mb] = subtract([[a, b]], [...near(level.stone, 110), ...near(level.tree, 150)]).sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0] ?? [a, a];
+      const fence = (placed: boolean) => { if (placed) { const d = out[out.length - 1]!; d.left = Math.max(d.left, ma); d.right = Math.max(d.left, Math.min(d.right, mb)); } };
+      if (level.biome === 'desert' && !windAt(level, (ma + mb) / 2, f.y - 20, 60)) {
         // something always moves on open desert floor: sand lifting along it, a tumbleweed, a dust devil now and then
-        if (b - a >= 70) put('sand', (a + b) / 2, fi);
-        if (b - a >= 120) put('tumble', a + 30 + u01(fi, seed + 5) * Math.min(120, b - a - 60), fi + 1);
-        if (b - a > 160 && !windAt(level, (a + b) / 2, f.y - 20, 150) && clearOfPlay(level, (a + b) / 2, f.y))
-          out.push({ kind: 'devil', x: Math.round((a + b) / 2), y: f.y, left: a + 40, right: b - 40, v: fi % 6, mount: 'floor', dir: breeze });
+        if (mb - ma >= 70) fence(put('sand', (ma + mb) / 2, fi));
+        if (mb - ma >= 120) fence(put('tumble', ma + 30 + u01(fi, seed + 5) * Math.min(120, mb - ma - 60), fi + 1));
+        if (mb - ma > 160 && !windAt(level, (ma + mb) / 2, f.y - 20, 150) && clearOfPlay(level, (ma + mb) / 2, f.y))
+          out.push({ kind: 'devil', x: Math.round((ma + mb) / 2), y: f.y, left: ma + 40, right: mb - 40, v: fi % 6, mount: 'floor', dir: breeze });
       }
     }
   }
+  // the running dinosaur (plains, jungle, desert), only where one floor has a long clear stretch to flee along (never a
+  // step or a pillar): it is reserved before the props, landmarks and showpieces, and the pieces in its run make way
+  if (RUNNER_BIOMES.has(level.biome)) {
+    const run = runStretch(level, []);
+    if (run) {
+      for (let i = out.length - 1; i >= 0; i--) { const e = out[i]!; if (e.mount === 'floor' && e.y === run.y && e.x > run.a - 30 && e.x < run.b + 30) out.splice(i, 1); }
+      out.push({ kind: 'runner', x: Math.round((run.a + run.b) / 2), y: run.y, left: run.a + 12, right: run.b - 12, v: 0, mount: 'floor' });
+    }
+  }
+
   // the props asked for by name: bones, a campfire, a grill (plains; bones in the desert too), where a cluster can take one
   for (const want of WANTED[level.biome]) {
     if (out.some(d => d.kind === want)) continue;
@@ -220,19 +250,39 @@ export function decorFor(level: Level): Decor[] {
     if (kind && !out.some(e => e !== d && e.y === d.y && Math.abs(e.x - d.x) < (WIDTH[kind] ?? 50) / 2 && !FILLER.has(e.kind))) d.kind = kind;
   }
 
-  // set into big rock faces, sparingly: fossils, cave paintings, crystals or ice veins, ember cracks (deep in the rock, any union of solids)
+  // set into big rock faces, sparingly: a few fossils of several kinds, cave paintings, crystals or ice veins, ember cracks (deep in the rock, any union of solids)
   const rock = (x: number, y: number) => level.solids.some(s => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h);
+  const area = level.width * level.height, nFossil = 2 + Math.floor(area / 2e6), [other, nOther] = INSIDE[level.biome], set: Decor[] = [];
+  const count = (k: DecorKind) => set.filter(d => d.kind === k).length, isFossil = (k: DecorKind) => FOSSILS[level.biome].includes(k);
   for (let gy = 120; gy < level.height - 40; gy += 150) for (let gx = 60 + (seed % 90); gx < level.width - 40; gx += 170) {
     const hh = hash(gx, gy + seed), x = gx + (hh % 60) - 30, y = gy + ((hh >>> 6) % 50) - 25;
     if (hh % 7 > (level.biome === 'winter' ? 5 : 4) || !clearOfPlay(level, x, y, true)) continue;
     if (![[-45, -45], [45, -45], [-45, 45], [45, 45], [0, -60], [0, 60], [-60, 0], [60, 0]].every(([dx, dy]) => rock(x + dx!, y + dy!))) continue;
+    if (set.some(d => Math.hypot(d.x - x, d.y - y) < SET_APART)) continue;
     // now and then a landmark: a giant skeleton (or a big crystal, a deep ember crack) set into the rock, where there is room for it
     const roomy = [[-70, -70], [70, -70], [-70, 70], [70, 70]].every(([dx, dy]) => rock(x + dx!, y + dy!));
-    const lm = LANDMARK[level.biome], marks = out.filter(d => d.kind === lm && d.mount === 'inside');
+    const lm = LANDMARK[level.biome], marks = set.filter(d => d.kind === lm);
     const ice = lm === 'mammoth'; // big winter faces always get their mammoths, never two on one screen
-    const kind = roomy && (ice || (hh >>> 20) % 3 === 0) && marks.length < 2 && marks.every(d => Math.hypot(d.x - x, d.y - y) > (ice ? 600 : 400)) ? lm : INSIDE[level.biome][(hh >>> 8) % INSIDE[level.biome].length]!;
-    out.push({ kind, x, y, left: x, right: x, v: (hh >>> 12) % 6, mount: 'inside' });
+    let kind: DecorKind | undefined;
+    if (roomy && (ice || (hh >>> 20) % 3 === 0) && marks.length < 2 && marks.every(d => Math.hypot(d.x - x, d.y - y) > (ice ? 600 : 400))) kind = lm;
+    else if ((hh >>> 8) % 2 === 0 && set.filter(d => isFossil(d.kind)).length < nFossil) // the fossil kind least used, none of it close by
+      kind = FOSSILS[level.biome].filter(k => !set.some(d => d.kind === k && Math.hypot(d.x - x, d.y - y) < FOSSIL_APART)).sort((p, q) => count(p) - count(q) || hash(gx, gy + FOSSILS[level.biome].indexOf(p)) - hash(gx, gy + FOSSILS[level.biome].indexOf(q)))[0];
+    else if (count(other) < nOther) kind = other;
+    if (kind) set.push({ kind, x, y, left: x, right: x, v: (hh >>> 12) % 30, mount: 'inside' });
   }
+  // a few small hollows in the biggest faces, well inside the rock and clear of the caves, their signs and doors (a hollow is
+  // small and high, never a door), and of the other pieces set into rock
+  const nHollow = Math.max(1, Math.min(4, Math.round(area / 1.1e6)));
+  for (let gy = 100; gy < level.height - 60 && count('hollow') < nHollow; gy += 75) for (let gx = 70 + (seed % 70); gx < level.width - 60 && count('hollow') < nHollow; gx += 70) {
+    const hh = hash(gx + 7, gy + seed + 99), x = gx + (hh % 30) - 15, y = gy + ((hh >>> 6) % 30) - 15;
+    if (!clearOfPlay(level, x, y, true)) continue;
+    if (![[-55, -45], [55, -45], [-55, 45], [55, 45], [0, -55], [0, 55], [-65, 0], [65, 0]].every(([dx, dy]) => rock(x + dx!, y + dy!))) continue;
+    if (level.caves.some(c => Math.abs(c.floor - y) < HOLLOW_CLEAR && x > c.x - HOLLOW_CLEAR && x < c.x + c.w + HOLLOW_CLEAR)) continue;
+    if (wetRock(level, x, y)) continue; // mushrooms and nests stay dry, also where the water rises later
+    if (Math.hypot(x - level.start.x, y - level.start.y) < HOLLOW_CLEAR || set.some(d => Math.hypot(d.x - x, d.y - y) < (d.kind === 'hollow' ? 500 : 200))) continue;
+    set.push({ kind: 'hollow', x, y, left: x, right: x, v: (hh >>> 10) % 6, mount: 'inside' });
+  }
+  out.push(...set);
 
   const hangKind = CEILING[level.biome];
   if (hangKind) {
@@ -263,20 +313,62 @@ export function decorFor(level: Level): Decor[] {
         if (u01(ri * 40 + k * 2 + (side > 0 ? 1 : 0), seed) > (hot ? 0.85 : k ? 0.55 : 0.9)) continue; // volcano: lava on most faces
         const x = Math.round(faceX - side * (hot ? 12 + u01(ri + k, seed + 9) * 14 : 6)), y = r.y + dy + Math.round(u01(ri + k, seed + 11) * 12);
         if (!clearOfPlay(level, x, y, k > 0) || (k === 0 && !clearOfPlay(level, x, r.y)) || pteroDist(level, { x, y: y + 20 }) < 50) continue;
+        if (set.some(e => Math.hypot(e.x - x, e.y - y) < 40)) continue; // not over a fossil or a hollow set into the rock behind
         if (hot && level.water.some(w => x > w.x - 240 && x < w.x + w.w + 240 && Math.abs(w.y - y) < 300)) continue;
         out.push({ kind: wallKind, x, y, left: x, right: x, v: (ri + k + (side > 0 ? 3 : 0)) % 6, mount: 'wall', dir: side });
       }
     }
   }
 
-  // pool beds, seen through the water: water plants and stones (hot springs: stones only), clear of the banks
+  // under water, seen through it: plants of several heights, stones and shells on every bed (pools running to the level's
+  // bottom too), a ragged growth on submerged faces; hot springs grow nothing leafy: mineral crusts and stones
+  for (const b of poolBeds(level)) {
+    for (let x = b.a + 10 + u01(Math.round(b.a), seed + 21) * 14; x < b.b - 8; x += 16 + u01(Math.round(x), seed + 23) * 30) {
+      if (level.caves.some(c => Math.abs(c.floor - b.y) < 120 && x > c.x - 100 && x < c.x + c.w + 100)) continue;
+      const h = hash(Math.round(x), seed + 25), kinds = BED[level.biome];
+      let kind = kinds[h % kinds.length]!, v = (h >>> 8) % 6;
+      if (kind === 'kelp') { const fit = Math.min(9, Math.floor((b.depth - 46) / 10)); if (fit < 0) kind = 'weed'; else v = Math.max(0, fit - ((h >>> 8) % 4)); } // as tall as the water lets them, a few shorter
+      if (kind === 'weed' && b.depth < 30) kind = 'shell';
+      out.push({ kind, x: Math.round(x), y: b.y, left: x, right: x, v, mount: 'bed', pool: b.pool });
+    }
+  }
+  if (!hot) {
+    const seen = new Set<string>();
+    for (const w of level.water) for (const r of level.solids) for (const side of [-1, 1] as const) {
+      const fx = side < 0 ? r.x : r.x + r.w, open = fx + side * 4; // the water side of the face
+      if (open <= w.x || open >= w.x + w.w || level.solids.some(o => o !== r && open > o.x && open < o.x + o.w && o.y < w.y + w.h && o.y + o.h > w.y)) continue;
+      for (let y = Math.max(w.y, r.y) + 12; y < Math.min(w.y + w.h, r.y + r.h) - 16; y += 26 + hash(fx, y) % 22) {
+        if (seen.has(`${fx}:${y}`) || (y > w.y + 150 && hash(fx, y + seed) % 2 === 0) || !clearOfPlay(level, fx, y, true, PAD_CLEAR, true) || level.solids.some(o => o !== r && open > o.x - 2 && open < o.x + o.w + 2 && y > o.y && y < o.y + o.h)) continue;
+        seen.add(`${fx}:${y}`);
+        out.push({ kind: 'algae', x: fx + side * 4, y, left: fx, right: fx, v: hash(fx, y) % 6, mount: 'wall', dir: side });
+      }
+    }
+  }
+
+  // on the water: small, low things riding the surface, never anything that looks like a place to land: clear of pads, the
+  // passengers' approaches and the pillars standing in it; reeds at the banks
   for (const [wi, w] of level.water.entries()) {
-    const bed = w.y + w.h;
-    if (!level.solids.some(s => s.y === bed && s.x < w.x + w.w && s.x + s.w > w.x)) continue;
-    for (let x = w.x + 50 + u01(wi, seed + 21) * 30; x < w.x + w.w - 50; x += 40 + u01(Math.round(x), seed + 23) * 50) {
-      if (level.caves.some(c => Math.abs(c.floor - bed) < 120 && x > c.x - 100 && x < c.x + c.w + 100)) continue;
-      const kind: DecorKind = hot || hash(Math.round(x), seed + 25) % 3 === 0 ? 'bedrock' : 'weed';
-      out.push({ kind, x: Math.round(x), y: bed, left: x, right: x, v: hash(Math.round(x), wi) % 6, mount: 'bed' });
+    if (level.water.some(o => Math.abs(o.y + o.h - w.y) <= 1 && o.x < w.x + w.w && o.x + o.w > w.x)) continue; // the lower step of a basin: no surface of its own
+    const high = Math.min(w.rise?.to ?? w.y, w.y), bot = w.y + w.h, kinds = FLOAT[level.biome];
+    const free = (x: number, m: number) => !level.caves.some(c => c.floor > high - 80 && c.floor < bot + 20 && x > c.x - PAD_CLEAR && x < c.x + c.w + PAD_CLEAR)
+      && clearOfPlay(level, x, w.y, false, PAD_CLEAR, true) && !level.water.some((o, j) => j < wi && o.y === w.y && x >= o.x && x <= o.x + o.w) // that stretch of surface is placed already
+      && !level.solids.some(r => r.y < bot && r.y + r.h > high - 10 && x > r.x - m && x < r.x + r.w + m);
+    const group = (x: number) => [x - FLOAT_HALF, x, x + FLOAT_HALF].every(q => free(q, 12)); // the whole group clear
+    const float = (x: number) => out.push({ kind: kinds[hash(Math.round(x), seed + 85) % kinds.length]!, x: Math.round(x), y: w.y, left: x, right: x, v: hash(Math.round(x), seed + 87) % 6, mount: 'surface', pool: wi });
+    const had = out.length;
+    if (kinds.length) for (let x = w.x + 40 + u01(wi, seed + 81) * 30; x < w.x + w.w - 40; x += 80 + u01(Math.round(x), seed + 83) * 70) if (calm(x, seed + 3) >= 0.3 && group(x)) float(x);
+    if (kinds.length && out.length === had) { // none came up: one group in the middle of the longest free stretch, if any
+      let best: [number, number] | null = null;
+      for (let x = w.x + 40, a = -1; x <= w.x + w.w - 40 + 8; x += 8) {
+        const ok = x <= w.x + w.w - 40 && group(x);
+        if (ok && a < 0) a = x;
+        if (!ok && a >= 0) { if (!best || x - 8 - a > best[1] - best[0]) best = [a, x - 8]; a = -1; }
+      }
+      if (best) float((best[0] + best[1]) / 2);
+    }
+    if (REEDS[level.biome]) for (const e of shoreEdges(w, w.y, level.solids)) { // at the banks and round the rocks standing in it
+      const x = Math.round(e.x + e.dir * (7 + hash(e.x, wi) % 6));
+      if (free(x, 0) && hash(e.x, seed + 89) % 5) out.push({ kind: 'reed', x, y: w.y, left: x, right: x, v: hash(x, seed + 91) % 6, mount: 'surface', pool: wi });
     }
   }
 
@@ -312,13 +404,7 @@ export function decorFor(level: Level): Decor[] {
     if (spot) spot.kind = 'campfire';
   }
 
-  // plains keep their running dinosaur when there is room for one
-  if (level.biome === 'plains') {
-    const plants = out.filter(d => d.mount === 'floor' && (d.kind === 'grass' || d.kind === 'flowers' || d.kind === 'bush') && clearOfPlay(level, d.x, d.y, false, PAD_CLEAR));
-    if (plants.length >= 4 && !out.some(d => d.kind === 'runner')) plants[Math.floor(plants.length / 3)]!.kind = 'runner';
-  }
-
-  // the biome's showpieces (SpriteCook stills; after the runner, which keeps its plants), a few per level where a floor has room for one; the small pieces under it make way
+  // the biome's showpieces (SpriteCook stills; after the runner, which keeps its stretch), a few per level where a floor has room for one; the small pieces under it make way
   const spans = floors(level), show = SHOW[level.biome], nShow = level.biome === 'plains' || level.biome === 'jungle' ? 1 : 1 + Math.floor(level.width * level.height / 1.5e6); // green levels keep their steps for the running dinosaur
   let si = seed % show.length;
   for (const d of [...out]) {
@@ -331,6 +417,7 @@ export function decorFor(level: Level): Decor[] {
     const x = span ? Math.round(Math.max(span.a + m, Math.min(d.x, span.b - m))) : d.x;
     if (![-0.65, -0.3, 0, 0.3, 0.65].every(f => ground(x + f * half))) continue; // open floor under most of the piece (its ends may overhang a little, as fitToRock allows)
     if (![x - half, x, x + half].every(cx => clearOfPlay(level, cx, d.y, false, TALL.has(k) ? PAD_CLEAR : LOW_CLEAR)) || pteroDist(level, { x, y: d.y - 60 }) < 80) continue;
+    if (out.some(e => e.kind === 'runner' && e.y === d.y && x + half > e.left - 26 && x - half < e.right + 26)) continue; // off the runner's stretch
     if (out.some(e => e !== d && e.y === d.y && Math.abs(e.x - x) < half + 20 && !low(e)) || out.some(e => e.kind === k && Math.hypot(e.x - x, e.y - d.y) < 700)) continue; // never two alike on one screen
     d.kind = k; d.x = x; si++;
     for (let i = out.length - 1; i >= 0; i--) { const e = out[i]!; if (e !== d && e.y === d.y && Math.abs(e.x - x) < half && low(e)) out.splice(i, 1); }
@@ -344,6 +431,27 @@ export function decorFor(level: Level): Decor[] {
   for (let i = out.length - 1; i >= 0; i--) if (busy(out[i]!)) out.splice(i, 1);
   for (const c of scenes) if (c.kind === 'campfire') out.push({ kind: 'campfire', x: Math.round(c.x), y: c.y, left: c.x, right: c.x, v: 0, mount: 'floor' });
 
+  // small animals going about their day on long free floors (never a step, a pad, its approach or the runner's run): frogs
+  // and crabs at a bank, the rest on open ground; how they move is decorMotion.critterAt, and birds fly off from a copter
+  const nCrit = 2 + Math.floor(area / 1.5e6), crit: Decor[] = [];
+  const runs = out.filter(d => d.kind === 'runner'); // props are no bar to something this small, the runner's run is
+  for (const f of floors(level)) for (const [a, b] of clearRuns(level, f, runs)) {
+    if (crit.length >= nCrit || b - a < (f.b - f.a >= WIDE_FLOOR ? CRITTER_SNUG : CRITTER_ROOM) || scenes.some(c => Math.abs(c.y - f.y) < 60 && c.x > a - 60 && c.x < b + 60)) continue;
+    if (![a, (a + b) / 2, b].every(x => clearOfPlay(level, x, f.y) && pteroDist(level, { x, y: f.y - 20 }) > 50)) continue;
+    const shore = shoreOf(level, f, a, b), half = Math.min(90, (b - a) / 2);
+    const used = (k: DecorKind) => crit.filter(c => c.kind === k).length, hc = hash(Math.round(a), f.y + seed), order = CRITTERS[level.biome];
+    // its range: by the water for frogs and crabs, else the middle of the stretch (at most 180 px)
+    const hidden = (k: DecorKind, [l, r]: [number, number]) => out.some(e => e.mount === 'floor' && e.y === f.y && camo(k, level.biome).includes(e.kind) && e.x > l - 30 - (WIDTH[e.kind] ?? 40) / 2 && e.x < r + 30 + (WIDTH[e.kind] ?? 40) / 2);
+    const w = Math.min(90, b - a), range = (k: DecorKind) => (WATERY.has(k) && shore ? [shore.right ? [b - Math.min(80, w), b] : [a, a + Math.min(80, w)]]
+      : [[(a + b) / 2 - half, (a + b) / 2 + half], [a, a + w], [b - w, b]] as [number, number][]).find(rg => !hidden(k, rg as [number, number])) as [number, number] | undefined; // the middle, else an end away from look-alikes
+    const kind = order.filter(k => (!WATERY.has(k) || shore) && range(k))
+      .sort((p, q) => +WATERY.has(q) - +WATERY.has(p) || used(p) - used(q) || ((hc >>> order.indexOf(p)) & 1) - ((hc >>> order.indexOf(q)) & 1))[0]; // by the water, its own animals first
+    if (!kind) continue;
+    const [l, r] = range(kind)!;
+    crit.push({ kind, x: Math.round((l + r) / 2), y: f.y, left: Math.round(l), right: Math.round(r), v: hc % 6, mount: 'floor' });
+  }
+  out.push(...crit);
+
   // a few pieces in front of the copters: at the level's left/right edges or bottom floor, far from all action
   let fronts = 0;
   for (const d of out) {
@@ -352,7 +460,91 @@ export function decorFor(level: Level): Decor[] {
     const far = !level.caves.some(c => Math.abs(c.floor - d.y) < 260 && d.x > c.x - 260 && d.x < c.x + c.w + 260) && Math.hypot(d.x - level.start.x, d.y - level.start.y) > 300;
     if ((edge || bottom) && far && hash(d.x, seed + 13) % 3 === 0) { d.front = true; fronts++; }
   }
+  // bushes on a pad, a cave roof or a narrow step get the small one (decorLayer: v 6+): a smaller bush, not a taller one
+  for (const d of out) if (BUSHES.has(d.kind) && (d.mount === 'pad' || d.mount === 'roof' || d.right - d.left < 60)) d.v = (d.v ?? 0) % 6 + SMALL_BUSH;
   return out.sort((a, b) => a.x - b.x);
+}
+
+const BUSHES: ReadonlySet<DecorKind> = new Set(['bush', 'jbush', 'frostbush']);
+export const SMALL_BUSH = 6;
+/** Where the little running dinosaur lives (not in the snow or on the volcano). */
+const RUNNER_BIOMES: ReadonlySet<Level['biome']> = new Set(['plains', 'jungle', 'desert']);
+/** The stretches of floor f clear of pads and their approaches, water, the start, the stone, the tree and the pieces that stay (a runner's whole run among them), 20 px in from its ends. */
+export function clearRuns(level: Level, f: { y: number; a: number; b: number }, ds: readonly Decor[]): [number, number][] {
+  const zone = (p: Point | null | undefined, dx: number, dy: number): [number, number][] => p && Math.abs(p.y - f.y) < dy ? [[p.x - dx - 2, p.x + dx + 2]] : [];
+  return subtract([[f.a + 20, f.b - 20]], [
+    ...level.caves.filter(c => Math.abs(c.floor - f.y) < 120).map(c => [c.x - PAD_CLEAR, c.x + c.w + PAD_CLEAR] as [number, number]),
+    ...level.water.filter(w => w.y <= f.y + 20 && w.y + w.h >= f.y - 20).map(w => [w.x - 25, w.x + w.w + 25] as [number, number]),
+    ...zone(level.start, 130, 160), ...zone(level.stone, 80, 160), ...zone(level.tree, 130, 120), // clearOfPlay's start, stone and tree
+    ...ds.filter(e => e.mount === 'floor' && e.y === f.y && (KEEP.has(e.kind) || BIG_KINDS.has(e.kind))).map(e => e.kind === 'runner' ? [e.left - 30, e.right + 30] as [number, number] : [e.x - (WIDTH[e.kind] ?? 40) / 2 - 14, e.x + (WIDTH[e.kind] ?? 40) / 2 + 14] as [number, number]),
+  ]);
+}
+
+/** The small animals of each biome (code-drawn, decorMotion.critterAt moves them); frogs and crabs only at a bank. */
+export const CRITTERS: Record<Level['biome'], DecorKind[]> = { plains: ['bird', 'frog', 'crab'], jungle: ['frog', 'lizard', 'beetle', 'crab'], desert: ['lizard', 'beetle', 'crab'], winter: ['hare', 'bird'], volcano: ['beetle', 'lizard', 'crab'] };
+export const WATERY: ReadonlySet<DecorKind> = new Set(['frog', 'crab']);
+/** Shortest free floor stretch a small animal gets (px): never a step or a pillar top. */
+export const CRITTER_ROOM = 90;
+/** On a wide floor (at least WIDE_FLOOR) a shorter free stretch will do: it is no step, only pads close by. */
+export const CRITTER_SNUG = 56, WIDE_FLOOR = 300;
+/** The props an animal would vanish against in its biome's colours (decorArt CRIT): it keeps 30 px clear of them. */
+const GREENS: DecorKind[] = ['bush', 'jbush', 'fern', 'leaves', 'grass', 'flowers'], EMBERS: DecorKind[] = ['lava', 'lavaflow', 'lump', 'campfire', 'vent', 'chartree'];
+export const camo = (k: DecorKind, biome: Level['biome']): readonly DecorKind[] =>
+  k === 'crab' ? (biome === 'volcano' ? ['campfire', 'vent'] : EMBERS) : k === 'hare' ? ['drift', 'frostbush'] // red, white
+  : biome === 'volcano' && k === 'lizard' ? ['basalt'] : biome === 'plains' && k === 'frog' ? GREENS : []; // the rest wear colours no prop of their biome has
+/** The water a floor stretch [a, b] meets: a shore at one of its ends, or the pool an island stands in (its top just above the surface). */
+export function shoreOf(level: Level, f: { y: number; a: number; b: number }, a: number, b: number) {
+  const bank = level.water.find(w => Math.abs(w.y - f.y) < 30 && (Math.abs(w.x - b) < 50 || Math.abs(w.x + w.w - a) < 50));
+  if (bank) return { w: bank, right: Math.abs(bank.x - b) < 50 };
+  const isle = level.water.find(w => w.x <= f.a && w.x + w.w >= f.b && w.y - f.y >= -5 && w.y - f.y < 70);
+  return isle ? { w: isle, right: f.b - b < a - f.a } : null; // on an island: the end nearer its edge
+}
+
+/** Shortest clear floor a running dinosaur needs (px), and the most of a longer one it takes (its plants make way). */
+export const RUN_ROOM = 260, RUN_MAX = 360;
+/** The longest clear stretch of one floor, off pads, water, the pterodactyl and the pieces that stay; null if none is RUN_ROOM long. */
+export function runStretch(level: Level, ds: readonly Decor[]): { y: number; a: number; b: number } | null {
+  let best: { y: number; a: number; b: number } | null = null;
+  for (const f of floors(level)) {
+    for (const [a, b] of clearRuns(level, f, ds)) {
+      if (b - a < RUN_ROOM || (best && b - a <= best.b - best.a)) continue;
+      const m = (a + b) / 2, half = Math.min(b - a, RUN_MAX) / 2;
+      if ([m - half, m, m + half].every(x => clearOfPlay(level, x, f.y) && pteroDist(level, { x, y: f.y - 20 }) > 50)) best = { y: f.y, a: m - half, b: m + half };
+    }
+  }
+  return best && { y: best.y, a: Math.round(best.a), b: Math.round(best.b) };
+}
+
+/** What grows or lies on a pool's bed, per biome (hot springs: mineral crusts). */
+const BED: Record<Level['biome'], DecorKind[]> = {
+  plains: ['kelp', 'weed', 'weed', 'bedrock', 'shell', 'kelp'], jungle: ['kelp', 'kelp', 'weed', 'shell', 'bedrock', 'kelp'], desert: ['kelp', 'weed', 'shell', 'kelp', 'bedrock'],
+  winter: ['weed', 'bedrock', 'bedrock', 'kelp', 'shell'], volcano: ['crust', 'crust', 'bedrock'],
+};
+/** What floats, per biome; and where reeds stand at the banks. */
+const FLOAT: Record<Level['biome'], DecorKind[]> = { plains: ['lily'], jungle: ['lily', 'lily', 'driftwood'], desert: ['driftwood'], winter: ['floe'], volcano: ['scum'] };
+/** Half the widest floating group (px): the whole of it keeps clear of pads and rock. */
+const FLOAT_HALF = 30;
+const REEDS: Record<Level['biome'], boolean> = { plains: true, jungle: true, desert: true, winter: false, volcano: false };
+
+/**
+ * The beds of the level's pools, seen through the water: each rock top under a surface, and where a pool runs to the
+ * level's bottom, its open bottom edge. `depth`: from the (highest) surface over it, for how tall a plant may grow.
+ */
+export function poolBeds(level: Level): { y: number; a: number; b: number; depth: number; pool: number }[] {
+  const out: { y: number; a: number; b: number; depth: number; pool: number }[] = [], tops = floors(level);
+  const over = (x: number, y: number) => level.water.map((o, i) => ({ o, i })).filter(({ o }) => x >= o.x && x <= o.x + o.w && o.y < y && o.y + o.h >= y - 2).sort((p, q) => p.o.y - q.o.y)[0];
+  const add = (y: number, a: number, b: number) => {
+    for (const [p, q] of subtract([[a, b]], out.filter(o => o.y === y).map(o => [o.a, o.b] as [number, number]))) {
+      const top = over((p + q) / 2, y);
+      if (top && q - p >= 24 && y - top.o.y >= 16) out.push({ y, a: p, b: q, depth: y - top.o.y, pool: top.i });
+    }
+  };
+  for (const w of level.water) {
+    const bot = w.y + w.h;
+    for (const f of tops) if (f.y > w.y + 8 && f.y <= bot) add(f.y, Math.max(f.a, w.x), Math.min(f.b, w.x + w.w));
+    if (bot >= level.height - 4) for (const [a, b] of subtract([[w.x, w.x + w.w]], level.solids.filter(r => r.y <= bot - 2 && r.y + r.h > bot - 2).map(r => [r.x, r.x + r.w] as [number, number]))) add(bot, a, b);
+  }
+  return out;
 }
 
 // ---------- tumbleweeds ----------
@@ -419,33 +611,37 @@ export function tumbleAt(r: TumbleRoute, t: number): { x: number; y: number; spi
   return { x, y, spin: x / 9, broken: 0 };
 }
 
-// ---------- the running dinosaur (plains) ----------
+// ---------- the running dinosaur ----------
 
-/** A tiny ground dinosaur flees smoothly away from the nearest copter, within its ledge. */
-export function runnerAt(d: Decor, copters: readonly Copter[], t: number) {
-  const nearest = copters.filter(c => c.dead <= 0).sort((a, b) => Math.abs(a.x - d.x) - Math.abs(b.x - d.x))[0];
-  const delta = nearest ? d.x - nearest.x : 0, near = nearest && Math.abs(delta) < 220 && Math.abs(nearest.y - (d.y - 30)) < 190;
-  const flee = near ? Math.sign(delta || 1) * (220 - Math.abs(delta)) * 0.65 : 0;
-  return { x: Math.max(d.left, Math.min(d.right, d.x + flee)), facing: near ? Math.sign(delta || 1) : 1, running: !!near, step: Math.floor(t * (near ? 16 : 3)) % 2 };
+/** Ground its feet cover per run frame (px, from the planted foot in the run frames): ground speed = this / the frame's time, so they do not slide. */
+export const DINO_STEP = 9;
+/** Its clips as long as the manifest makes them (s), and its ground speed (px/s). */
+export interface DinoClips { look: number; peck: number; speed: number }
+/** What the little dinosaur does at time t, a pure function of its stretch and the clock (every machine sees the same):
+ *  errands round its stretch, left end, middle, right end, middle (so it runs on through the middle and turns only at the
+ *  ends), stopping at each spot to look round, peck, or just stand. `at`: seconds into the clip. */
+export function dinoAt(d: Pick<Decor, 'x' | 'left' | 'right'>, t: number, c: DinoClips): { x: number; dir: 1 | -1; clip: 'run' | 'look' | 'peck' | 'still'; at: number } {
+  const span = Math.max(1, d.right - d.left), seed = Math.round(d.x), P = span / 2 / c.speed + Math.max(c.look, c.peck) + 1.2;
+  const spot = (n: number) => { const q = ((n % 4) + 4) % 4, j = (u01(n, seed) - 0.5) * span * 0.2; return q === 0 ? d.left + Math.abs(j) / 2 : q === 2 ? d.right - Math.abs(j) / 2 : (d.left + d.right) / 2 + j; };
+  const k = Math.floor(t / P), u = t - k * P, from = spot(k - 1), to = spot(k), dur = Math.abs(to - from) / c.speed, dir: 1 | -1 = to >= from ? 1 : -1;
+  if (u < dur) return { x: Math.round(from + (to - from) * (u / dur)), dir, clip: 'run', at: u };
+  const h = u01(k, seed + 1), clip = h < 0.4 ? 'look' : h < 0.8 ? 'peck' : 'still';
+  return clip !== 'still' && u - dur < c[clip] ? { x: Math.round(to), dir, clip, at: u - dur } : { x: Math.round(to), dir, clip: 'still', at: 0 };
 }
 
-/** Where a running dinosaur is and which way it faces (1 right, -1 left); moved by stepRunner. */
-export interface Runner { x: number; facing: 1 | -1 }
-/** Its top speed, px/s: it heads for runnerAt's spot but never jumps there (a copter passing over flipped that spot). */
-export const RUN_SPEED = 180;
-export function stepRunner(r: Runner | undefined, d: Decor, copters: readonly Copter[], t: number, dt: number): Runner {
-  const now = r ?? { x: d.x, facing: 1 }, to = runnerAt(d, copters, t).x, step = Math.max(-RUN_SPEED * dt, Math.min(RUN_SPEED * dt, to - now.x));
-  return { x: now.x + step, facing: Math.abs(step) > 1e-6 ? (step > 0 ? 1 : -1) : now.facing };
-}
+/** Half-size (px) of the large pieces set into rock: fitToRock needs rock under all their corners. */
+const INSIDE_REACH: Partial<Record<DecorKind, [number, number]>> = { mammoth: [70, 46], hollow: [34, 26] };
+/** How far a hollow keeps from caves (their doors, signs and floors) and the start (px). */
+export const HOLLOW_CLEAR = 220;
+/** Rock beside or under a pool (within 130 px of it, below 60 px over its highest surface once risen): no place for a dry hollow. */
+export const wetRock = (level: Level, x: number, y: number) =>
+  level.water.some(w => x > w.x - 130 && x < w.x + w.w + 130 && y > Math.min(w.y, w.rise?.to ?? w.y) - 60); // 130: an island column between two pools is wet rock too
 
 /**
  * Moves each piece onto the baked rock: `solid(x, y)` says whether the terrain image is opaque there. Floor pieces sit on the
  * surface, hanging pieces start 2 px inside the underside, face pieces 2 px inside the face, pieces set into rock need rock
  * all round. A piece with no rock within reach is dropped. Run once per level, when the terrain image has loaded.
  */
-/** Half-size (px) of the large pieces set into rock: fitToRock needs rock under all their corners. */
-const INSIDE_REACH: Partial<Record<DecorKind, [number, number]>> = { mammoth: [70, 46] };
-
 export function fitToRock(ds: readonly Decor[], solid: (x: number, y: number) => boolean): Decor[] {
   const out: Decor[] = [];
   for (const d of ds) {
@@ -469,12 +665,14 @@ export function fitToRock(ds: readonly Decor[], solid: (x: number, y: number) =>
     } else if (d.mount === 'inside') {
       const [rx, ry] = INSIDE_REACH[d.kind] ?? [24, 24]; // the piece's corners must all be rock
       if ([[-rx, -ry], [rx, -ry], [-rx, ry], [rx, ry], [0, 0]].every(([dx, dy]) => solid(x + dx!, d.y + dy!))) out.push(d);
-    } else if (d.kind === 'devil' || d.kind === 'sand') out.push(d);
-    else { // floor, pad, bed: down from above to the surface, the highest column under the piece's middle
+    } else if (d.kind === 'devil' || d.kind === 'sand' || d.mount === 'surface') out.push(d); // on the water: placed by its surface as it stands
+    else if (d.mount === 'pad') out.push({ ...d, y: d.y + 2 }); // on the pad's own floor line: the cave's boulders behind are solid in the mask too, and a scan would stop on them
+    else { // floor, bed: down from above to the surface, the highest column under the piece's middle
       const top = (cx: number) => { let y = d.y - 30; while (y < d.y + 30 && !(solid(cx - 2, y) || solid(cx, y) || solid(cx + 2, y))) y++; return y; };
       const y = top(x), q = Math.round((WIDTH[d.kind] ?? 0) / 3);
       // a wide piece needs ground under its ends too, or one end floats over a dip or past the edge
       if (y < d.y + 30 && (q < 30 || (Math.abs(top(x - q) - y) <= 5 && Math.abs(top(x + q) - y) <= 5))) out.push({ ...d, y: y + 2 });
+      else if (d.mount === 'bed' && y >= d.y + 30 && !solid(x, d.y - 40)) out.push(d); // a pool's open bottom edge (the level's floor): nothing baked to sit on, it rises from the edge
     }
   }
   return out;

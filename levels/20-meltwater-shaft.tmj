@@ -169,7 +169,7 @@
      "type": "",
      "x": 0,
      "y": 400,
-     "width": 900,
+     "width": 944,
      "height": 40,
      "rotation": 0,
      "visible": true
@@ -180,7 +180,7 @@
      "type": "",
      "x": 0,
      "y": 440,
-     "width": 820,
+     "width": 864,
      "height": 40,
      "rotation": 0,
      "visible": true
@@ -191,7 +191,7 @@
      "type": "",
      "x": 0,
      "y": 480,
-     "width": 740,
+     "width": 784,
      "height": 40,
      "rotation": 0,
      "visible": true

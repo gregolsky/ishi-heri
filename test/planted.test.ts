@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { drawPlanted, ROOTS, rootColumns } from '../src/app/sprites';
+import { LEVELS } from '../src/level/levels';
 
 // user, 2026-12-24: "The tree should have its roots deeper in the ground"
 describe('the fruit tree is planted, roots in the ground', () => {
@@ -24,5 +25,15 @@ describe('the fruit tree is planted, roots in the ground', () => {
     expect(calls[0]).toEqual({ rects: [[-1e6, -1e6, 2e6, 1e6 + 900 - ROOTS.split]], dy: 0 });
     expect(calls[1]!.dy).toBe(ROOTS.sink);
     expect(calls[1]!.rects.every(([, y]) => y === 900 - ROOTS.split)).toBe(true);
+  });
+});
+
+// coordinator, 2026-12-24: The Big Valley's tree had its roots hanging over the island's edge
+describe('every level\'s tree has its whole root spread on rock', () => {
+  const ROOT_HALF = 76; // how far each side of the foot tree-a's roots spread at the ground (sprites.ts LIP_HALF)
+  it.each(LEVELS.filter(l => l.tree).map(l => [l.name, l] as const))('%s', (_, l) => {
+    const t = l.tree!, bare: number[] = [];
+    for (let x = t.x - ROOT_HALF; x <= t.x + ROOT_HALF; x += 2) if (!l.solids.some(r => r.y === t.y && r.x <= x && r.x + r.w >= x)) bare.push(x);
+    expect(bare.length ? `${bare[0]}..${bare.at(-1)} (${bare.length})` : "", `tree at ${t.x},${t.y}`).toBe("");
   });
 });

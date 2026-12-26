@@ -297,6 +297,23 @@ export function stoneSides(level: Level, T: Tuning): Point[] {
 }
 
 /**
+ * Where a copter lets go of the stone to shake a fruit loose: over the trunk, the stone just inside the top of the leaves.
+ * Under rock (a level marked `treeUnderRock`) it may hang lower in the leaves and off the trunk, as long as the copter fits
+ * there with `flyMargin` all round, also 30 px either side (a pilot's aim); undefined if it fits nowhere.
+ */
+export function hangSpot(level: Level, T: Tuning): Point | undefined {
+  const L = canopy(level, T);
+  if (!L) return undefined;
+  const C = T.copter, below = C.h / 2 + T.stone.rope + T.stone.h / 2, rocks = blockers(level), m = RULES.flyMargin, aim = 30;
+  const fits = (x: number, y: number) => !hitAny({ x: x - C.w / 2 - m - aim, y: y - C.h / 2 - m, w: C.w + 2 * (m + aim), h: C.h + 2 * m }, rocks);
+  const t = level.tree!, top = { x: t.x, y: L.y + 10 - below };
+  if (!level.treeUnderRock || fits(top.x, top.y)) return top;
+  for (let sy = L.y + 10; sy <= L.y + L.h - 10; sy += 4) for (let dx = 0; dx <= L.w / 2 - aim; dx += 4)
+    for (const x of dx ? [t.x - dx, t.x + dx] : [t.x]) if (fits(x, sy - below)) return { x, y: sy - below };
+  return undefined;
+}
+
+/**
  * The stone and the tree (user, 2026-12-24: "make sure the tree is accessible enough and not right below the platform").
  * Open air above and beside the tree, the fruit landing dry on its rock where a copter can fly into it, the stone on rock
  * with room to land beside it, both a short flight from the pads, off the pads, and dry for a good part of a flood.
@@ -312,9 +329,11 @@ export function treeProblems(level: Level, T: Tuning): string[] {
   const L = canopy(level, T)!, top = Math.max(0, L.y - R.treeAbove), // open sky over the map's top edge counts as air
     air = { x: t.x - R.treeSide, y: L.y, w: 2 * R.treeSide, h: t.y - L.y - 1 };
   const column = (dir: 1 | -1) => { const x0 = L.x - (dir > 0 ? R.treeEdge : C.w), x1 = L.x + L.w + (dir > 0 ? C.w : R.treeEdge); return { x: x0, y: top, w: x1 - x0, h: t.y - top - 1 }; };
-  if (hitAny(air, rocks) || ([1, -1] as const).every(d => hitAny(column(d), rocks))) out.push(`${name}: rock above or beside it (none within ${R.treeAbove} over the canopy, widened by a copter on one side, nor ${R.treeSide} beside the trunk)`);
+  const shut = ([1, -1] as const).every(d => hitAny(column(d), rocks)), hang = hangSpot(level, T);
+  if (hitAny(air, rocks) || (shut && !(level.treeUnderRock && hang))) out.push(`${name}: rock above or beside it (none within ${R.treeAbove} over the canopy, widened by a copter on one side, nor ${R.treeSide} beside the trunk)`);
   if (wet(air) || wet({ x: fx - T.fruit.size / 2, y: t.y - T.fruit.size, w: T.fruit.size, h: T.fruit.size })) out.push(`${name}: water over it or where the fruit lands`);
-  const throwAt = { x: t.x, y: L.y - C.h / 2 - R.flyMargin - 1 };
+  // under rock: reached at the spot it lets go from; in the open: the air over the canopy
+  const throwAt = shut && level.treeUnderRock && hang ? hang : { x: t.x, y: L.y - C.h / 2 - R.flyMargin - 1 };
   const fromPads = Math.min(...level.caves.map(c => flightDistances(level, T, { x: c.x + c.w / 2, y: c.floor - C.h / 2 - R.flyMargin - 1 })(throwAt)).filter(d => d >= 0));
   if (!Number.isFinite(fromPads)) out.push(`${name}: a copter cannot reach the air above it from any pad`);
   else if (fromPads > R.treeDetour) out.push(`${name}: ${fromPads} px from the nearest pad, the detour is at most ${R.treeDetour}`);

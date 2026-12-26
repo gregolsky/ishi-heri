@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { testLevel } from '../src/core/level';
-import { courseProblems, knockedLanding, minPad, rescueSeconds, treeProblems, validateLevel, waterBodyAt } from '../src/level/validate';
+import { courseProblems, hangSpot, knockedLanding, minPad, rescueSeconds, treeProblems, validateLevel, waterBodyAt } from '../src/level/validate';
 import { T } from './helpers';
 
 const problems = (over: Parameters<typeof testLevel>[0] = {}) => validateLevel(testLevel(over), T);
@@ -69,6 +69,21 @@ describe('stone and tree rules', () => {
     expect(trees({ solids: [...ground, { x: 800, y: 200, w: 400, h: 40 }] })).toEqual([]);
     expect(trees({ solids: [...ground, { x: 1000, y: 500, w: 400, h: 40 }] })).toEqual([]); // thrown from the left
     expect(trees({ solids: [...ground, { x: 1000, y: 500, w: 400, h: 40 }, { x: 400, y: 500, w: 400, h: 40 }] }).join()).toContain('rock above or beside it'); // and no room on the left
+  });
+  // user, 2026-12-24: picked three tree spots under rock themselves; those levels say so, and must leave room to hang the stone
+  describe('a tree under rock on purpose (treeUnderRock)', () => {
+    const roof = (y: number) => [...ground, { x: 700, y, w: 500, h: 40 }]; // over the canopy (825..975, top 650) and both its sides
+    it('still fails without the mark', () => expect(trees({ solids: roof(440) }).join()).toContain('rock above or beside it'));
+    it('passes when a copter fits over the canopy with the stone hanging in it, reachable from a pad', () => {
+      expect(trees({ solids: roof(440), treeUnderRock: true })).toEqual([]);
+      expect(hangSpot(testLevel({ tree, stone, solids: roof(440), treeUnderRock: true }), T)).toMatchObject({ x: 900 });
+    });
+    it('fails when the rock is too low for that, by the copter\'s height and a margin', () => {
+      expect(trees({ solids: roof(560), treeUnderRock: true }).join()).toContain('rock above or beside it');
+      expect(hangSpot(testLevel({ tree, stone, solids: roof(560), treeUnderRock: true }), T)).toBeUndefined();
+    });
+    it('in the open the stone is let go just inside the top of the leaves, over the trunk', () =>
+      expect(hangSpot(testLevel({ tree, stone }), T)).toEqual({ x: 900, y: 650 + 10 - T.copter.h / 2 - T.stone.rope - T.stone.h / 2 }));
   });
   it('no rock right beside the trunk either', () => expect(trees({ solids: [...ground, { x: 980, y: 700, w: 40, h: 200 }] }).join()).toContain('rock above or beside it'));
   it('the sky over the map top is air', () => expect(trees({ tree: { x: 900, y: 600 }, stone: { x: 700, y: 600 }, solids: [...ground, { x: 500, y: 600, w: 600, h: 40 }] })).toEqual([]));

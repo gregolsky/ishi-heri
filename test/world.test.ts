@@ -60,6 +60,65 @@ describe('passengers and fares', () => {
     expect(run(w, seconds(T.walk.hop) - 2)).not.toContain('boarded');
     expect(run(w, 3)).toContain('boarded');
   });
+  // a pair on 06b/18: a copter resting on a pad with its seat taken had the pad's next passengers walk out under it, so its
+  // take-off knocked them all into the water, however gently it lifted
+  it.each(['emerging', 'walkingBack'] as const)('one %s stops clear of a parked copter with no seat for them, and its take-off knocks nobody', state => {
+    const w = world(); run(w, 1);
+    const c = Object.assign(w.copters[0]!, padCentre(caveByNumber(w.level, 1), H), { x: waitX(w, 1) - 60, ground: true, vx: 0, vy: 0 });
+    w.passengers.push({ ...w.passengers[0]!, id: 99, from: 2, to: 2, state: 'riding', copter: 0 });
+    Object.assign(w.passengers[0]!, { state, x: caveByNumber(w.level, 1).x + 10 });
+    run(w, seconds(8));
+    const p = w.passengers[0]!, clear = T.copter.drawn / 2 + T.overboard.body.w / 2;
+    expect(Math.abs(p.x - c.x)).toBeGreaterThanOrEqual(clear);
+    Object.assign(c, { ground: false, vy: -40 });
+    expect(run(w, seconds(1))).not.toContain('passengerKnocked');
+    Object.assign(c, { x: 1000, y: 300 }); run(w, seconds(8));
+    expect(w.passengers[0]).toMatchObject({ state: 'waiting', x: waitX(w, 1) }); // then on to their spot
+  });
+  describe('beside a full copter', () => {
+    /** Copter 0 parked over cave 1's waiting spot with a rider for `to`, and cave 1's passenger just out of the door. */
+    const setUp = (players = 1, to = 2, level?: Level) => {
+      const w = world(level, players); run(w, 1); w.passengers.splice(1); // just the one out at cave 1
+      Object.assign(w.copters[0]!, padCentre(caveByNumber(w.level, 1), H), { x: waitX(w, 1) - 60, ground: true, vx: 0, vy: 0 });
+      w.passengers.push({ ...w.passengers[0]!, id: 99, from: 2, to, state: 'riding', copter: 0 });
+      Object.assign(w.passengers[0]!, { state: 'emerging', x: caveByNumber(w.level, 1).x + 10 });
+      return w;
+    };
+    it('a second copter with a free seat on the same pad takes them', () => {
+      const w = setUp(2);
+      Object.assign(w.copters[1]!, padCentre(caveByNumber(w.level, 1), H), { x: caveByNumber(w.level, 1).x + 40, ground: true, vx: 0, vy: 0 });
+      expect(run(w, seconds(12))).toContain('boarded');
+      expect(w.passengers[0]).toMatchObject({ state: 'riding', copter: 1 });
+    });
+    it('one that never leaves: they wait beside it, nobody is knocked, and patience drains as on their spot', () => {
+      const w = setUp(), p = w.passengers[0]!;
+      const seen = run(w, seconds(30));
+      expect(seen).not.toContain('passengerKnocked');
+      expect(p.state).toBe('waiting');
+      expect(p.value).toBeLessThan(T.fare.start);
+    });
+    it('its rider getting out here frees the seat: they walk on under it and board', () => {
+      const w = setUp(1, 1);
+      expect(run(w, seconds(20))).toContain('boarded');
+      expect(w.passengers[0]).toMatchObject({ state: 'riding', copter: 0 });
+    });
+    it('two full copters side by side: they stop clear of both', () => {
+      const level = testLevel({ caves: [{ n: 1, x: 100, w: 800, floor: 900 }, { n: 2, x: 1560, w: 360, floor: 900 }] });
+      const w = setUp(2, 2, level), clear = T.copter.drawn / 2 + T.overboard.body.w / 2, a = w.copters[0]!;
+      Object.assign(w.copters[1]!, padCentre(caveByNumber(w.level, 1), H), { x: a.x - clear - 10, ground: true, vx: 0, vy: 0 });
+      w.passengers.push({ ...w.passengers[1]!, id: 98, copter: 1 });
+      run(w, seconds(12));
+      const p = w.passengers[0]!;
+      expect(p.state).toBe('waiting');
+      for (const c of w.copters) expect(Math.abs(p.x - c.x)).toBeGreaterThanOrEqual(clear);
+    });
+    it('rising water still reaches one who stopped beside it', () => {
+      const level = testLevel({ water: [{ x: 0, y: 900, w: 700, h: 100, rise: { to: 700, speed: 200, delay: 2 } }] });
+      const w = setUp(1, 2, level);
+      run(w, seconds(5));
+      expect(['swimming', 'drowning', 'entering']).toContain(w.passengers[0]!.state);
+    });
+  });
   it('a copter taking off mid-hop leaves the passenger on the pad', () => {
     const w = world(); parkAt(w, 1); w.copters[0]!.x = 105;
     for (let i = 0; i < seconds(8) && w.passengers[0]?.state !== 'hopIn'; i++) run(w, 1);
@@ -117,6 +176,13 @@ describe('passengers and fares', () => {
       expect(w.passengers.map(p => [p.from, p.state])).toEqual([[1, 'riding'], [3, 'emerging']]);
       run(w, seconds(8));
       expect(w.passengers.filter(p => p.state !== 'riding').map(p => [p.from, p.state])).toEqual([[3, 'waiting'], [2, 'waiting']]); // two at once, at two caves
+    });
+    // floating under a leaf or landed and waiting to walk home still fills a slot: nobody extra comes out meanwhile
+    it.each(['floating', 'landed'] as const)('one %s counts as out there', state => {
+      const w = world(three({ maxWaiting: 1 })); run(w, 1);
+      Object.assign(w.passengers[0]!, { state, y: 300, back: 30 });
+      run(w, seconds(8));
+      expect(w.passengers.map(p => p.from)).toEqual([1]);
     });
     it('a passenger due while maxWaiting are out holds in the cave until one is picked up', () => {
       const w = world(three({ maxWaiting: 1 })); run(w, seconds(8));

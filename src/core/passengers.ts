@@ -1,9 +1,9 @@
-import { isAlive, using } from './copter';
+import { isAlive, using, type Copter } from './copter';
 import { caveByNumber, type Cave } from './level';
 import { offend, payment } from './fare';
 import { approach, hash } from './geom';
 import { hooked } from './hook';
-import { breath, fall, floatingFor, knock, perished, recover, rescue, rescued, seatFree, swim, toucher } from './overboard';
+import { breath, floatingFor, knock, recover, rescue, rescued, seatFree, swim, toucher, tumble } from './overboard';
 import { parkedAt } from './parking';
 import { tuningOf } from './upgrades';
 import { inWater, waterNow } from './water';
@@ -25,6 +25,20 @@ export const doorAt = (c: Cave) => ({ x: doorX(c), y: c.floor - 1 });
 export const waitX = (w: World, cave: number) => { const c = caveByNumber(w.level, cave); return c.x + c.w - w.T.walk.edgeGap; };
 
 /**
+ * Where someone on foot at their cave heads: their waiting spot, or the nearest place on the pad beside a copter with no seat
+ * for them parked over it (or lifting off it), never under it: there its take-off would knock them off, however gently it lifted.
+ */
+function standX(w: World, p: Passenger) {
+  const to = waitX(w, p.from), cave = caveByNumber(w.level, p.from), T = w.T, clear = T.copter.drawn / 2 + T.overboard.body.w / 2 + 2;
+  const low = (k: Copter) => isAlive(k) && k.y - T.copter.h / 2 < cave.floor && k.y + T.copter.h / 2 > cave.floor - T.overboard.body.h;
+  const full = w.copters.filter(k => low(k) && !seatFree(w, k.id)), under = (x: number) => full.some(k => Math.abs(k.x - x) < clear);
+  if (!under(to)) return to;
+  const beside = full.flatMap(k => [k.x - clear, k.x + clear]).filter(x => x >= cave.x + T.overboard.body.w / 2 && x <= to && !under(x))
+    .sort((a, b) => Math.abs(a - p.x) - Math.abs(b - p.x));
+  return beside[0] ?? to; // shortcut: on a pad too short to stand clear of them all they still walk to their spot, under a copter
+}
+
+/**
  * When fare `n` of the run (the list once per copter) comes out of its cave, in seconds from the start: its `at` (each
  * copter's copy of the list a few seconds after the last), or scheduled: one per copter at takeoff, then every 8-12 s
  * (seeded by the level name).
@@ -38,7 +52,7 @@ export function dueAt(w: Pick<World, 'level' | 'T' | 'copters'>, n: number): num
   return t;
 }
 /** Waiting for a copter, in any way: they count against the level's maxWaiting. */
-const OUT_THERE: readonly Passenger['state'][] = ['emerging', 'waiting', 'boarding', 'hopIn', 'knocked', 'swimming', 'drowning', 'stunned', 'walkingBack', 'walking'];
+const OUT_THERE: readonly Passenger['state'][] = ['emerging', 'waiting', 'boarding', 'hopIn', 'knocked', 'swimming', 'drowning', 'stunned', 'walkingBack', 'walking', 'floating', 'landed'];
 /** Most passengers out waiting at once: the level's maxWaiting (default 2), one more per extra copter. */
 export const maxWaiting = (w: World) => (w.level.maxWaiting ?? w.T.fare.schedule.maxWaiting) + Math.max(0, w.copters.length - 1);
 
@@ -49,8 +63,8 @@ const dryCave = (w: World, near: number, not: number) => {
   const x = doorX(caveByNumber(w.level, near));
   return w.level.caves.filter(c => c.n !== not && !flooded(w, c.n)).sort((a, b) => Math.abs(doorX(a) - x) - Math.abs(doorX(b) - x))[0]?.n;
 };
-/** On foot by their pad: water rising over it sweeps them in (default: they swim, with the usual breath). */
-const FLOODABLE: readonly Passenger['state'][] = ['emerging', 'waiting', 'boarding', 'stunned', 'walkingBack'];
+/** On foot outside, or sinking under a leaf: water rising over them sweeps them in (default: they swim, with the usual breath). */
+const FLOODABLE: readonly Passenger['state'][] = ['emerging', 'waiting', 'boarding', 'stunned', 'walkingBack', 'floating', 'landed'];
 
 /** An empty copter has nobody to fetch: fewer passengers need one than there are copters with nobody aboard or climbing in. */
 const copterIdle = (w: World) =>
@@ -125,7 +139,7 @@ const inTheWay = (w: World, p: Passenger, id: number, cx: number) => w.passenger
 function onFoot(w: World, p: Passenger) {
   const T = w.T;
   if (p.state === 'emerging') {
-    if (walkTo(w, p, waitX(w, p.from))) p.state = 'waiting';
+    if (walkTo(w, p, standX(w, p))) p.state = 'waiting';
   } else if (p.state === 'boarding' || p.state === 'hopIn') {
     const c = copterById(w, p.copter!), wet = p.air > 0; // a hop in from the water: the copter must stay afloat there
     if (!c || !(hooked(w, p, c) || (wet ? floatingFor(w, p, c) : parkedAt(c, w.level, T)?.n === p.from))) { p.state = wet ? 'swimming' : 'walkingBack'; p.copter = null; return; } // left behind: back to the waiting spot, out of the next landing's way
@@ -158,9 +172,11 @@ export const passengers: System = w => {
     if (FLOODABLE.includes(p.state) && inWater({ x: p.x, y: p.y - 1 }, waterNow(w.level, w.t))) Object.assign(p, { state: 'swimming', copter: null, vx: 0, vy: 0, air: breath(w) });
     if (p.state === 'waiting' || p.state === 'boarding') { const c = toucher(w, p); if (c) knock(w, p, c); }
     if (p.state === 'waiting' || p.state === 'swimming' || p.state === 'drowning') reel(w, p);
-    if (p.state === 'knocked') { fall(w, p); if (perished(w, p, waitX(w, p.from))) p.state = 'entering', p.back = 0; } // gone: the rest is a drawing (app/ghost.ts)
+    if (p.state === 'knocked' || p.state === 'floating') { if (tumble(w, p, waitX(w, p.from))) p.state = 'entering', p.back = 0; } // gone: the rest is a drawing (app/ghost.ts)
     else if (p.state === 'swimming' || p.state === 'drowning') { if (swim(w, p)) p.state = 'entering', p.back = 0; } // drowned: gone below
-    else if (p.state === 'stunned' || p.state === 'walkingBack') recover(w, p, waitX(w, p.from));
+    else if (p.state === 'landed') { if ((p.back -= T.dt) <= 0) drop(w, p); }
+    else if (p.state === 'stunned' || p.state === 'walkingBack') recover(w, p, standX(w, p));
+    else if (p.state === 'waiting') walkTo(w, p, standX(w, p)); // on to their spot once a copter that stood over it is gone
     else onFoot(w, p);
     if (isLeaving(p) || p.state === 'emerging') continue; // patience starts on the pad
     const riding = p.state === 'riding';

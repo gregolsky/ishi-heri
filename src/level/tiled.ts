@@ -86,6 +86,7 @@ export function levelFromTiled(map: TiledMap, file: string): Level {
     ptero,
     fares,
     ...(prop(map.properties, 'maxWaiting') !== undefined ? { maxWaiting: Number(prop(map.properties, 'maxWaiting')) } : {}),
+    ...(prop(map.properties, 'treeUnderRock') ? { treeUnderRock: true } : {}),
     ...(prop(map.properties, 'mayLose') !== undefined ? { mayLose: Number(prop(map.properties, 'mayLose')) } : {}),
     ...(weather ? { weather } : {}),
     beats,

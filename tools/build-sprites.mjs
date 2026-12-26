@@ -325,9 +325,15 @@ function world() {
   const W = `${ART}/spritecook/world/final`, o = json(`${W}/world.json`).objects, out = {};
   const centre = r => [Math.round(r.x + r.w / 2), Math.round(r.y + r.h / 2)];
   const frames = (id) => strip(`${W}/${o[id].strip}`, o[id].frameW);
+  /** Two anims cut together, so they share one crop and anchor; the second's frames come from `file` if it is there. */
+  const pair = (a, file, frameW, anchor, ms, ms2) => {
+    const b = existsSync(file) ? strip(file, frameW) : [], both = anim([...a, ...b], anchor, [...a.map(() => ms), ...b.map(() => ms2)], true);
+    return [{ ...both, frames: both.frames.slice(0, a.length) }, b.length ? { ...both, frames: both.frames.slice(a.length) } : null];
+  };
   for (const id of ['ptero-b', 'ptero-c']) {
-    const d = o[id];
-    out[id] = { anims: { fly: anim(frames(id), [d.frameW >> 1, d.frameH >> 1], d.ms, true) } }; // centred on its body box
+    // glide (work/glide.cjs): wings held as in one fly frame, the tips flexing; it starts on that frame
+    const d = o[id], [fly, glide] = pair(frames(id), `${W}/${id}-glide-strip.png`, d.frameW, [d.frameW >> 1, d.frameH >> 1], d.ms, 120);
+    out[id] = { anims: { fly, ...(glide && { glide }) } }; // centred on its body box
   }
   // idle: the play order in world.json, repeated frames share one packed image. The painted fruit become hang points
   // for the live fruit (fruit.png), and leaves are painted over them.
@@ -349,9 +355,20 @@ function world() {
   const d = o['dino-a'], MOUTH = [606, 205];
   // neck: a repeatable piece of the neck (frame columns x..x+w, column x+w matches column x, one spine spike), drawn
   // in place of the shoulder left of x and repeated upwind so the body never visibly ends
-  const breath = anim(frames('dino-a'), [MOUTH[0], d.frameH], d.ms, true);
+  // idle (work/dino-idle.cjs): asleep between breaths, it peeks with one eye. Drawn on breath frame 0, so only the pixels
+  // that differ from that frame are kept (the eye): the game draws breath frame 0 and this patch over it, same anchor
+  const breath = anim(frames('dino-a'), [MOUTH[0], d.frameH], d.ms, true), naps = `${W}/dino-a-idle-strip.png`;
   assert.ok(breath.frames.every(f => f.ax === MOUTH[0]), 'dino: the frames must not be cropped on the left (neck columns)');
-  out['dino-a'] = { anims: { breath }, mouth: [0, MOUTH[1] - d.frameH], neck: [105, 50], ...planted(breath) };
+  const rest = frames('dino-a')[0], eye = existsSync(naps) ? strip(naps, d.frameW).map(f => { const p = new P.Buf(f.w, f.h); f.px.forEach((c, i) => { if (c !== rest.px[i]) p.px[i] = c; }); return p; }) : [];
+  out['dino-a'] = { anims: { breath, ...(eye.length && { idle: anim(eye, [MOUTH[0], d.frameH], d.ms, false) }) }, mouth: [0, MOUTH[1] - d.frameH], neck: [105, 50], ...planted(breath) };
+  // the small dino (decor runner): run, look, peck on one 112x64 canvas (spritecook/decor/anim/compso.cjs), anchored at the
+  // still's bottom centre (48, 64), the point the still (art/spritecook/decor/compsognathus-pilot.png) is drawn from
+  const C = `${ART}/spritecook/decor/anim`, cs = n => strip(`${C}/compsognathus-${n}-strip.png`, 112);
+  if (existsSync(`${C}/compsognathus-run-strip.png`)) out.compsognathus = { anims: {
+    run: anim(cs('run'), [48, 64], 90, true),
+    look: anim(cs('look'), [48, 64], [400, 140, 140, 500, 140, 140, 500, 140, 300], false),
+    peck: anim(cs('peck'), [48, 64], [120, 100, 100, 110, 160, 90, 160, 220, 110, 100, 100, 200], false),
+  } };
   return out;
 }
 

@@ -4,16 +4,17 @@ import { blit } from './shrunk';
 import type { View } from './camera';
 import * as A from './decorArt';
 import { files } from './files';
-import { decorFor, fitToRock, stepRunner, tumbleAt, type Decor, type Runner } from './decor';
+import { decorFor, dinoAt, DINO_STEP, fitToRock, tumbleAt, type Decor } from './decor';
 import { LEVEL_FILES, LEVELS } from '../level/levels';
 import { terrainFiles } from './terrain/key';
-import { devilAt, dustDevil, sandLift, sparks, steam, type Dot } from './decorMotion';
+import { critterAt, devilAt, dustDevil, eyesAt, sandLift, sparks, steam, type Dot } from './decorMotion';
 import { nearCopter, sceneFigures, type Figure } from './scenes';
 import { drawPlanted, frameAt, type SpriteSet } from './sprites';
+import { waterNow } from '../core/water';
 
 /** Art that comes as images (stills) rather than drawn in code. */
 export const IMAGES: Partial<Record<Decor['kind'], string>> = {
-  runner: 'compsognathus', bones: 'bones', fire: 'grill', mammoth: 'mammoth', fallentree: 'fallentree', skeleton: 'skeleton', deadtree: 'deadtree',
+  bones: 'bones', fire: 'grill', mammoth: 'mammoth', fallentree: 'fallentree', skeleton: 'skeleton', deadtree: 'deadtree',
   iceform: 'iceform', basalt: 'basalt', chartree: 'chartree', lavaflow: 'lavaflow',
 }; // also 'tumble' (rolling tumbleweeds; the piece itself is the scrub they break from) and 'devil', drawn their own way
 const decorFile = (name: string) => `./sprites/decor-${name}.png`;
@@ -24,29 +25,33 @@ export function decorFiles(level: Level): string[] {
 }
 const STEP_BACK: ReadonlySet<Decor['kind']> = new Set(['basalt', 'chartree', 'deadtree', 'iceform']);
 /** Pieces that bend in the breeze, and how far their tip moves (px). */
-const SWAY: Partial<Record<Decor['kind'], number>> = { grass: 1.4, flowers: 1.2, fern: 1.4, leaves: 1.2, vine: 2.2, scrub: 0.6, roots: 1, weed: 1.6 };
+const SWAY: Partial<Record<Decor['kind'], number>> = { grass: 1.4, flowers: 1.2, fern: 1.4, leaves: 1.2, vine: 2.2, scrub: 0.6, roots: 1, weed: 1.6, kelp: 3, reed: 1 };
 /** Margin around the view (px): the widest piece's reach (half the 141 px lava flow plus its anchor slack), and a tumbleweed's hop. */
 const M = 110;
+/** The pieces that move about: drawn after the others so a prop never hides them. */
+const MOVERS: ReadonlySet<Decor['kind']> = new Set(['runner', 'frog', 'lizard', 'beetle', 'crab', 'hare', 'bird']);
+/** How near a copter sends the birds up (px), and how long they stay away after it has gone (s). */
+const BIRD_NEAR = 170, BIRD_AWAY = 8;
 
 const SNOWROCK = [A.rgb('#5e6e7e'), A.rgb('#7e90a0'), A.rgb('#a2b2c0')], CINDER = [A.rgb('#3a3038'), A.rgb('#584a52'), A.rgb('#7a6a6c')], CINDER_INK = A.rgb('#1a1418');
 const SAND = ['#4a2a12', '#9a6634', '#e8c890'], STEAM = ['#8a8590', '#c8c4cc', '#f2f0f4'], SPARK = ['#a8401a', '#ff9a3a', '#ffe08a'];
 
 /** The still art of a piece (frame k where it animates). */
-function art(d: Decor, k: number): A.Pix | null {
+export function art(d: Decor, k: number, biome: Level['biome']): A.Pix | null {
   const v = d.v ?? 0;
   switch (d.kind) {
     case 'grass': return A.grassTuft(v);
-    case 'bush': return A.bush(v);
+    case 'bush': return A.bush(v % 6, undefined, undefined, false, v >= 6); // v 6+: the small one (decor.ts SMALL_BUSH)
     case 'flowers': return A.flowers(v);
     case 'campfire': return A.campfireBase(v % 2);
     case 'fern': return A.fern(v);
     case 'leaves': return A.broadleaf(v);
-    case 'jbush': return A.bush(v + 5, A.RAMPS.jungle, A.RAMPS.inkJ);
+    case 'jbush': return A.bush(v % 6 + 5, A.RAMPS.jungle, A.RAMPS.inkJ, false, v >= 6);
     case 'vine': return A.vine(v);
     case 'scrub': case 'tumble': return A.scrub(v);
     case 'rocks': return A.rocks(v);
     case 'drift': return A.snowdrift(v);
-    case 'frostbush': return A.bush(v + 11, A.RAMPS.frost, A.RAMPS.inkW, true);
+    case 'frostbush': return A.bush(v % 6 + 11, A.RAMPS.frost, A.RAMPS.inkW, true, v >= 6);
     case 'icicle': return A.icicles(v);
     case 'snowrock': return A.rocks(v + 3, SNOWROCK, A.RAMPS.inkW);
     case 'pebbles': return A.pebbles(v);
@@ -59,12 +64,23 @@ function art(d: Decor, k: number): A.Pix | null {
     case 'rime': return A.moss(v + 7, A.RAMPS.snow, A.RAMPS.inkW);
     case 'weed': return A.weed(v);
     case 'bedrock': return A.rocks(v + 9, A.RAMPS.stoneD, A.RAMPS.inkD);
+    case 'kelp': return A.kelp(v, biome);
+    case 'shell': return A.shell(v);
+    case 'crust': return A.crust(v);
+    case 'algae': return A.algae(v);
+    case 'lily': return A.lily(v);
+    case 'reed': return A.reeds(v, biome === 'desert');
+    case 'floe': return A.floe(v);
+    case 'driftwood': return A.driftwood(v);
+    case 'scum': return A.scum(v);
     case 'ribcage': return A.ribcage(v);
     case 'cactus': return A.cactus(v);
     case 'mound': return A.mound(v);
     case 'pine': return A.pine(v);
     case 'spikes': return A.spikes(v);
     case 'fossil': return A.fossil(v);
+    case 'trilobite': case 'leafprint': case 'footprint': case 'skull': case 'amber': case 'tooth': return A.fossilKind(d.kind, v);
+    case 'hollow': return A.hollow(v, biome);
     case 'painting': return A.painting(v);
     case 'crystal': return A.crystal(v);
     case 'ember': return A.emberCrack(v);
@@ -112,8 +128,10 @@ export class DecorLayer {
   private decor: Decor[] = [];
   private tumbles: Decor[] = [];
   private level: Level | null = null;
-  private runners = new Map<Decor, Runner>();
   private spill = new Map<Decor, boolean>();
+  /** Birds that took off from a copter (local and cosmetic only, never the world): when, and which way. */
+  /** @internal exposed for tests */
+  readonly flight = new Map<Decor, { t0: number; dir: 1 | -1 }>();
   private cache = new Map<string, HTMLCanvasElement>();
   private figures: Figure[] = [];
   /** Canvas pixels to the world's one, this frame. */
@@ -130,12 +148,14 @@ export class DecorLayer {
       const i = LEVELS.findIndex(l => l.name === level.name), file = LEVEL_FILES[i], rock = file ? files.picture(terrainFiles(file).png) : null;
       this.use(rock ? fitToRock(raw, rockMask(rock)) : raw);
     }
-    for (const d of this.decor) if (d.kind === 'runner') this.runners.set(d, stepRunner(this.runners.get(d), d, w.copters, w.t, dt));
+    for (const d of this.decor) {
+      if (d.kind === 'bird') this.flee(d, w);
+    }
   }
 
   private use(ds: Decor[]) {
     const level = this.level!;
-    this.decor = ds.sort((a, b) => a.x - b.x); this.runners.clear(); this.spill.clear();
+    this.decor = ds.sort((a, b) => a.x - b.x); this.spill.clear(); this.flight.clear();
     this.tumbles = ds.filter(d => d.kind === 'tumble');
     for (const d of ds) if (d.kind === 'sand') this.spill.set(d, ledgeEnd(level, d.dir! > 0 ? Math.min(d.right, d.x + 75) : Math.max(d.left, d.x - 75), d.y, d.dir!));
   }
@@ -147,9 +167,9 @@ export class DecorLayer {
     const ds = this.decor, x0 = view.x - M, x1 = view.x + view.w + M, y0 = view.y - M, y1 = view.y + view.h + M;
     let lo = 0, hi = ds.length;
     while (lo < hi) { const m = (lo + hi) >> 1; if (ds[m]!.x < x0) lo = m + 1; else hi = m; }
-    for (let i = lo; i < ds.length && ds[i]!.x <= x1; i++) {
+    for (const movers of [false, true]) for (let i = lo; i < ds.length && ds[i]!.x <= x1; i++) { // the animals after the rest: never behind a prop
       const d = ds[i]!;
-      if (!!d.front === front && d.y >= y0 && d.y <= y1) this.piece(g, d, w.t);
+      if (MOVERS.has(d.kind) === movers && !!d.front === front && (d.mount === 'surface' || (d.y >= y0 && d.y <= y1 + (d.mount === 'bed' ? 130 : 0)))) this.piece(g, d, w.t, w.level); // the water may have risen far from where it started
     }
     if (!front) this.drawFigures(g, w, x0, x1, y0, y1);
     if (!front) for (const d of this.tumbles) {
@@ -272,9 +292,37 @@ export class DecorLayer {
     drawDots(g, dustDevil(d.x, d.y, t, seed, range, 8, 2.5), SAND, this.s);
   }
 
-  private piece(g: CanvasRenderingContext2D, d: Decor, t: number) {
+  /** A copter coming near sends the birds up and away; they come back a while after it has gone. */
+  /** @internal exposed for tests */
+  flee(d: Decor, w: World) {
+    const near = w.copters.find(c => !c.dead && Math.abs(c.x - d.x) < BIRD_NEAR && Math.abs(c.y - d.y) < BIRD_NEAR);
+    let fl = this.flight.get(d);
+    if (fl && w.t < fl.t0) { this.flight.delete(d); fl = undefined; } // the clock went back (a restart): that flight never happened
+    if (!fl && near) this.flight.set(d, { t0: w.t, dir: near.x < d.x ? 1 : -1 });
+    else if (fl && !near && w.t - fl.t0 > BIRD_AWAY) this.flight.delete(d);
+  }
+
+  /** A small animal (a bird piece is a little flock of 1-3) where decorMotion.critterAt has it now; birds in flight after flee. */
+  private critter(g: CanvasRenderingContext2D, d: Decor, t: number, level: Level) {
+    const n = d.kind === 'bird' ? 1 + (d.v ?? 0) % 3 : 1, fl = d.kind === 'bird' ? this.flight.get(d) : undefined;
+    for (let i = 0; i < n; i++) {
+      const s = critterAt(d.kind, d.left, d.right, t, d.x * 0.011 + (d.v ?? 0) + i * 0.37);
+      let x = s.x + i * 9 - (n - 1) * 4, y = d.y - s.lift, frame = s.frame, dir = s.dir;
+      if (fl) { // up and away, wings beating, then gone until it comes back
+        const u = t - fl.t0;
+        if (u > 2.5) continue;
+        x += fl.dir * (u * 90 + i * 6); y -= u * u * 40 + u * 30; frame = 2 + (Math.floor(t * 12 + i) % 2); dir = fl.dir;
+      }
+      const c = this.canvas(`crit:${d.kind}:${frame}:${dir}:${level.biome}`, () => { const p = A.critter(d.kind, frame, level.biome); return dir < 0 ? A.mirror(p) : p; });
+      blit(g, c, x - c.ax!, y - c.ay!, this.s);
+    }
+  }
+
+  private piece(g: CanvasRenderingContext2D, d: Decor, t: number, level: Level) {
     const ph = (d.x * 0.037) % 6.283;
     switch (d.kind) {
+      case 'frog': case 'lizard': case 'beetle': case 'crab': case 'hare': case 'bird': return this.critter(g, d, t, level);
+      case 'runner': return this.dino(g, d, t);
       case 'sand': return drawDots(g, sandLift(Math.max(d.left, d.x - 75), Math.min(d.right, d.x + 75), d.y, t, d.x, d.dir ?? 1, this.spill.get(d)), SAND, this.s);
       case 'devil': return this.devil(g, d, t);
     }
@@ -283,15 +331,34 @@ export class DecorLayer {
     let k = 0, lean = 0;
     if (d.kind === 'lava') k = Math.floor(t * 4 + ph) % A.LAVA_FRAMES;
     const amp = SWAY[d.kind];
-    if (amp) lean = Math.round(d.windy ? (d.dir ?? 1) * (2 + Math.sin(t * 5 + ph)) : amp * Math.sin(t * 1.6 + ph));
-    const hang = d.mount === 'ceiling' || d.kind === 'roots', c = this.canvas(`${d.kind}:${d.v}:${k}:${lean}`, () => {
-      const p = art(d, k)!;
+    if (amp) lean = Math.round(d.windy ? (d.dir ?? 1) * (2 + Math.sin(t * 5 + ph)) : amp * Math.sin(t * (d.mount === 'bed' ? 0.7 : 1.6) + ph)); // under water: slow
+    const hang = d.mount === 'ceiling' || d.kind === 'roots', c = this.canvas(`${d.kind}:${d.v}:${k}:${lean}:${level.biome}`, () => {
+      const p = art(d, k, level.biome)!;
       return lean ? A.shear(p, y => lean * Math.pow(hang ? y / p.h : 1 - y / p.h, 1.5)) : p;
     });
-    if (d.mount === 'inside') g.globalAlpha = d.kind === 'ember' ? 0.8 : 0.55; // set into the rock: low contrast, never a ledge
+    let x = d.x, y = d.y;
+    if (d.mount === 'surface') { // riding the water as it stands now, bobbing a pixel; floes, flakes and twigs drift a little
+      const r = waterNow(level, t)[d.pool!];
+      if (!r) return;
+      y = r.y + (Math.sin(t * 1.3 + ph) > 0.6 ? 1 : 0);
+      if (d.kind !== 'lily' && d.kind !== 'reed') x += Math.round(Math.sin(t * 0.25 + ph) * 6);
+    }
+    if (d.mount === 'inside') g.globalAlpha = d.kind === 'hollow' ? 1 : d.kind === 'ember' || d.kind === 'amber' ? 0.8 : 0.55; // set into the rock: low contrast, never a ledge (a hollow is a real recess)
     else if (d.mount === 'pad' || d.mount === 'roof') g.globalAlpha = 0.85; // on a pad or its cave: a step back from the characters
-    blit(g, c, d.x - c.ax!, d.y - c.ay!, this.s);
+    blit(g, c, x - c.ax!, y - c.ay!, this.s);
     g.globalAlpha = 1;
+    if (d.kind === 'hollow' && A.hollowHolds(level.biome, d.v ?? 0) === 'eyes') { // something looking out, blinking now and then
+      const e = eyesAt(t, d.x * 0.013 + d.y * 0.007);
+      if (e) { g.fillStyle = A.EYES[level.biome] ?? '#f0d060'; for (const s of [-3, 2]) g.fillRect(x + s + e.look, y - 1, 2, e.open ? 2 : 1); }
+    }
+    if (d.kind === 'crust') { // the spring breathes: bubbles wobbling up from the vent all the way to the surface, growing as they rise
+      const vent = y - c.ay!, top = (waterNow(level, t)[d.pool ?? -1]?.y ?? vent - 40) + 2, rise = vent - top;
+      if (rise > 4) for (let b = 0; b < 4; b++) { // a pale ring with a lit fleck, bigger as it rises
+        const k = (t * 30 / rise + ph + b / 4) % 1, by = Math.round(vent - k * rise), sz = k > 0.5 ? 4 : k > 0.2 ? 3 : 2, bx = x + Math.round(Math.sin(t * 4 + ph + b * 2) * 1.5);
+        g.fillStyle = 'rgba(236,232,214,0.85)'; g.fillRect(bx, by, sz, sz);
+        if (sz > 2) { g.fillStyle = 'rgba(70,110,96,0.7)'; g.fillRect(bx + 1, by + 1, sz - 2, sz - 2); g.fillStyle = '#ffffff'; g.fillRect(bx, by, 1, 1); }
+      }
+    }
     if (d.kind === 'campfire') {
       const f = this.canvas(`flame:${(d.v ?? 0) % 2}:${Math.floor(t * 10 + ph) % 4}`, () => A.campfireFlame((d.v ?? 0) % 2, Math.floor(t * 10 + ph) % 4));
       g.drawImage(f, d.x - f.ax!, d.y - 6 - f.ay!);
@@ -303,13 +370,20 @@ export class DecorLayer {
     const img = this.img(IMAGES[d.kind]!);
     if (!img) return;
     const inside = d.mount === 'inside', ax = img.width >> 1, ay = inside ? img.height >> 1 : img.height;
-    if (d.kind !== 'runner') {
-      if (inside) g.globalAlpha = 0.8; // set into the rock: a step back, never a ledge
-      else if (STEP_BACK.has(d.kind)) g.globalAlpha = 0.85; // tall showpieces: background, never something to dodge
-      blit(g, img, d.x - ax, d.y - ay, this.s); g.globalAlpha = 1; return;
-    }
-    const r = this.runners.get(d) ?? { x: d.x, facing: 1 }, x = Math.round(r.x), hop = Math.floor(t * (Math.abs(r.x - d.x) > 2 ? 16 : 3)) % 2;
-    g.save(); g.translate(x, d.y - hop); if (r.facing < 0) g.scale(-1, 1);
-    g.drawImage(img, -ax, -ay); g.restore();
+    if (inside) g.globalAlpha = 0.8; // set into the rock: a step back, never a ledge
+    else if (STEP_BACK.has(d.kind)) g.globalAlpha = 0.85; // tall showpieces: background, never something to dodge
+    blit(g, img, d.x - ax, d.y - ay, this.s); g.globalAlpha = 1;
+  }
+
+  /** The little dinosaur, from its manifest clips (run, look, peck; the still is look's first frame), where dinoAt has it. */
+  private dino(g: CanvasRenderingContext2D, d: Decor, t: number) {
+    const s = this.sprites, sp = s?.m.sprites.compsognathus;
+    if (!s || !sp) return;
+    const { run, look, peck } = sp.anims, len = (a?: { frames: { ms: number }[] }) => (a?.frames.reduce((n, f) => n + f.ms, 0) ?? 0) / 1000;
+    if (!run || !look) return;
+    const speed = DINO_STEP * run.frames.length / len(run), st = dinoAt(d, t, { look: len(look), peck: peck ? len(peck) : 0, speed });
+    const a = st.clip === 'run' ? run : st.clip === 'peck' && peck ? peck : look, fr = st.clip === 'still' ? look.frames[0]! : frameAt(a, st.at);
+    const img = this.hazed(`dino:${st.clip === 'still' ? 'look' : st.clip}:${a.frames.indexOf(fr)}`, s.sheets[a.sheet]!, fr, st.dir < 0);
+    blit(g, img, st.x - img.ax!, d.y - img.ay!, this.s);
   }
 }

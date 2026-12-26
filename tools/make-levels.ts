@@ -202,7 +202,7 @@ add(new L('08-heavy-load', 'Heavy Load', 'jungle', 1280, 2160, 'a cenote: a deep
 add(new L('09-the-chimney', 'The Chimney', 'jungle', 960, 3240, 'the shaft floor is a pool that slowly rises to the lowest ledge: float higher, rest closer'))
   .basin(3060, [0, 960, 180]).rise(2960, 2, 30)
   .corbel(1, 'L', 0, 2860, 440).corbel(2, 'R', 960, 2440, 440).corbel(3, 'L', 0, 2120, 440).corbel(4, 'R', 960, 1640, 440)
-  .corbel(5, 'L', 0, 1160, 440).corbel(6, 'R', 960, 800, 440).corbel(0, 'L', 0, 420, 740).cave(7, 20, 420, 400)
+  .corbel(5, 'L', 0, 1160, 440).corbel(6, 'R', 960, 800, 440).corbel(0, 'L', 0, 420, 784).cave(7, 20, 420, 400) // 784: the tree's roots on rock (user, 2026-12-26)
   .tree(700, 420).stone(580, 420).start(160, 2860)
   .fares(['1-3', '3-2', '2-5@30', '5-4', '4-7@70', '7-6', '6-1'], [0.1, 0.3, 0.4, 0.6, 0.4, 0.7, 0.4]);
 
@@ -275,9 +275,10 @@ add(new L('14-big-drop', 'Big Drop', 'desert', 2080, 1480, 'dry on purpose: mesa
 // 15 a cistern: a flooded cave under the plateau, reached down a shaft
 add(new L('15-cistern', 'Cistern', 'desert', 1760, 1760, 'a cistern: a flooded cave under the plateau, reached down a shaft'))
   .rock(0, 900, 700, 300).rock(1000, 900, 760, 300).rock(1500, 1200, 260, 560)
-  .steps(0, [640, 1540]).basin(1600, [640, 1500, 120], [720, 1400, 160]).rock(1180, 1570, 60, 190)
+  .steps(0, [640, 1540]).basin(1600, [640, 1180, 120], [720, 1180, 160])
   .corbel(3, 'R', 1760, 380, 560)
-  .rock(1000, 860, 80, 40).tree(160, 900).stone(40, 900)
+  // the tree's island against the right wall, out of the cistern (user, 2026-12-24: the tree hid the dino's face)
+  .rock(1180, 1580, 320, 180).rock(1000, 860, 80, 40).tree(1260, 1580).stone(1450, 1580).prop('treeUnderRock', 1)
   .blow(0, 0, 900, 600, 200, 0)
   .cave(1, 240, 900, 360).cave(2, 1120, 900, 400).cave(4, 220, 1540, 400).start(460, 900)
   .weather('sandstorm', 40, 0.5)
@@ -293,12 +294,12 @@ add(new L('16-flash-flood', 'Flash Flood', 'desert', 1440, 2160, 'a flash flood 
   .start(160, 1100)
   .fares(['1-2', '2-4', '1-3@20', '2-5@40', '3-4', '5-3@90'], [0.2, 0.4, 0.5, 0.5, 0.6, 0.5]);
 
-// 17 a salt pan at each foot of the ridge, under the pads the crosswinds push you towards
-add(new L('17-stormy-ridge', 'Stormy Ridge', 'desert', 2000, 1520, 'a salt pan at each foot of the ridge, under pads the crosswind pushes you towards'))
+// 17 a salt pan at the left foot of the ridge, under the pads the crosswinds push you towards; the tree on the right floor
+add(new L('17-stormy-ridge', 'Stormy Ridge', 'desert', 2000, 1520, 'a salt pan at the left foot of the ridge, under pads the crosswind pushes you towards'))
   .steps(0, [400, 1400]).basin(1420, [400, 700, 100])
   .steps(700, [60, 1200], [60, 900], [60, 700], [360, 520], [60, 700], [60, 900], [60, 1200])
-  .basin(1420, [1420, 1720, 100]).steps(1720, [280, 1400])
-  .corbel(0, 'L', 0, 600, 600).tree(130, 600).stone(40, 600).corbel(3, 'R', 2000, 1000, 440).corbel(5, 'R', 2000, 400, 480, 2)
+  .steps(1420, [580, 1400]) // the right pan filled in: the tree's ground under pad 3 (user, 2026-12-24: the tree hid the dino's face)
+  .corbel(0, 'L', 0, 600, 600).tree(1530, 1400).stone(1800, 1400).prop('treeUnderRock', 1).corbel(3, 'R', 2000, 1000, 440).corbel(5, 'R', 2000, 400, 480, 2)
   .blow(0, 0, 700, 560, 260, 0)
   .bird(320, [300, 380], [1700, 380])
   .cave(1, 880, 520, 360).cave(2, 20, 1400, 360).cave(4, 240, 600, 360).start(160, 1400)
@@ -337,7 +338,7 @@ add(new L('19-frozen-lake', 'Frozen Lake', 'winter', 2160, 1440, 'a long lake ru
 // 20 a meltwater shaft with a pool at its foot (it lifts you once rising water lands), ledges on alternating walls
 add(new L('20-meltwater-shaft', 'Meltwater Shaft', 'winter', 1200, 2560, 'meltwater fills the shaft and lifts you: the two low ledges drown, the climb gets shorter'))
   .basin(2400, [0, 1200, 160]).rise(1560, 5, 40).rock(900, 2370, 60, 190)
-  .corbel(1, 'L', 0, 2240, 520).corbel(2, 'R', 1200, 1900, 520).corbel(3, 'L', 0, 1400, 600).corbel(4, 'R', 1200, 900, 520).corbel(0, 'L', 0, 400, 900).cave(5, 20, 400, 560)
+  .corbel(1, 'L', 0, 2240, 520).corbel(2, 'R', 1200, 1900, 520).corbel(3, 'L', 0, 1400, 600).corbel(4, 'R', 1200, 900, 520).corbel(0, 'L', 0, 400, 944).cave(5, 20, 400, 560) // 944: the tree's roots on rock (user, 2026-12-26)
   .tree(860, 400).stone(740, 400)
   .start(160, 1400)
   .fares(['3-1', '1-2', '2-5@30', '5-4', '4-3@70', '3-5'], [0.2, 0.4, 0.5, 0.5, 0.5, 0.5]);
@@ -378,7 +379,7 @@ add(new L('23-sunken-village', 'Sunken Village', 'winter', 2160, 1440, 'a high t
 // 24 a deep cavern lake under a roof hung with icicles
 add(new L('24-ice-cavern', 'Ice Cavern', 'winter', 2160, 1440, 'a deep cavern lake under a roof hung with icicles'))
   .rock(0, 0, 2160, 200)
-  .steps(0, [840, 1180]).basin(1260, [840, 1740, 180], [900, 1640, 180]).steps(1740, [420, 1180])
+  .steps(0, [852, 1180]).basin(1260, [852, 1740, 180], [900, 1640, 180]).steps(1740, [420, 1180]) // 852: the tree's roots on rock (user, 2026-12-26)
   .tree(770, 1180).stone(560, 1180)
   .rock(1020, 900, 120, 540).rock(900, 860, 360, 40)
   .corbel(3, 'L', 0, 860, 520).corbel(4, 'R', 2160, 700, 520)
@@ -420,8 +421,9 @@ add(new L('26-the-vents', 'The Vents', 'volcano', 1600, 1920, 'nearly dry on pur
 
 // 27 a grotto lake under a rock curtain: rising water seals the mouth, a chimney in the roof stays open
 add(new L('27-sealed-grotto', 'Sealed Grotto', 'volcano', 2160, 1440, 'the lake rises and seals the grotto mouth under the curtain; after that the only way out is the roof chimney'))
-  .mass(0, 700, 900).basin(1260, [700, 2160, 180]).rise(940, 2, 60).rock(1500, 1230, 60, 210)
-  .rock(900, 220, 300, 140).rock(1400, 220, 760, 140).rock(900, 360, 120, 640)
+  // 734: the tree's roots on rock (user, 2026-12-26)
+  .mass(0, 734, 900).basin(1260, [734, 2160, 180]).rise(940, 2, 60).rock(1500, 1230, 60, 210)
+  .rock(900, 220, 300, 140).rock(1400, 220, 760, 140).rock(900, 360, 120, 520).rock(934, 880, 86, 120) // the column steps back by its foot: the gap beside the longer tree ledge stays 200
   .rock(1020, 900, 420, 40).rock(1020, 940, 340, 40)
   .corbel(2, 'R', 2160, 700, 480).corbel(4, 'L', 0, 500, 440, 2)
   .tree(650, 900).stone(540, 900)
@@ -442,10 +444,12 @@ add(new L('28-sea-stacks', 'Sea Stacks', 'volcano', 2160, 1440, 'sea stacks in a
 // 29 a river through the valley that drains off the right edge under a natural bridge
 add(new L('29-the-big-valley', 'The Big Valley', 'volcano', 2160, 1440, 'a river through the valley, draining off the right edge under a natural bridge'))
   .cliff('L', [420, 640], [800, 680], [1100, 720]).steps(720, [420, 1200])
-  .basin(1260, [1140, 2160, 180], [1200, 2000, 180]).rock(1240, 960, 120, 480).rock(1120, 920, 360, 40)
+  .basin(1260, [1140, 1660, 100], [1140, 1620, 180]).basin(1260, [1880, 2160, 100], [1920, 2160, 180]).rock(1240, 960, 120, 480)
+  // the tree's island in the river (user, 2026-12-24: the tree hid the dino's face), on a wider foot under the water
+  .rock(1660, 1240, 220, 200).rock(1120, 920, 360, 40)
   .cliff('R', [700, 560], [760, 480], [800, 0]).corbel(4, 'R', 2160, 300, 560)
   .blow(0, 0, 1400, 280, 250, 0).blow(860, 340, 160, 660, 0, -650)
-  .tree(160, 420).stone(40, 420).bird(300, [700, 160], [1450, 300])
+  .tree(1750, 1240).stone(1850, 1240).prop('treeUnderRock', 1).bird(300, [700, 160], [1450, 300])
   .cave(1, 240, 420, 380).cave(2, 720, 1200, 360).cave(3, 1620, 700, 400).cave(5, 1120, 920, 360).start(340, 420)
   .fares(['1-3', '3-5@8', '5-2', '2-4:heavy', '4-5@50', '5-1'], [0.2, 0.5, 0.6, 0.4, 0.6, 0.5]);
 
@@ -466,7 +470,7 @@ add(new L('30-caldera', 'Caldera', 'volcano', 2160, 1440, 'a caldera lake round 
   .rock(1020, 800, 120, 640).rock(900, 760, 360, 40).rock(940, 800, 280, 40)
   .corbel(3, 'L', 0, 500, 480).corbel(0, 'R', 2160, 460, 600)
   .blow(1300, 0, 860, 600, -250, 0)
-  .tree(690, 900).stone(540, 900).bird(380, [840, 560], [1800, 560])
+  .tree(660, 900).stone(540, 900).bird(380, [840, 560], [1800, 560])
   .cave(1, 20, 900, 360).cave(2, 1560, 900, 380).cave(5, 900, 760, 360).cave(4, 1560, 460, 360).start(140, 900).prop('maxWaiting', 3)
   .fares(['1-5:heavy', '5-3', '3-2@10', '2-4:heavy', '4-1@40', '1-3', '3-5@70', '5-2:heavy'], [0.2, 0.5, 0.6, 0.4, 0.6, 0.6, 0.5, 0.7]);
 

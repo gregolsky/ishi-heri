@@ -13,6 +13,16 @@ export function pteroKind(levelName: string): (typeof PTERO_KINDS)[number] {
   return PTERO_KINDS[h % PTERO_KINDS.length]!;
 }
 
+/** Wing-beat loops before each glide: spriteRender plays `fly` that often, then `glide` once (playBetween). */
+export const GLIDE_AFTER = 4;
+/** Seconds of each kind's fly loop and glide, as in the sprite manifest (test/decorAnims.test.ts checks they agree). */
+export const PTERO_BEAT: Record<(typeof PTERO_KINDS)[number], { fly: number; glide: number }> = { 'ptero-b': { fly: 0.72, glide: 1.2 }, 'ptero-c': { fly: 0.64, glide: 1.2 } };
+/** Is the pterodactyl gliding at t, wings held? Then its wings make no sound. */
+export function gliding(kind: (typeof PTERO_KINDS)[number], t: number): boolean {
+  const { fly, glide } = PTERO_BEAT[kind], flaps = fly * GLIDE_AFTER, all = flaps + glide;
+  return ((t % all) + all) % all >= flaps;
+}
+
 /** Art faces right: flip when moving left. */
 export const facesLeft = (dir: number) => dir < 0;
 

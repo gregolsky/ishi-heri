@@ -214,6 +214,8 @@ export interface PassengerPose {
   swim?: { line: number; drop: number };
   /** Hopping over copter `copter`'s tub rim: `u` 0 on the ground at (x, y), 1 on the seat cushion (the renderer knows where). */
   hop?: { copter: number; u: number };
+  /** Under a leaf parachute: how far it is unfolded, 0..1. */
+  leaf?: number;
 }
 
 /** Passengers whose P6 thank-you take is unusable: they bow in code instead (codeBow), with a ♪. */
@@ -282,6 +284,8 @@ export function passengerPose(p: Passenger, w: World): PassengerPose {
     case 'riding': return { ...at, anim: 'seated', x: 0, y: 0, copter: p.copter };
     case 'walking': return { ...at, anim: 'walk', x: waitX(w, p.from) - WALK_FROM * Math.max(0, p.back) / T.fare.respawnDelay, y: caveByNumber(w.level, p.from).floor };
     case 'knocked': return { ...at, anim: 'idle', t: 0, flip: p.vx < 0 };
+    case 'floating': return { ...at, x: p.x + Math.round(4 * Math.sin(t * 2.5)), anim: 'idle', t: 0, flip: p.vx < 0, leaf: 1 - p.back / T.overboard.leaf.open };
+    case 'landed': { const on = T.overboard.stun - p.back; return { ...at, anim: 'idle', alpha: Math.min(1, Math.max(0, p.back / 0.5)), ...(on < 0.4 ? { leaf: 1 - on / 0.4 } : {}) }; }
     case 'swimming': case 'drowning': {
       const sink = p.air < T.overboard.warn ? (T.overboard.warn - p.air) / T.overboard.warn * SWIM.sink : 0;
       const stroke = p.state === 'swimming' && p.vx !== 0;

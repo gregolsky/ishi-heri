@@ -37,7 +37,7 @@
      "type": "",
      "x": 0,
      "y": 1180,
-     "width": 840,
+     "width": 852,
      "height": 260,
      "rotation": 0,
      "visible": true
@@ -256,9 +256,9 @@
      "id": 21,
      "name": "",
      "type": "",
-     "x": 840,
+     "x": 852,
      "y": 1260,
-     "width": 900,
+     "width": 888,
      "height": 180,
      "rotation": 0,
      "visible": true

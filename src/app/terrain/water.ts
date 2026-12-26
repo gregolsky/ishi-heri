@@ -72,6 +72,17 @@ export function bodyBands(water: readonly Rect[], surf: readonly number[], i: nu
   return out;
 }
 
+/** Share of the body's opacity laid over the sprites when the water is drawn in two passes (the rest goes under them). */
+export const VEIL = 0.4;
+/**
+ * A body alpha `a` split into the pass under the sprites and the veil over them, the same colour, so that bare water
+ * composites back to `a` exactly: 1 - (1 - under)(1 - over) = a. What sits between (water life, swimmers) is only veiled.
+ */
+export function splitAlpha(a: number): [number, number] {
+  const over = a * VEIL;
+  return [1 - (1 - a) / (1 - over), over];
+}
+
 const canvas = (w: number, h: number): HTMLCanvasElement | OffscreenCanvas =>
   typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
 
@@ -109,16 +120,17 @@ export class WaterPainter {
     return cv;
   }
 
-  private fill(g: CanvasRenderingContext2D, biome: string, ramp: RGB[]) {
-    const key = `${biome}|${this.clarity}`;
+  /** pass 0: the whole body; 1: its part under the sprites; 2: the veil over them (splitAlpha). */
+  private fill(g: CanvasRenderingContext2D, biome: string, ramp: RGB[], pass: 0 | 1 | 2) {
+    const key = `${biome}|${this.clarity}|${pass}`, alpha = (a: number) => pass ? splitAlpha(a)[pass - 1]! : a;
     let f = this.fills.get(key);
     if (!f) {
       const n = ramp.length, head = canvas(4, HEAD), tail = canvas(1, 4), hg = head.getContext('2d')!, tg = tail.getContext('2d')!;
       for (let p = 0; p < 4; p++) for (let t = 0; t < HEAD; t++) { // column p: a surface at a row with y & 3 = p
         const [idx, a] = bodyShade(t, p + t, n, this.clarity);
-        hg.fillStyle = css(ramp[idx]!, a); hg.fillRect(p, t, 1, 1);
+        hg.fillStyle = css(ramp[idx]!, alpha(a)); hg.fillRect(p, t, 1, 1);
       }
-      for (let y = 0; y < 4; y++) { const [idx, a] = bodyShade(HEAD, y, n, this.clarity); tg.fillStyle = css(ramp[idx]!, a); tg.fillRect(0, y, 1, 1); }
+      for (let y = 0; y < 4; y++) { const [idx, a] = bodyShade(HEAD, y, n, this.clarity); tg.fillStyle = css(ramp[idx]!, alpha(a)); tg.fillRect(0, y, 1, 1); }
       f = { head, tail: g.createPattern(tail as CanvasImageSource, 'repeat') };
       this.fills.set(key, f);
     }
@@ -140,6 +152,54 @@ export class WaterPainter {
     return s;
   }
 
+  /** Each body's surface now: `tops[i]` (default its rect top); rising water may climb above its rect. */
+  private surfaces(level: Level, tops?: readonly number[]) {
+    return level.water.map((r, i) => Math.max(r.rise?.to ?? r.y, Math.min(r.y + r.h, Math.round(tops?.[i] ?? r.y))));
+  }
+
+  /**
+   * The body, darker with depth, a little see-through near the top so the bed and wet rock read through it. The gradient
+   * is drawn once and stretched across each span (one draw per band, not one per row); the deep rest is a pattern.
+   * Called inside the world transform.
+   */
+  private body(g: CanvasRenderingContext2D, level: Level, view: View, surf: readonly number[], pass: 0 | 1 | 2) {
+    const ramp = (BIOMES[level.biome as Biome] as unknown as { water: RGB[] }).water, ox = Math.round(view.x), oy = Math.round(view.y);
+    level.water.forEach((r, i) => {
+      const top = surf[i]!, bot = r.y + r.h;
+      if (top >= bot || r.x > ox + view.w || r.x + r.w < ox || top > oy + view.h || bot < oy) return;
+      const above = this.basinAbove(level, surf, i), ref = above >= 0 ? surf[above]! : top;
+      const y0 = Math.max(above >= 0 ? r.y : top + 2, oy), y1 = Math.min(bot, oy + view.h), fill = this.fill(g, level.biome, ramp, pass);
+      for (const band of bodyBands(level.water, surf, i, y0, y1, [ref + HEAD])) for (const [a, b] of band.spans) {
+        if (band.y0 < ref + HEAD) g.drawImage(fill.head as CanvasImageSource, ref & 3, band.y0 - ref, 1, band.y1 - band.y0, a, band.y0, b - a, band.y1 - band.y0);
+        else if (fill.tail) { g.fillStyle = fill.tail; g.fillRect(a, band.y0, b - a, band.y1 - band.y0); }
+      }
+    });
+  }
+
+  /** A stepped basin: the body right over body i (filled), whose depth i carries on, with no surface of its own; or -1. */
+  private basinAbove(level: Level, surf: readonly number[], i: number) {
+    const r = level.water[i]!;
+    return level.water.findIndex((o, j) => j !== i && Math.abs(o.y + o.h - r.y) <= 1 && o.x < r.x + r.w && o.x + o.w > r.x && surf[j]! < r.y);
+  }
+
+  /** Set by drawUnder for the draw that follows it this frame: that draw lays only the veil. */
+  private veil = false;
+
+  /**
+   * Before the sprites (the game): most of the body's opacity, then the fish in it. The water life the decor draws next
+   * and the swimmers after it sit between this and draw's veil, so they read clearly, only lightly tinted.
+   */
+  drawUnder(g: CanvasRenderingContext2D, level: Level, view: View, tops?: readonly number[], clock?: number) {
+    const surf = this.surfaces(level, tops), ox = Math.round(view.x), oy = Math.round(view.y);
+    g.save();
+    g.imageSmoothingEnabled = false;
+    g.translate(-ox, -oy);
+    this.body(g, level, view, surf, 1);
+    if (clock !== undefined) for (const f of fishAt(level.water, surf, clock, level.solids)) if (f.x > ox - 40 && f.x < ox + view.w + 40 && f.y > oy && f.y < oy + view.h) drawFish(g, f, level.biome);
+    g.restore();
+    this.veil = true;
+  }
+
   /**
    * Drawn after the sprites: the body is see-through, so the bed, the back rock and whatever is under the surface show
    * through it, dimmer and bluer with depth. `tops[i]`: water body i's surface now (default: its rect top); its rect
@@ -150,11 +210,13 @@ export class WaterPainter {
     this.t += dt;
     const B = BIOMES[level.biome as Biome] as unknown as { water: RGB[]; waterHi: RGB; top: RGB[] };
     const ramp = B.water, n = ramp.length, hi = B.waterHi, hot = level.biome === 'volcano', ox = Math.round(view.x), oy = Math.round(view.y);
-    const surf = level.water.map((r, i) => Math.max(r.rise?.to ?? r.y, Math.min(r.y + r.h, Math.round(tops?.[i] ?? r.y)))); // rising water may climb above its rect
+    const surf = this.surfaces(level, tops), pass = this.veil ? 2 : 0;
+    this.veil = false;
     g.save();
     g.imageSmoothingEnabled = false; // the gradient column is stretched sideways: no blur into its neighbours
     g.translate(-ox, -oy);
-    if (clock !== undefined) for (const f of fishAt(level.water, surf, clock, level.solids)) if (f.x > ox - 10 && f.x < ox + view.w + 10 && f.y > oy && f.y < oy + view.h) drawFish(g, f, level.biome);
+    if (!pass && clock !== undefined) for (const f of fishAt(level.water, surf, clock, level.solids)) if (f.x > ox - 40 && f.x < ox + view.w + 40 && f.y > oy && f.y < oy + view.h) drawFish(g, f, level.biome);
+    this.body(g, level, view, surf, pass);
     level.water.forEach((r, i) => {
       const top = surf[i]!, bot = r.y + r.h;
       if (top >= bot || r.x > ox + view.w || r.x + r.w < ox || top > oy + view.h || bot < oy) return;
@@ -164,17 +226,7 @@ export class WaterPainter {
         s.v[k]! += ((l + rr - 2 * s.h[k]!) * 30 - s.h[k]! * 8 - s.v[k]! * 2.5) * dt;
       }
       for (let k = 0; k < cols; k++) s.h[k]! += s.v[k]! * dt;
-      // a stepped basin: a body right under a filled one carries on its depth, with no surface of its own
-      const above = level.water.findIndex((o, j) => j !== i && Math.abs(o.y + o.h - r.y) <= 1 && o.x < r.x + r.w && o.x + o.w > r.x && surf[j]! < r.y);
-      const ref = above >= 0 ? surf[above]! : top;
-      // the body: darker with depth, a little see-through near the top so the bed and wet rock read through it. The
-      // gradient is drawn once and stretched across each span (one draw per band, not one per row); the deep rest is a pattern.
-      const y0 = Math.max(above >= 0 ? r.y : top + 2, oy), y1 = Math.min(bot, oy + view.h), fill = this.fill(g, level.biome, ramp);
-      for (const band of bodyBands(level.water, surf, i, y0, y1, [ref + HEAD])) for (const [a, b] of band.spans) {
-        if (band.y0 < ref + HEAD) g.drawImage(fill.head as CanvasImageSource, ref & 3, band.y0 - ref, 1, band.y1 - band.y0, a, band.y0, b - a, band.y1 - band.y0);
-        else if (fill.tail) { g.fillStyle = fill.tail; g.fillRect(a, band.y0, b - a, band.y1 - band.y0); }
-      }
-      if (above >= 0) return;
+      if (this.basinAbove(level, surf, i) >= 0) return;
       // ripple dashes drifting along, thinner and fainter with depth: each row is a fixed run of dashes that slides, so
       // the rows are drawn once per body (and surface height) and each frame blits one slice per row
       const rip = this.ripples(i, r, top, ramp), rows = Math.ceil((Math.min(bot, top + 70) - top - 4) / 3);

@@ -9,7 +9,9 @@ import type { Passenger, World } from './world';
 /**
  * Knocked off a pad: a copter touching a waiting or boarding passenger
  * knocks them off in a short arc. Into water they swim, and drown unless a copter floats on that water for them to
- * swim to. Back on their own ledge they are stunned, then walk back to their spot; on any other ground the fall is fatal.
+ * swim to. Back on their own ledge they are stunned, then walk back to their spot; on any other ground the fall is fatal,
+ * unless a leaf parachute is left: it opens as they start to come down, and once on the ground they go home the way riders
+ * dropped in a crash do.
  */
 
 /** A passenger's body, feet at (x, y). */
@@ -48,10 +50,11 @@ function nearestOpen(w: World, pool: { x: number; y: number; w: number }, x: num
   return undefined;
 }
 
-/** One tick of a knocked passenger's fall: they splash into water or land on rock. */
+/** One tick of a passenger's fall, free or under a leaf: they splash into water or land on rock. */
 export function fall(w: World, p: Passenger) {
   const T = w.T, O = T.overboard, dt = T.dt, lv = w.level;
-  p.vy += O.gravity * dt;
+  if (p.state === 'floating') { p.back = Math.max(0, p.back - dt); p.vy += (O.leaf.speed - p.vy) * 8 * dt; p.vx -= p.vx * 2 * dt; } // braked, and drifting on a little, clear of the ledge
+  else p.vy += O.gravity * dt;
   let nx = clamp(p.x + p.vx * dt, 0, lv.width); // the level's edge holds them: they land on what is there
   const ny = p.y + p.vy * dt;
   if (lv.solids.some(s => nx > s.x && nx < s.x + s.w && ny - 1 > s.y && p.y - 1 > s.y && ny - 1 < s.y + s.h)) { nx = p.x; p.vx = 0; } // a wall stops them
@@ -82,8 +85,30 @@ function canWalkBack(w: World, p: Passenger, home: number): boolean {
   return true;
 }
 
+/** Leaf parachutes not used yet on this level: all the pilots' together. */
+export const leavesLeft = (w: World) => Math.max(0, w.copters.reduce((n, c) => n + tuningOf(w, c.id).chutes, 0) - w.stats.floated);
+
+/** Where this fall ends as things stand, going on from here at `vx`; 'home': on the ledge they can walk back on. */
+function fallsTo(w: World, p: Passenger, home: number, vx: number): 'home' | 'water' | 'ground' {
+  const q = { ...p, vx };
+  while (q.state === 'knocked') fall(w, q);
+  return q.state === 'swimming' ? 'water' : canWalkBack(w, q, home) ? 'home' : 'ground';
+}
+/** Past the top of the arc, falling to their death, and no longer over their own ledge, where the leaf would only set them down again? */
+const needsLeaf = (w: World, p: Passenger, home: number) =>
+  p.state === 'knocked' && p.vy >= 0 && leavesLeft(w) > 0 && fallsTo(w, p, home, p.vx) === 'ground' && fallsTo(w, p, home, 0) !== 'home';
+
+/** One tick of a fall, with a leaf parachute if it takes one; true if it was fatal. A leaf that opened is used up, wherever they come down. */
+export function tumble(w: World, p: Passenger, home: number): boolean {
+  if (needsLeaf(w, p, home)) { p.state = 'floating'; p.back = w.T.overboard.leaf.open; w.stats.floated++; }
+  const leaf = p.state === 'floating';
+  fall(w, p);
+  if (leaf && p.state === 'stunned' && !canWalkBack(w, p, home)) p.state = 'landed';
+  return perished(w, p, home);
+}
+
 /** Someone just landed: true if the fall was fatal, for want of a way back to their spot at `home`. */
-export function perished(w: World, p: Passenger, home: number): boolean {
+function perished(w: World, p: Passenger, home: number): boolean {
   if (p.state !== 'stunned' || canWalkBack(w, p, home)) return false;
   w.fellAt = w.t;
   w.events.push({ type: 'passengerFell', passenger: p.id, weight: p.weight, x: p.x, y: p.y });

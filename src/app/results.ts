@@ -37,7 +37,8 @@ export const lostWords = (s: Pick<Stats, 'fell' | 'drowned'>): string[] => [s.fe
 /** The level as a whole. Everyone who fell in the water was either rescued or drowned; 'fell' are those who hit the ground. */
 export const levelLines = (s: Stats, fares: number): string[] => { const missing = fares - totals(s).delivered, flooded = missing - lost(s); return [
   `Fares ${totals(s).delivered}/${fares} · Time ${fmtTime(s.time)} · Average wait ${fmtTime(averageWait(s))} · Impatient ${Math.round(s.impatient)}s`,
-  `Knocked off ${s.knocked} · Fell ${s.fell} · Dunked ${s.rescued + s.drowned} · Rescued ${s.rescued} · Drowned ${s.drowned}`,
+  `Knocked off ${s.knocked} · Fell ${s.fell} · ${s.floated ? '' : `Dunked ${s.rescued + s.drowned} · `}Rescued ${s.rescued} · Drowned ${s.drowned}${s.floated ? ` · Floated ${s.floated}` : ''}`,
+  // 'Dunked' is only the last two added up, and gives way to 'Floated': all of them are too wide for the card
   // a cave under water sends nobody out: those passengers never came
   ...(missing > 0 ? [`${missing} passenger${missing > 1 ? 's' : ''} lost: ${[...lostWords(s), ...(flooded > 0 ? [`${flooded} flooded in`] : [])].join(', ')}`] : []),
 ]; };

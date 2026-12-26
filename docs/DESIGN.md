@@ -39,7 +39,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - Passengers appear at caves and wave; land on that cave's ledge to board them, then land at the cave they call out. One passenger per copter (superseded in part: see the schedule, 2026-12-22).
 - The fare starts high and drops while they wait and ride; a hard landing costs a tip.
 - Pedalling uses stamina: a full bar is 40 s of pedalling. Resting on a ledge (or, slower, floating on water) refills it
-  slowly (1.5 a second, so about 23 s from empty) and only up to a third (34, marked by a notch on the bar), never taking
+  slowly (1.65 a second, so about 21 s from empty; 1.5 until the user asked for 10% faster, 2026-12-24) and only up to a third (34, marked by a notch on the bar), never taking
   from a fuller bar; a fruit from the tree fills the bar at once (user, 2026-12-24: as in the original, the stone and the
   tree are what keeps you flying; measured: with rest 3 and half a bar a fetch never paid, see variant A). Every level from 07 on has a stone and a tree; levels stay winnable on rests alone. A crashed copter comes back
   with what it had, or 34 if that was less. Hits (hard landings 15, the pterodactyl 15, lightning 60) are shares of the
@@ -75,6 +75,9 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **Ghost** (`app/ghost.ts`): from the impact a ghost made of their own still, pale blue and see-through with a wisp for legs,
   rises 120 px, swaying, and fades out in 2 s (`overboard.ghost`). A drawing only. If they fell out of the picture, it rises whole from the picture's nearest
   edge instead (each player's own picture), and stays there while the camera moves, until the spot itself comes in. A level that is cleared meanwhile waits for it. Sound: `land-hard`.
+- **Not under a full copter.** Someone walking to their waiting spot (out of the cave, or back after a knock) stops beside a copter
+  with no seat for them that is parked over the spot or lifting off it, and walks on once it is gone; under it, its take-off
+  knocked them off however gently it rose (two autopilots on 06b and 18, 2026-12-25).
 - **Starts.** A copter just set down within 1 px of a passenger's floor, no faster than a parked one, knocks nobody; it used to on the first tick.
 - Host-run and synced like every passenger state. Stats: knocked off, fell, rescued from water, drowned.
 - Art for now: a swimmer is their still cut at the water line, bobbing 1–2 px, with ripple pixels; the pose asks for a
@@ -113,8 +116,8 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - Swim and drown: strips of frames, side view while swimming over (facing the copter), front
   view while treading or drowning; one waterline per anim, at the chest; loops under 5 frames play back and forth.
   At most 44% of a passenger's standing height shows above the line (grandpa sat a quarter too high);
-  strips 3 px or more over it are lowered at build time. The body is drawn whole; the see-through water drawn over the
-  sprites tints the part below the surface. Lying strips (every swim, pigman-a's drown) show at most half their own
+  strips 3 px or more over it are lowered at build time. The body is drawn whole; the water is drawn in two passes (most of it and the
+  fish under the sprites, a thin see-through veil and the surface over them), so the part below the surface is tinted. Lying strips (every swim, pigman-a's drown) show at most half their own
   height above the line, so the belly is under and the head and leading arm are out (default 0.5); the shell man
   (dinoman-b) sits 5 px and the hat man (oldman-b) 3 px higher, so eyes, nose and chin clear it.
 - Passenger signals, 2026-12-22 (comic thought clouds, stop numbers in Roman numerals, anime marks stay): a
@@ -174,7 +177,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   Leave asks once more everywhere (menu, failed level, after a race: "Leave? Enter again", or a second click); moving off it takes the question back, and a held key counts once.
 - **Drawing** (`app/layer.ts`): cards are painted once and kept, and the game behind them is not drawn: 4 ms a frame on the results
   and 7 ms in the workshop in headless Firefox (a level: 18 ms).
-- **Workshop** (`app/workshop.ts` logic, `workshopScene.ts` drawing): arrows move, Enter buys, X sells back at the price paid
+- **Workshop** (`app/workshop.ts` logic, `workshopScene.ts` drawing): arrows move, Enter buys, X sells back at today's price
   (default), Esc jumps to Fly on; while waiting for the other pilot it asks "Leave?", and a second Esc leaves; the mouse works too.
   It opens on the first thing on the shelves the pilot can buy (a next stage too), or on Fly on when there is none.
 - **Upgrades** (`core/upgrades.ts`): one table entry each, with one effect on the pilot's own copy of the tuning (`tuningOf`).
@@ -182,20 +185,21 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 
   | Upgrade | Effect | Prices |
   |---|---|---|
-  | Pillow skids | no hard landings, short of a crash | 110 |
-  | Bone bumpers | each takes one crash per level | 70, 130 |
-  | Light frame | pedalling tires 15 % less per level | 30, 70, 120 |
-  | Wind rudder | side wind pushes 30 % less per level; updrafts are unchanged, levels need them | 40, 90 |
-  | Second seat | two passengers, both weigh | 220 |
-  | Fur cushions | riders' goodwill drains 2x, 3x slower | 50, 100 |
-  | Hook line | hover slowly up to 110 px over a passenger, on a pad or in water, with no rock in between, to pull them up | 170 |
-  | Reed snorkels | +6 s of breath per level; the best pair on either copter counts | 20, 50 |
-  | Log pontoons | float higher, leave the water sooner | 50 |
-  | Fruit pouch | packed with one fruit each level, eaten at 15 stamina (fills the bar); an empty pouch keeps a tree's fruit more than half of which would be wasted (above 50) | 80 |
-  | Better sling | scoop a stone up to 60 px below the skids in flight, carry it at half the weight, throw it 1.5x as fast | 40 |
-  | Turbo pedals (gear key) | 1.5x lift for 1.5 s, worn out or not; every 12 s | 100 |
-  | Timer whistle (gear key) | everyone not on board loses no patience for 8 s; every 30 s | 80 |
-  | Bone horn (gear key) | the pterodactyl keeps away for 8 s; every 40 s | 50 |
+  | Pillow skids | no hard landings, short of a crash | 90 |
+  | Bone bumpers | each takes one crash per level | 55, 105 |
+  | Light frame | pedalling tires 15 % less per level | 25, 55, 95 |
+  | Wind rudder | side wind pushes 30 % less per level; updrafts are unchanged, levels need them | 30, 70 |
+  | Second seat | two passengers, both weigh | 175 |
+  | Fur cushions | riders' goodwill drains 2x, 3x slower | 40, 80 |
+  | Hook line | hover slowly up to 110 px over a passenger, on a pad or in water, with no rock in between, to pull them up | 135 |
+  | Reed snorkels | +6 s of breath per level; the best pair on either copter counts | 15, 40 |
+  | Leaf parachutes | each saves one passenger per level whose fall off a cliff would be fatal: they float down at 120 px/s, stand for 1.5 s, and 3 s later wait at their cave again, for 20 goodwill less; both pilots' leaves count together, one that ends in water is used up too | 50, 95 |
+  | Log pontoons | float higher, leave the water sooner | 40 |
+  | Fruit pouch | packed with one fruit each level, eaten at 15 stamina (fills the bar); an empty pouch keeps a tree's fruit more than half of which would be wasted (above 50) | 65 |
+  | Better sling | scoop a stone up to 60 px below the skids in flight, carry it at half the weight, throw it 1.5x as fast | 30 |
+  | Turbo pedals (gear key) | 1.5x lift for 1.5 s, worn out or not; every 12 s | 80 |
+  | Timer whistle (gear key) | everyone not on board loses no patience for 8 s; every 30 s | 65 |
+  | Bone horn (gear key) | the pterodactyl keeps away for 8 s; every 40 s | 40 |
 
 - **Gear key** (its rules are defaults): Shift. The active items share it, one per level,
   chosen in the workshop (Enter on an owned one). A press with nothing to do (no pterodactyl about, nobody waiting) is not spent.
@@ -205,7 +209,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **Left out: stone net** (a spare stone). It would work in 8 levels only, where the sling already saves the landing for the stone
   and the horn does its main job.
 
-  Everything costs 1670. The first eight together paid 14 % more over the 35 levels, everything with the whistle 26 % more, so upgrades help without
+  Everything costs 1475. The first eight together paid 14 % more over the 35 levels, everything with the whistle 26 % more, so upgrades help without
   carrying the game; two heavy riders plus the stone in full rain are too heavy to climb until the stone is dropped.
 - **Earnings behind the prices** (simulated on all 35 levels, `test/earnings.ts`; test/economy.test.ts keeps the balance). Good:
   the autopilot, which never dawdles and always lands perfectly. Normal: the same, standing 4 s after each pick-up and delivery,
@@ -213,11 +217,11 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 
   | Nuggets in the purse after level | 1 | 2 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | per level |
   |---|---|---|---|---|---|---|---|---|---|---|
-  | normal | 26 | 58 | 136 | 280 | 425 | 520 | 657 | 817 | 952 | 27 |
-  | good | 40 | 81 | 192 | 426 | 642 | 825 | 1075 | 1328 | 1536 | 44 |
+  | normal | 26 | 58 | 136 | 279 | 423 | 543 | 679 | 837 | 971 | 28 |
+  | good | 40 | 82 | 193 | 431 | 649 | 836 | 1057 | 1317 | 1557 | 44 |
 
-  Run again on 2026-12-24 with passengers coming out early: the normal pilot failed one level (Flash Flood, as before that change), counted as 0 with no retry; prices unchanged.
-  So one run buys 57 % of the workshop for a normal pilot and 92 % for a good one; replays pay the rest.
+  Run on 2026-12-25 with no upgrades (rerun after stamina rest 1.65 and the passenger-under-a-full-copter fix); neither pilot failed a level. Prices were lowered by about 20 % that day: one run now buys 66 % of
+  the workshop for a normal pilot (53 % at the old prices), replays pay the rest; a good one can buy all of it (106 %, was 82 %) in the last levels.
 - **Saving** (default): nuggets, upgrades and the active item in use (optional, so older saves load) in localStorage, versioned. Invalid nuggets count as 0, an upgrade the game no longer has is
   dropped (a level it no longer has becomes the highest), the rest is kept; another version is a fresh start. The save is
   read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The level reached is not saved: the level word does that.

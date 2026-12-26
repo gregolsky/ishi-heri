@@ -12,7 +12,8 @@ import type { World } from '../core/world';
 import type { View } from './camera';
 import { drawText } from './bubble';
 import { toRoman } from './roman';
-import { FRUIT, ICONS } from './gearArt';
+import { FRUIT, ICONS, LEAFLET } from './gearArt';
+import { leavesLeft } from '../core/overboard';
 import { drawAmount } from './nuggets';
 import { RED } from './failed';
 import { drawPixels } from './pixelArt';
@@ -237,6 +238,7 @@ function drawPanel(g: CanvasRenderingContext2D, w: World, me: number, refused = 
     }
     if (c.pouch > 0) drawPixels(g, FRUIT, 62, 56, 2);
     for (let i = 0; i < c.plates; i++) { g.fillStyle = '#f4ead2'; g.fillRect(18 + i * 14, 58, 10, 5); }
+    for (let i = 0; i < leavesLeft(w); i++) drawPixels(g, LEAFLET, 98 + i * 18, 56, 2); // both pilots' together
     drawStamina(g, c, 40, tuningOf(w, c.id));
     ridersOf(w, me).forEach((r, i) => { drawKept(g, 'to', 16, 70 + i * 26, 2, PLAIN, 'left'); drawText(g, toRoman(r.to), 45, 66 + i * 26, '#1a1420'); drawText(g, toRoman(r.to), 44, 65 + i * 26, '#fff6e0'); drawAmount(g, payment(r, T).total, 126, 71 + i * 26, 2); });
   }

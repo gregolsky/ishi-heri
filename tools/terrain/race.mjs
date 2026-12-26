@@ -1,6 +1,7 @@
 // Race courses only (maps with gates): floating islands that taper and hang their biome's dressing, and the gate posts.
 // Nothing here runs for a level, so the levels' bakes are untouched.
 
+const noise = (x, y, s) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), a = hash(ix, iy, s), b = hash(ix + 1, iy, s), c = hash(ix, iy + 1, s), d = hash(ix + 1, iy + 1, s); return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy; };
 const hash = (a, b, s = 0) => { let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(s | 0, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /** How far a taper may cut into a rect (px): the rock left uncut there still collides, so this stays small. */
 export const MAX_CUT = 12;
@@ -74,6 +75,8 @@ export function fillNooks(S0, DE, W, H, fill, seed) {
 /**
  * A keel under each floating island: a cone of back rock (drawn darker, behind the play layer, so it never looks like
  * something to hit) tapering from the island's underside to a ragged point, up to about a quarter of its width deep.
+ * Its shape by `isl.kind` (a ledge kind): a cone, terraces (chunky) or a shallow belly (hung). `isl.soft` (a level's
+ * ledge, which can be flown through): a gentle cone at most 24 px deep, toned near the rock's own dark.
  * `back(x, y, v, nx, ny)` paints one back-rock px; returns each island's new lowest row per column, for the dressing.
  */
 export function keelIslands(islands, M, W, H, back, seed) {
@@ -97,19 +100,23 @@ export function keelIslands(islands, M, W, H, back, seed) {
       if (lmax[k] > bot[k] + 24 && rmax[k] > bot[k] + 24) { tips[k] = bot[k]; continue; }
       const u = (k - a + 0.5) / span, c = Math.max(0, 1 - Math.abs(2 * (u - off) - 1)) ** 1.2;
       const jag = Math.abs(Math.sin((isl.x0 + k) * 0.7) + hash(isl.x0 + k >> 2, isl.y0, seed + 340) - 0.5) * 5;
-      tips[k] = Math.max(bot[k], Math.min(lowest - deep * 0.2 + deep * 1.2 * c, bot[k] + deep * c, bot[k] + free[k] * 0.25) - jag * c);
+      tips[k] = Math.max(bot[k], Math.min(lowest - deep * 0.2 + deep * 1.2 * c, bot[k] + deep * c, bot[k] + free[k] * 0.25, bot[k] + (isl.soft ? 24 : 1e9)) - jag * c * (isl.soft ? 0.3 : 1));
+      if (isl.kind === 'chunky' && !isl.soft) tips[k] = bot[k] + Math.floor((tips[k] - bot[k]) / 10) * 10; // broken into terraces
+      else if (isl.kind === 'hung') tips[k] = bot[k] + (tips[k] - bot[k]) * 0.5; // a shallow belly
     }
     tips[a] = bot[a]; tips[b] = bot[b]; // the ends start at the island's own edge
+    const slope = isl.kind === 'chunky' && !isl.soft ? 10 : 1.5; // terraces keep their steps
     for (let pass = 0; pass < 2; pass++) {
-      for (let k = a + 1; k <= b; k++) if (tips[k] >= 0 && tips[k - 1] >= 0) tips[k] = Math.max(bot[k], Math.min(tips[k], tips[k - 1] + 1.5));
-      for (let k = b - 1; k >= a; k--) if (tips[k] >= 0 && tips[k + 1] >= 0) tips[k] = Math.max(bot[k], Math.min(tips[k], tips[k + 1] + 1.5));
+      for (let k = a + 1; k <= b; k++) if (tips[k] >= 0 && tips[k - 1] >= 0) tips[k] = Math.max(bot[k], Math.min(tips[k], tips[k - 1] + slope));
+      for (let k = b - 1; k >= a; k--) if (tips[k] >= 0 && tips[k + 1] >= 0) tips[k] = Math.max(bot[k], Math.min(tips[k], tips[k + 1] + slope));
     }
     for (let k = a; k <= b; k++) {
       if (bot[k] < 0) continue;
       const u = (k - a + 0.5) / span, tip = Math.round(tips[k]);
       for (let y = bot[k] + 1; y <= tip && y < H; y++) {
         const t = (y - bot[k]) / Math.max(1, tip - bot[k]), x = isl.x0 + k, side = 2 * (u - off) - 1;
-        back(x, y, -1.1 - t * 0.7 + hash(x >> 1, y >> 1, seed + 342) * 0.35 + (hash(x >> 2, isl.y0, seed + 343) - 0.5) * 0.4, -side * 0.6, 0.55 + t * 0.25);
+        if (isl.soft) back(x, y, -0.4 - t * 0.3 + (noise(x / 9, y / 6, seed + 344) - 0.5) * 0.3, -side * 0.3, 0.2);
+        else back(x, y, -1.1 - t * 0.7 + hash(x >> 1, y >> 1, seed + 342) * 0.35 + (hash(x >> 2, isl.y0, seed + 343) - 0.5) * 0.4, -side * 0.6, 0.55 + t * 0.25);
       }
       free[k] -= Math.max(0, tip - bot[k]);
       bot[k] = Math.max(bot[k], tip);

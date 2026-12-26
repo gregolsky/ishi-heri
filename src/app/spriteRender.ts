@@ -4,7 +4,7 @@ import type { World } from '../core/world';
 import type { View } from './camera';
 import { enterView, pinned } from './debugRender';
 import { DecorLayer } from './decorLayer';
-import { bodyPose, drawGear, drawUse, HOOK_HANG } from './gearArt';
+import { bodyPose, drawGear, drawLeaf, drawUse, HOOK_HANG } from './gearArt';
 import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box } from './bubble';
 import { placeBubbles } from './bubblePlace';
 import { Ghosts } from './ghost';
@@ -12,12 +12,14 @@ import { drawGlyph, GLYPHS, type Glyph } from './glyphs';
 import { bubbleOf, copterLayers, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
 import { blueSheet, drawFlag, FLAG, SHOWN_2 } from './pilotMarks';
 import { toRoman } from './roman';
-import { ACTOR_LAYERS, breath, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
+import { ACTOR_LAYERS, breath, GLIDE_AFTER, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
 import { canopy, fruitAt } from '../core/stone';
 import { ridersOf } from '../core/passengers';
 import { pteroAt } from '../core/ptero';
 import { tuningOf } from '../core/upgrades';
-import { animOver, drawFrame, drawPlanted, frameAt, frameNo, type CopterView, type Frame, type Pt, type Sprite, type SpriteSet } from './sprites';
+import { animOver, drawFrame, drawPlanted, frameAt, frameNo, playBetween, type CopterView, type Frame, type Pt, type Sprite, type SpriteSet } from './sprites';
+/** Breaths before each peek (see playBetween). */
+const PEEK_AFTER = 3;
 
 /** Composite canvas for one copter, with the copter's anchor (the ground point under the mast) at (AX, AY). */
 const CW = 280, CH = 200, AX = 140, AY = 180;
@@ -99,8 +101,8 @@ export class SpriteRenderer {
       case 'copters': for (const c of w.copters) if (c.dead <= 0) this.drawCopter(g, w, c); break;
       case 'hops': this.drawPassengers(g, w, true); break;
       case 'ptero': if (w.level.ptero && w.ptero && w.ptero.out <= 0) {
-        const p = pteroAt(w.level.ptero, w.t, w.T), a = this.sprite(pteroKind(w.level.name)).anims.fly!;
-        drawFrame(g, this.s, a, frameAt(a, w.t), p.x, p.y, facesLeft(p.dir));
+        const p = pteroAt(w.level.ptero, w.t, w.T), bird = this.sprite(pteroKind(w.level.name)), { anim, frame } = playBetween(bird.anims.fly!, GLIDE_AFTER, bird.anims.glide, w.t);
+        drawFrame(g, this.s, anim, frame, p.x, p.y, facesLeft(p.dir));
       }
     }
     this.decor.draw(g, w, view, true);
@@ -168,6 +170,7 @@ export class SpriteRenderer {
       const [x, y] = pose.hop && seat ? hopPath([pose.x, pose.y], seat, pose.hop.u) : [pose.x, pose.y];
       g.globalAlpha = pose.alpha;
       const f = frameAt(a, pose.t);
+      if (pose.leaf !== undefined) drawLeaf(g, Math.round(x), Math.round(y), pose.leaf);
       if (pose.swim) { // in the water, with ripple pixels around them; the see-through water drawn over the sprites tints what is under it
         const { line, drop } = pose.swim, lx = Math.round(x), ly = Math.round(line);
         drawFrame(g, this.s, a, f, x, line + drop, pose.flip);
@@ -235,12 +238,15 @@ export class SpriteRenderer {
    * that piece repeated upwind for `reach` px from the mouth, and cut there (the level edge or a wall face).
    */
   private drawDino(g: CanvasRenderingContext2D, x: number, y: number, flip: boolean, reach: number, t: number) {
-    const d = this.sprite('dino-a'), a = d.anims.breath!, f = frameAt(a, t), img = this.s.sheets[a.sheet]!, [nx, nw] = d.neck!;
+    // every few breaths it peeks with one eye: breath frame 0 with the idle patch (the eye) over it; each dino on its own beat
+    const d = this.sprite('dino-a'), a = d.anims.breath!, now = playBetween(a, PEEK_AFTER, d.anims.idle, t + (Math.abs(Math.round(x)) % 7));
+    const f = now.anim === a ? now.frame : a.frames[0]!, img = this.s.sheets[a.sheet]!, [nx, nw] = d.neck!;
     g.save();
     g.translate(Math.round(x), Math.round(y)); if (flip) g.scale(-1, 1);
     g.beginPath(); g.rect(-Math.round(reach), -f.ay - 1, Math.round(reach) + f.w, f.h + 2); g.clip();
     g.drawImage(img, f.x + nx, f.y, f.w - nx, f.h, nx - f.ax, -f.ay, f.w - nx, f.h);
     for (let sx = nx - f.ax - nw; sx + nw > -reach; sx -= nw) g.drawImage(img, f.x + nx, f.y, nw, f.h, sx, -f.ay, nw, f.h);
+    if (now.anim !== a) { const e = now.frame; g.drawImage(this.s.sheets[now.anim.sheet]!, e.x, e.y, e.w, e.h, -e.ax, -e.ay, e.w, e.h); }
     g.restore();
   }
 

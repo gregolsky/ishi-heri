@@ -50,6 +50,56 @@ const voronoi = (x, y, s = 0) => {
   }
   return { f1, f2, edge: f2 - f1, cx, cy, r: hash(cx, cy, s + 2) };
 };
+/**
+ * Regions of a level, each one of `n` kinds: a warped voronoi of cells about `sc` px wide, so one big mass can change
+ * kind along its length on a ragged line. -> { k: the kind, seam: px to the nearest region of another kind (99: none near) }
+ */
+export const regionAt = (x, y, n, sc, s = 0) => {
+  if (n <= 1) return { k: 0, seam: 99 };
+  const wx = x + (fbm(x / 190, y / 190, 2, s + 1) - 0.5) * sc * 0.6 + (noise(x / 11, y / 11, s + 3) - 0.5) * 3 + (noise(x / 31, y / 31, s + 6) - 0.5) * 8;
+  const wy = y + (fbm(x / 190, y / 190, 2, s + 2) - 0.5) * sc * 0.4 + (noise(x / 11, y / 11, s + 4) - 0.5) * 3;
+  const X = wx / sc, Y = wy / (sc * 1.4), ix = flr(X), iy = flr(Y);
+  let f1 = 99, k1 = 0;
+  const cells = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const gx = ix + dx, gy = iy + dy, d = Math.hypot(X - gx - hash(gx, gy, s), Y - gy - hash(gx, gy, s + 1)), k = flr(hash(gx, gy, s + 5) * n);
+    cells.push(d, k);
+    if (d < f1) { f1 = d; k1 = k; }
+  }
+  let f2 = 99;
+  for (let j = 0; j < cells.length; j += 2) if (cells[j + 1] !== k1 && cells[j] < f2) f2 = cells[j];
+  return { k: k1, seam: f2 < 99 ? (f2 - f1) * sc * 0.5 : 99 };
+};
+/**
+ * The rock kind (an index into n) at a px of a mass of connected rock: a small mass (both sides under 500 px) is one kind;
+ * a big one lies in long, gently tilted beds about 200 px thick, one kind over another, whose edges interlock in blobs over
+ * up to 30 px. `fault`: on the rare bed edge that is a fault line instead (a dark joint); `below`: px under the top of the
+ * px's bed (999: far).
+ */
+export const rockChoice = (x, y, ms, n, seed) => {
+  if (n <= 1) return { k: 0, fault: false, below: 999 };
+  if (ms.x1 - ms.x0 < 500 && ms.y1 - ms.y0 < 500) return { k: flr(hash(ms.x0 >> 4, ms.y0 >> 4, seed + 111) * n), fault: false, below: y - ms.y0 };
+  const tilt = (hash(ms.x0 >> 4, ms.y0 >> 4, seed + 117) - 0.5) * 0.14, L = y + x * tilt + (fbm(x / 300, y / 300, 2, seed + 112) - 0.5) * 120;
+  const u = L / 200 + (noise(L / 500, 0, seed + 113) - 0.5) * 0.8, b = flr(u), fr = u - b, nb = fr < 0.5 ? b - 1 : b + 1;
+  const kind = q => flr(hash(q, 0, seed + 114) * n), k = kind(b), k2 = kind(nb), d = Math.min(fr, 1 - fr) * 200;
+  const below = kind(b - 1) === k ? 999 : fr * 200; // px under the top of this bed
+  if (k2 === k) return { k, fault: false, below };
+  if (hash(Math.min(b, nb), 1, seed + 116) < 0.15) return { k, fault: d < 1.2, below }; // a fault: a clean break
+  return { k: d < 30 && fbm(x / 9, y / 9, 2, seed + 115) > 0.5 + 0.5 * d / 30 ? k2 : k, fault: false, below };
+};
+/** Square-ish voronoi (Chebyshev distance): angular blocks. */
+const cheb = (x, y, s) => {
+  const ix = flr(x), iy = flr(y);
+  let f1 = 9, f2 = 9, cx = 0, cy = 0;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const gx = ix + dx, gy = iy + dy, d = Math.max(Math.abs(x - gx - 0.15 - hash(gx, gy, s) * 0.7), Math.abs(y - gy - 0.15 - hash(gx, gy, s + 1) * 0.7));
+    if (d < f1) { f2 = f1; f1 = d; cx = gx; cy = gy; } else if (d < f2) f2 = d;
+  }
+  return { edge: f2 - f1, cx, cy };
+};
+/** The underside kind (B.ledges) of an underside at column x whose bottom row is `face`. */
+export const ledgeKind = (B, x, face, seed) => B.ledges[regionAt(x, face * 3, B.ledges.length, 300, seed + 170).k];
+
 /** Faceted rock relief (codixel rockHeight): tilted voronoi plates at two scales, cracks along their seams. */
 const rockHeight = (o = {}) => {
   const sx = o.sx ?? 28, sy = o.sy ?? 14, s = o.seed ?? 1, crack = o.crack ?? 0.1, tilt = o.tilt ?? 1.3, warp = o.warp ?? 10, sub = o.sub ?? 0.45;
@@ -101,6 +151,19 @@ export function buildSurface(lv, B, seed = 7) {
   const S0 = new Uint8Array(N);
   for (const r of lv.solids) for (let y = Math.max(0, r.y); y < Math.min(H, r.y + r.h); y++) S0.fill(1, y * W + Math.max(0, r.x), y * W + Math.min(W, r.x + r.w));
   const D0 = dists(S0, W, H);
+  // masses of connected rock (the rock kinds are chosen per mass, rockChoice)
+  const mass = new Int32Array(N).fill(-1), masses = [];
+  for (let s0 = 0; s0 < N; s0++) {
+    if (!S0[s0] || mass[s0] >= 0) continue;
+    const id = masses.length, st = [s0], ms = { x0: W, x1: 0, y0: H, y1: 0 };
+    mass[s0] = id;
+    while (st.length) {
+      const i = st.pop(), x = i % W, y = (i - x) / W;
+      if (x < ms.x0) ms.x0 = x; if (x > ms.x1) ms.x1 = x; if (y < ms.y0) ms.y0 = y; if (y > ms.y1) ms.y1 = y;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < N && S0[j] && mass[j] < 0) { mass[j] = id; st.push(j); }
+    }
+    masses.push(ms);
+  }
   const inWater = (x, y) => lv.water.some(w => x >= w.x && x < w.x + w.w && y > w.y && y <= w.y + w.h + 1);
   const pad = (x, top) => lv.caves.find(c => c.floor === top && x >= c.x && x < c.x + c.w);
 
@@ -109,14 +172,25 @@ export function buildSurface(lv, B, seed = 7) {
   // Underside: the rock body ends a wavy few px above the rect bottom; stalactites hang from it, rounded and tapered,
   // of varied length and width, in irregular clusters; the longest reach the true bottom, so the edge still reads.
   const bodyAt = (x, face, thick) => Math.max(2, Math.round((4 + fbm(x / 29, face * 0.07, 2, seed + 5) * 8) * Math.min(1, thick / 40)));
+  // chunky: broken blocks of their own depths, some down to the true bottom, chipped corners; no drips
+  const chunkAt = (x, face, up, thick) => {
+    const bx = (x + noise(x / 29, face * 0.05, seed + 171) * 10) / 16, b = flr(bx), fx = bx - b, hb = hash(b, face, seed + 172);
+    const R = hb < 0.22 ? 0 : Math.round((2 + hb * 9) * Math.min(1, thick / 40)) + (fx < 0.08 || fx > 0.92 ? 1 : 0);
+    return up >= R ? { u: 0, t: -1, L: 0 } : null;
+  };
+  const bellyAt = (x, face, thick) => Math.max(2, Math.round((3 + fbm(x / 53, face * 0.07, 2, seed + 173) * 4) * Math.min(1, thick / 40)));
+  const BELLY = [[9, 60, 0]], DRIPS = [[16, 40, 1], [27, 50, 1], [9, 60, 0]];
   const dripAt = (x, face, up, thick) => { // up: px above the bottom row. -> { u: -1..1 across, t: 0 root..1 tip } or null
-    const R = bodyAt(x, face, thick), cl = noise(x / 37, face * 0.05, seed + 6); // cl: clusters of long drips and bare runs
+    const lk = ledgeKind(B, x, face, seed);
+    if (lk === 'chunky') return chunkAt(x, face, up, thick);
+    const belly = lk !== 'drip'; // hung, keel: a calmer body line and only a few small drips
+    const body = belly ? bellyAt : bodyAt, R = body(x, face, thick), cl = noise(x / 37, face * 0.05, seed + 6); // cl: clusters of long drips and bare runs
     let best = null;
-    for (const [cw, s0, big] of [[16, 40, 1], [27, 50, 1], [9, 60, 0]]) {
+    for (const [cw, s0, big] of belly ? BELLY : DRIPS) {
       const c0 = flr(x / cw);
       for (let c = c0 - 1; c <= c0 + 1; c++) {
-        if (hash(c, face, s0) > (big ? 0.15 + cl * 0.6 : 0.3) * B.drip) continue;
-        const cx = (c + 0.2 + hash(c, face, s0 + 1) * 0.6) * cw, rootR = bodyAt(Math.floor(cx), face, thick);
+        if (hash(c, face, s0) > (big ? 0.15 + cl * 0.6 : belly ? 0.12 : 0.3) * B.drip) continue;
+        const cx = (c + 0.2 + hash(c, face, s0 + 1) * 0.6) * cw, rootR = body(Math.floor(cx), face, thick);
         const L = big ? Math.max(2, Math.round(rootR * (0.5 + 0.5 * Math.min(1, hash(c, face, s0 + 2) * 0.8 + cl * 0.7)))) : 1 + flr(hash(c, face, s0 + 2) * 3);
         const w0 = big ? 1.6 + hash(c, face, s0 + 3) * 2.8 * (0.6 + cl) : 0.9 + hash(c, face, s0 + 3) * 0.8;
         const d = rootR - up;                       // px below this drip's root
@@ -236,24 +310,68 @@ export function buildSurface(lv, B, seed = 7) {
           val[i] = -0.9 * (1 - dr.t) + 0.3 * dr.t + (dr.t > 0.7 && dr.u < -0.2 ? 0.8 : 0) + (noise(x / 3, y / 5, seed + 36) - 0.5) * 0.4;
           continue;
         }
-        // big faces: large boulders and slabs wedged together, each with its own tone and a grain at its own angle, dark
-        // joints and shaded recesses between them, a few long deep cracks; calmer and darker than the caves
-        const bv = boulder(x, y), ed = bv.edge * 60, tight = noise(x / 90, y / 60, seed + 52); // tight: where joints gape (high) or close up
-        const cell = hash(bv.cx, bv.cy, seed + 46), ang = (bv.r - 0.5) * (B.strata > 1.5 ? 0.5 : 1.6);
-        const gs = x * Math.sin(ang) + y * Math.cos(ang), grain = noise(gs / (B.band * 0.9), cell * 40 + (x * Math.cos(ang) - y * Math.sin(ang)) / 40, seed + 45);
-        hh = (tight > 0.55 ? Math.sqrt(Math.min(ed, 5) / 5) : 1) * 1.4 + (tight > 0.55 ? (hash(bv.cx, bv.cy, seed + 48) - 0.5) * (x - bv.px) * 0.02 : 0) + fbm(x * 0.2, y * 0.2, 2, seed + 49) * 0.4;
-        tn = (cell - 0.5) * (tight > 0.55 ? 0.6 : 0.25) - 1.1 + (grain > 0.64 ? 0.25 : grain < 0.28 ? -0.25 : 0) * Math.min(B.strata, 1.2) + (noise(x / 60, y / 30, seed + 33) - 0.5) * 0.5;
-        if (B.strata > 1.5) { // the desert keeps its layering, broken at each slab
-          const sy = y + x * B.tilt + (noise(x / 45, y / 45, seed + 31) - 0.5) * 9, band = flr(sy / B.band);
-          tn += (hash(band, bv.cx, seed + 32) - 0.5) * 1.1;
+        const ms = masses[mass[i]], rf = rockChoice(x, y, ms, B.rocks.length, seed), rk = B.rocks[rf.k];
+        if (rk === 'slabs' || rk === 'veins') {
+          // big faces: large boulders and slabs wedged together, each with its own tone and a grain at its own angle, dark
+          // joints and shaded recesses between them, a few long deep cracks; calmer and darker than the caves
+          const bv = boulder(x, y), ed = bv.edge * 60, tight = noise(x / 90, y / 60, seed + 52); // tight: where joints gape (high) or close up
+          const cell = hash(bv.cx, bv.cy, seed + 46), ang = (bv.r - 0.5) * (B.strata > 1.5 ? 0.5 : 1.6);
+          const gs = x * Math.sin(ang) + y * Math.cos(ang), grain = noise(gs / (B.band * 0.9), cell * 40 + (x * Math.cos(ang) - y * Math.sin(ang)) / 40, seed + 45);
+          hh = (tight > 0.55 ? Math.sqrt(Math.min(ed, 5) / 5) : 1) * 1.4 + (tight > 0.55 ? (hash(bv.cx, bv.cy, seed + 48) - 0.5) * (x - bv.px) * 0.02 : 0) + fbm(x * 0.2, y * 0.2, 2, seed + 49) * 0.4;
+          tn = (cell - 0.5) * (tight > 0.55 ? 0.6 : 0.25) - 1.1 + (grain > 0.64 ? 0.25 : grain < 0.28 ? -0.25 : 0) * Math.min(B.strata, 1.2) + (noise(x / 60, y / 30, seed + 33) - 0.5) * 0.5;
+          if (B.strata > 1.5) { // the desert keeps its layering, broken at each slab
+            const sy = y + x * B.tilt + (noise(x / 45, y / 45, seed + 31) - 0.5) * 9, band = flr(sy / B.band);
+            tn += (hash(band, bv.cx, seed + 32) - 0.5) * 1.1;
+          }
+          if (ed < 1.3 && tight > 0.55) { tn -= 0.4 + tight * 1.2; hh -= 1; } else if (ed < 4.5 && tight > 0.55) shade[i] *= 0.72 + ed * 0.06;
+          if (crackAt(x, y)) { tn -= 2; hh -= 1.6; } // a long deep crack
+          if (ed < 4 && boulder(x, y - 4).cx * 7919 + boulder(x, y - 4).cy !== bv.cx * 7919 + bv.cy) { // a boulder's top: snow, moss or dust settles
+            if (B.settle === 'snow' && ed < 2.5 && fbm(x * 0.08, y * 0.3, 2, seed + 53) > 0.5) { m = RK.top; tn = -0.6; }
+            else if (B.settle === 'dust') { m = RK.soil; tn = 0.6; }
+            else if (B.settle === 'moss' && fbm(x * 0.15, y * 0.3, 2, seed + 51) > 0.45) m = RK.moss_;
+          }
+          if (rk === 'veins') { // veins along a coarse crack net, only some of it: embers in the volcano, pale crystal elsewhere
+            const vx = x + (noise(x / 13, y / 13, seed + 161) - 0.5) * 5, vv = voronoi(vx / 80, y / 52, seed + 160);
+            if (vv.edge < 0.022 && fbm(x / 90, y / 90, 2, seed + 162) > 0.52) { if (B.settle === '') { m = RK.moss_; tn = vv.edge < 0.011 ? 0.2 : -0.8; } else tn += 1.6; hh += 0.3; }
+          }
+        } else if (rk === 'strata' || rk === 'ice') { // layered: a few beds of uneven thickness and their own tone, bedding lines that break off
+          const th = B.band * (rk === 'ice' ? 4.5 : 5), s0 = y + x * B.tilt + (noise(x / 80, y / 80, seed + 31) - 0.5) * 12, sy = s0 + (noise(s0 / 40, 0, seed + 126) - 0.5) * th * 0.8;
+          const f = sy / th, bi = flr(f), fr = f - bi, hb = hash(bi, 0, seed + 120);
+          hh = Math.sin(fr * Math.PI) * 0.6 - (hb > 0.75 ? 0.6 : 0) + fbm(x * 0.2, y * 0.2, 2, seed + 49) * 0.5;
+          tn = (hb - 0.5) * 0.7 - 1.1 + (noise(x / 8, y / 8, seed + 121) - 0.5) * 0.5 + (noise(x / 60, y / 30, seed + 33) - 0.5) * 0.5;
+          if (fr < 1.3 / th && noise(x / 25, bi, seed + 127) > 0.55) { tn -= 0.9; hh -= 0.5; } // a bedding line, here and there
+          const bv = boulder(x, y); if (bv.edge * 60 < 1.1 && noise(x / 90, y / 60, seed + 52) > 0.5) { tn -= 1; hh -= 0.6; } // cracks across the beds
+          if (crackAt(x, y)) { tn -= 2; hh -= 1.6; }
+          if (rk === 'ice' && hb < 0.22) { m = RK.top; tn = -2.2 + hb + (noise(x / 14, y / 4, seed + 125) - 0.5) * 0.5; hh = Math.sin(fr * Math.PI) * 0.6; } // a band of old blue ice
+        } else if (rk === 'blocky') { // a few big angular blocks, some split into smaller ones (sizes about 3x apart), tilted with the mass; joints fade out here and there
+          const an = (hash(ms.x0 >> 4, ms.y0 >> 4, seed + 118) - 0.5) * 0.35, ca = Math.cos(an), sa = Math.sin(an);
+          const rx = x * ca + y * sa + (noise(x / 23, y / 23, seed + 133) - 0.5) * 6, ry = -x * sa + y * ca + (noise(x / 23, y / 23, seed + 136) - 0.5) * 6;
+          const bs = 96 * B.rockScale; let v = cheb(rx / bs, ry / (bs * 0.62), seed + 130), sc = bs * 0.62;
+          if (hash(v.cx, v.cy, seed + 131) < 0.45) { v = cheb(rx / (bs * 0.36), ry / (bs * 0.24), seed + 132 + v.cx * 7 + v.cy); sc = bs * 0.24; }
+          const e = v.edge * sc, cell = hash(v.cx, v.cy, seed + 134), joint = fbm(x / 60, y / 60, 2, seed + 135) > 0.4;
+          hh = (joint ? Math.sqrt(Math.min(e, 5) / 5) : 1) * 1.6 + fbm(x * 0.2, y * 0.2, 2, seed + 49) * 0.5;
+          tn = (cell - 0.5) * 0.7 - 1.1 + (noise(x / 7, y / 5, seed + 137) - 0.5) * 0.5 + (noise(x / 60, y / 30, seed + 33) - 0.5) * 0.5;
+          if (joint && e < 1.2) { tn -= 1.3; shade[i] *= 0.78; }
+        } else if (rk === 'rounded') { // a few big boulders, small stones among them, plain rock between
+          const sc = B.rockScale, pb = pebble(x, y, 64 * sc, 46 * sc, seed + 140, 0.55, 13 * sc, 22 * sc) ?? pebble(x, y, 17 * sc, 12 * sc, seed + 145, 0.45, 2.5 * sc, 6 * sc);
+          if (pb) { hh = Math.sqrt(1 - pb[0] * pb[0]) * 1.8 + fbm(x * 0.25, y * 0.25, 2, seed + 143) * 0.4; tn = (pb[1] - 0.5) * 0.8 - 0.9 + (noise(x / 6, y / 6, seed + 144) - 0.5) * 0.4 - (pb[0] > 0.88 ? 0.6 : 0); }
+          else { hh = fbm(x * 0.2, y * 0.2, 2, seed + 141) * 0.5; tn = -1.3 + (noise(x / 5, y / 5, seed + 142) - 0.5) * 0.5 + (noise(x / 60, y / 30, seed + 33) - 0.5) * 0.5; }
+        } else { // basalt: long columns of uneven widths (about 1:2), rare cross joints, some merging, tops ragged under the bed's top
+          const cw = 15, wx = x + (noise(y / 90, 0, seed + 150) - 0.5) * 8, c0 = flr(wx / cw);
+          let ci = c0, d1 = 99, d2 = 99; // 1D voronoi: column edges at jittered points
+          for (let c = c0 - 1; c <= c0 + 2; c++) { const px = (c + 0.25 + hash(c, 0, seed + 155) * 0.5) * cw, d = Math.abs(wx - px); if (d < d1) { d2 = d1; d1 = d; ci = c; } else if (d < d2) d2 = d; }
+          const left = (ci + 0.25 + hash(ci, 0, seed + 155) * 0.5) * cw > wx, e = (d2 - d1) / 2; // e: px to the column edge
+          const plain = (rf.below < 8 + hash(ci, 2, seed + 156) * 50) || fbm(x / 70, y / 110, 2, seed + 157) < 0.3; // ragged tops; patches of plain rock
+          const jl = 120 + hash(ci, 1, seed + 151) * 180, jy = (y + hash(ci, 3, seed + 152) * jl) / jl, seg = flr(jy);
+          if (plain) { hh = fbm(x * 0.2, y * 0.2, 2, seed + 49) * 0.5; tn = -1.2 + (noise(x / 6, y / 6, seed + 158) - 0.5) * 0.5 + (noise(x / 60, y / 30, seed + 33) - 0.5) * 0.5; }
+          else {
+            hh = Math.min(e, 4) / 4 * 1.2 * (left ? 1 : 0.8);
+            tn = (hash(ci, seg, seed + 153) - 0.5) * 0.7 - 1 + (noise(x / 4, y / 14, seed + 154) - 0.5) * 0.4 + (left ? 0.3 : -0.3) * (e < 4 ? 1 : 0.4);
+            if (jy - seg < 1.5 / jl) { tn -= 1.1; hh -= 0.5; }
+            if (e < 0.8 && hash(ci, flr(y / 160), seed + 159) > 0.2) { tn -= 1.1; shade[i] *= 0.65; } // the seam, unless two columns merge here
+          }
         }
-        if (ed < 1.3 && tight > 0.55) { tn -= 0.4 + tight * 1.2; hh -= 1; } else if (ed < 4.5 && tight > 0.55) shade[i] *= 0.72 + ed * 0.06;
-        if (crackAt(x, y)) { tn -= 2; hh -= 1.6; } // a long deep crack
-        if (ed < 4 && boulder(x, y - 4).cx * 7919 + boulder(x, y - 4).cy !== bv.cx * 7919 + bv.cy) { // a boulder's top: snow, moss or dust settles
-          if (B.settle === 'snow' && ed < 2.5 && fbm(x * 0.08, y * 0.3, 2, seed + 53) > 0.5) { m = RK.top; tn = -0.6; }
-          else if (B.settle === 'dust') { m = RK.soil; tn = 0.6; }
-          else if (B.settle === 'moss' && fbm(x * 0.15, y * 0.3, 2, seed + 51) > 0.45) m = RK.moss_;
-        }
+        if (rf.fault) { tn -= 1.5; hh -= 1; shade[i] *= 0.75; } // a rare fault between two beds
         for (const sd of [0, 1]) { // side blocks: a dark joint between them, and shadow under one that stands proud
           const d0 = sd ? D0.rt[i] : D0.lf[i], d1 = sd ? D.rt[i] : D.lf[i];
           if (du <= 10 || d0 > 14 || inWater(sd ? x + d0 : x - d0, y + 3)) continue; // flush by water: no blocks
@@ -371,11 +489,36 @@ export function buildSurface(lv, B, seed = 7) {
     over(x, y + 2, RK.pebble, B.pebble.length - 2, 0.3);
     if (hash(x, y, seed + 61) < 0.4 && S0[i + 4 * W] && !M[i + 4 * W]) over(x, y + 3, RK.pebble, B.pebble.length - 3, 0.3);
   }
+  // under a level's ledges (a race's islands do their own): hung ones get the biome's roots, icicles or crumbs, as under
+  // a race's islands; chunky and keel ones an underhang of back rock (darker, behind, never solid) in lobes 90-220 px long
+  if (!lv.gates) {
+    const hung = [], runs = new Map(); // runs: face row -> columns with a chunky or keel underside there
+    for (let x = 0; x < W; x++) for (let y = 1; y < H - 1; y++) {
+      const i = y * W + x;
+      if (!M[i] || M[i + W] || D0.dn[i] > 13 || D0.up[i] <= 9 || D0.up[i] + D0.dn[i] - 1 >= 900) continue;
+      const face = y + D0.dn[i] - 1, lk = ledgeKind(B, x, face, seed);
+      if (lk === 'chunky' || lk === 'keel') { if (!runs.has(face)) runs.set(face, []); runs.get(face).push([x, lk]); continue; }
+      if (lk !== 'hung') continue;
+      let room = 0; while (y + room + 1 < H && !M[(y + room + 1) * W + x] && !inWater(x, y + room + 1)) room++;
+      hung.push({ x0: x, x1: x, y0: face, bottom: [y], room: [room] });
+    }
+    hangIslands(hung, M, W, H, lv.biome ?? 'plains', RK, B, over, seed + 7);
+    const lobes = [];
+    for (const [face, cs] of runs) for (let a = 0; a < cs.length;) {
+      let b = a, len = 90 + flr(hash(cs[a][0], face, seed + 175) * 130);
+      while (b + 1 < cs.length && cs[b + 1][0] === cs[b][0] + 1 && cs[b + 1][1] === cs[a][1] && cs[b + 1][0] - cs[a][0] < len) b++;
+      if (cs[b][0] - cs[a][0] >= 24 && hash(cs[a][0], face, seed + 176) < 0.7) lobes.push({ x0: cs[a][0], x1: cs[b][0], y0: face - 24, y1: face, kind: cs[a][1], soft: true });
+      a = b + 1;
+    }
+    keelIslands(lobes, M, W, H, (x, y, v, gx, gy) => { const j = y * W + x; if (!M[j] && !kind[j] && !inWater(x, y)) { kind[j] = K_BACK; ramp[j] = RK.rock; val[j] = v; nx[j] = gx; ny[j] = gy; shade[j] = 0.92; } }, seed);
+  }
   if (lv.gates) {
     fillNooks(M, dists(M.map(v => 1 - v), W, H), W, H, (x, y, gx, gy) => { const j = y * W + x; if (!M[j] && !kind[j] && !inWater(x, y)) { kind[j] = K_BACK; ramp[j] = RK.rock; val[j] = -0.55 + hash(x >> 1, y >> 1, seed + 352) * 0.4; nx[j] = gx; ny[j] = gy; shade[j] = 0.9; } }, seed); // against the rock as painted
     islands.push(...hangingEnds(S0, M, W, H)); // leg ends of rock hung from the top keel and dress like islands
+    for (const isl of islands) isl.kind = ledgeKind(B, (isl.x0 + isl.x1) >> 1, isl.y1, seed);
     keelIslands(islands, M, W, H, (x, y, v, gx, gy) => { const j = y * W + x; if (!M[j] && !kind[j]) { kind[j] = K_BACK; ramp[j] = RK.rock; val[j] = v; nx[j] = gx; ny[j] = gy; shade[j] = 0.8; } }, seed);
     hangIslands(islands, M, W, H, lv.biome ?? 'plains', RK, B, over, seed);
+    hangIslands(islands.filter(isl => isl.kind === 'hung'), M, W, H, lv.biome ?? 'plains', RK, B, over, seed + 9); // hung ones: twice the dressing
     gatePosts(lv.gates, M, W, H, RK, B, over, seed);
     // volcano: an ember rim, steady and thinner than the lava drips; jungle: one px of lit moss. Both to read at speed.
     const rim = lv.biome === 'volcano' ? [3, 2] : lv.biome === 'jungle' ? [B.moss_.length - 1] : [];
@@ -485,7 +628,17 @@ function buildCaves(lv, B, seed, F) {
         if (py > ry * flat) py = ry * flat + (py - ry * flat) * 0.3; // they rest on a flattened underside
         pts.push([x + px * Math.cos(rot) - py * Math.sin(rot), y + px * Math.sin(rot) + py * Math.cos(rot)]);
       }
-      const st = { x, y, rx: Math.max(rx, ry) + 2, ry: Math.max(rx, ry) + 2, sx: rx, sy: ry, rot, pts, tone: r(), front: !!o.front, label: !!o.label };
+      // an upright facet reads as a cut, not a chip: split it, its middle bowed out sideways (y kept, so the halves are
+      // half as tall and this ends), until no piece is over 6 px tall
+      for (let k = 0; k < pts.length; k++) {
+        const p = pts[k], q = pts[(k + 1) % pts.length], dy = Math.abs(q[1] - p[1]);
+        if (dy > 6 && Math.abs(q[0] - p[0]) < dy * 0.6) {
+          const mx = (p[0] + q[0]) / 2;
+          pts.splice(k + 1, 0, [mx + Math.sign(mx - x) * dy * 0.22, (p[1] + q[1]) / 2]); k--; // look at the first half again
+        }
+      }
+      const reach = Math.max(...pts.map(p => Math.hypot(p[0] - x, p[1] - y))) + 1; // the raster's box holds every corner
+      const st = { x, y, rx: reach, ry: reach, sx: rx, sy: ry, rot, pts, tone: r(), front: !!o.front, label: !!o.label };
       stones.push(st);
       return st;
     };
@@ -532,6 +685,29 @@ function buildCaves(lv, B, seed, F) {
       addStone(cx - sd * 50, fl - mH - 2, 22, 16, { front: true });
     }
     label.label = true;
+    // every stone ends inside the drawn range (the pad +-1 px, less higher up): one that would cross it slides in by up to half its width,
+    // then shrinks about its foot for the rest, so it stays round and seated (and keeps holding up what rests on it)
+    for (const st of stones) {
+      const inset = Math.max(0, fl - st.y - 8) * 0.45, L0 = c.x - 1 + inset, R0 = c.x + c.w + 1 - inset; // the pile's end slopes in as it rises, so stones don't stack flush into a wall
+      let xs = st.pts.map(p => p[0]), lo = Math.min(...xs), hi = Math.max(...xs);
+      const dx = hi > R0 ? -Math.min(hi - R0, (hi - lo) / 2) : lo < L0 ? Math.min(L0 - lo, (hi - lo) / 2) : 0;
+      if (!dx) continue;
+      st.x += dx; st.pts = st.pts.map(([px, py]) => [px + dx, py]); lo += dx; hi += dx;
+      const f = Math.min(1, hi > R0 ? (R0 - st.x) / (hi - st.x) : 1, lo < L0 ? (st.x - L0) / (st.x - lo) : 1);
+      if (f >= 1) continue;
+      const g = Math.max(f, 0.2), foot = Math.max(...st.pts.map(p => p[1]));
+      st.pts = st.pts.map(([px, py]) => [st.x + (px - st.x) * g, foot + (py - foot) * g]);
+      st.y = foot + (st.y - foot) * g; st.sx *= g; st.sy *= g; st.rx = st.ry = Math.max(...st.pts.map(p => Math.hypot(p[0] - st.x, p[1] - st.y))) + 1;
+    }
+    // two stones stacked with their sides in one line read as a cut too: the upper one steps in toward the opening
+    const ext = st => { const xs = st.pts.map(p => p[0]), ys = st.pts.map(p => p[1]); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; };
+    for (const a of stones) for (const b of stones) {
+      if (a === b || a.front || b.front || b.y >= a.y) continue; // b sits above a
+      const [al, ar, at] = ext(a), [bl, br, , bb] = ext(b);
+      if (Math.abs(bb - at) > 6) continue;
+      const d = Math.abs(bl - al) < 3 && b.x < cx ? 6 : Math.abs(br - ar) < 3 && b.x > cx ? -6 : 0;
+      if (d) { b.x += d; b.pts = b.pts.map(([px, py]) => [px + d, py]); }
+    }
     const inside = (b, x, y) => {
       let ok = false;
       for (let a = 0, j = b.pts.length - 1; a < b.pts.length; j = a++) {
@@ -547,7 +723,8 @@ function buildCaves(lv, B, seed, F) {
       const nCol = 4 + flr(r() * 4);
       for (let k = 0; k < nCol; k++) { // packed side by side, highest by the opening, each its own width and broken top
         const w = 8 + flr(r() * 11), top = fl - mH * (1.1 - k / nCol * 0.65) - (r() - 0.5) * 22;
-        cols.push({ a: sd < 0 ? x - w : x, b: sd < 0 ? x : x + w, top, slant: (r() - 0.5) * 0.9, jh: 11 + flr(r() * 14), jo: flr(r() * 20), t: r() });
+        const a = Math.max(c.x - 1, sd < 0 ? x - w : x), b = Math.min(c.x + c.w + 1, sd < 0 ? x : x + w); // no column sticks out of the drawn range
+        if (b - a >= 6) cols.push({ a, b, top, slant: (r() - 0.5) * 0.9, jh: 11 + flr(r() * 14), jo: flr(r() * 20), t: r() });
         x += sd * w;
       }
     }

@@ -12,7 +12,7 @@ import type { Action, Screen, Step } from './menu';
 import type { LOOPS, Sound } from './soundData';
 import type { ShopStep } from './workshop';
 import { speak, type Saying } from './voices';
-import { dinoSpot } from './worldLook';
+import { dinoSpot, gliding, pteroKind } from './worldLook';
 
 /**
  * What the game sounds like: which sound, where and when. Pure; sound.ts plays it. Most comes from the game's events. The
@@ -137,6 +137,7 @@ export class Ears {
       }
       if (was && was.state !== p.state) {
         if (p.state === 'stunned') voice('angry', 0.3);
+        if (p.state === 'floating') say('tree-shake'); // the leaf unfolds
         if (p.state === 'thanking' && p.value >= fare.start / 2) voice('happy');
       }
     }
@@ -154,7 +155,7 @@ export class Ears {
     this.wing -= dt; this.cry -= dt; this.snore -= dt;
     if (w.ptero && w.ptero.out <= 0 && w.level.ptero) {
       const at = pos(pteroAt(w.level.ptero, w.t, w.T));
-      if (this.wing <= 0) { this.wing = EVERY.flap; cues.push({ sound: 'ptero-flap', at }); }
+      if (this.wing <= 0 && !gliding(pteroKind(w.level.name), w.t)) { this.wing = EVERY.flap; cues.push({ sound: 'ptero-flap', at }); } // silent while it glides
       if (this.cry <= 0 && near(at) < NEAR) { this.cry = EVERY.cry; cues.push({ sound: 'ptero-cry', at }); }
     }
     if (this.snore <= 0 && !w.level.race) { this.snore = EVERY.snore; for (const v of w.level.wind) { const d = dinoSpot(w.level, v); if (d) cues.push({ sound: 'dino-snore', at: pos(d) }); } }

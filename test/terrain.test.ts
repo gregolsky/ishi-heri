@@ -1,13 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { bakeStamp, imageParts, painterKey, PAINTER_SOURCES, terrainFiles, terrainKey } from '../src/app/terrain/key';
-import { buildSurface, caveKind, CAVE_KINDS, KINDS, RAMP_KEYS } from '../tools/terrain/surface.mjs';
-import { bodyBands, bodyShade, HEAD, shoreEdges, trickles } from '../src/app/terrain/water';
-import { fishAt, FISH_MIN } from '../src/app/terrain/fish';
+import { buildSurface, caveKind, CAVE_KINDS, KINDS, ledgeKind, RAMP_KEYS, regionAt, rockChoice } from '../tools/terrain/surface.mjs';
+import { bodyBands, bodyShade, HEAD, shoreEdges, splitAlpha, trickles, VEIL } from '../src/app/terrain/water';
+import { fishAt, FISH_MIN, SPECIES } from '../src/app/terrain/fish';
 import { BIOMES as RAMPS } from '../src/app/terrain/biomes.mjs';
 import { BIOMES, testLevel } from '../src/core/level';
 import { LEVEL_FILES, LEVELS } from '../src/level/levels';
 import { RACE_FILES, RACES } from '../src/level/races';
 import { hangingEnds, rimFree } from '../tools/terrain/race.mjs';
+import { decodePng } from './png';
+import { toRoman } from '../src/app/roman';
+import { LETTERS, textWidth } from '../src/app/bubble';
+
+// painting real rock takes seconds on a busy machine (CI runs three shards at once)
+vi.setConfig({ testTimeout: 60000 });
 
 // the painter sources as text (a glob must be a literal, so the list is repeated; the test checks it matches)
 const painterTexts = import.meta.glob<string>(['../tools/build-terrain.mjs', '../tools/terrain/surface.mjs', '../tools/terrain/painter.cjs', '../tools/terrain/race.mjs', '../src/app/terrain/biomes.mjs', '../src/app/bubble.ts', '../src/app/roman.ts'], { eager: true, query: '?raw', import: 'default' });
@@ -90,6 +96,68 @@ describe('terrain painter: rects to pixels', () => {
   it('has ramps for every biome', () => { for (const b of BIOMES) expect(RAMPS[b], b).toBeTruthy(); });
 });
 
+describe('rock and ledge kinds by region', () => {
+  const kinds = (n: number, sc: number, s: number) => { const g: number[][] = []; for (let y = 0; y < 3000; y += 20) { const row: number[] = []; for (let x = 0; x < 3000; x += 20) row.push(regionAt(x, y, n, sc, s).k); g.push(row); } return g; };
+  it('is the same every time, and every kind turns up in a level-sized area', () => {
+    expect(regionAt(1234, 567, 3, 360, 117)).toEqual(regionAt(1234, 567, 3, 360, 117));
+    const seen = new Set(kinds(3, 360, 117).flat());
+    expect([...seen].sort()).toEqual([0, 1, 2]);
+    expect(regionAt(10, 10, 1, 360, 117)).toEqual({ k: 0, seam: 99 });
+  });
+  it('makes big regions, and a seam lies where the kind changes', () => {
+    const g = kinds(3, 360, 117);
+    let same = 0, all = 0, seamless = 0;
+    for (let j = 0; j < g.length; j++) for (let i = 1; i < g[j]!.length; i++) {
+      all++;
+      if (g[j]![i] === g[j]![i - 1]) { same++; continue; }
+      if (Math.min(regionAt(i * 20, j * 20, 3, 360, 117).seam, regionAt(i * 20 - 20, j * 20, 3, 360, 117).seam) > 30) seamless++;
+    }
+    expect(same / all).toBeGreaterThan(0.93);
+    expect(seamless).toBe(0);
+  });
+  it('a small mass is one rock kind; a big one lies in beds (the kind changes far more downwards than across)', () => {
+    const small = { x0: 100, x1: 480, y0: 300, y1: 340 }, ks = new Set<number>();
+    for (let x = small.x0; x <= small.x1; x += 3) for (let y = small.y0; y <= small.y1; y += 3) ks.add(rockChoice(x, y, small, 3, 7).k);
+    expect(ks.size).toBe(1);
+    const big = { x0: 0, x1: 3000, y0: 0, y1: 3000 };
+    let across = 0, down = 0, faults = 0, all = new Set<number>();
+    for (let y = 0; y < 3000; y += 10) for (let x = 0; x < 3000; x += 10) {
+      const a = rockChoice(x, y, big, 3, 7);
+      all.add(a.k); if (a.fault) faults++;
+      if (rockChoice(x + 10, y, big, 3, 7).k !== a.k) across++;
+      if (rockChoice(x, y + 10, big, 3, 7).k !== a.k) down++;
+    }
+    expect(all.size).toBe(3);
+    expect(down).toBeGreaterThan(across * 1.3); // the interlocking bed edges change kind sideways too
+    expect(faults / 90000).toBeLessThan(0.01);
+  });
+  it('every biome names 2-3 rock kinds and 2-3 ledge kinds the painter knows', () => {
+    for (const b of BIOMES) {
+      const B = RAMPS[b] as { rocks: string[]; ledges: string[] };
+      expect(B.rocks.length, b).toBeGreaterThanOrEqual(2); expect(B.rocks.length, b).toBeLessThanOrEqual(3);
+      expect(B.ledges.length, b).toBeGreaterThanOrEqual(2); expect(B.ledges.length, b).toBeLessThanOrEqual(3);
+      for (const k of B.rocks) expect(['slabs', 'strata', 'ice', 'blocky', 'rounded', 'basalt', 'veins'], `${b} ${k}`).toContain(k);
+      for (const k of B.ledges) expect(['drip', 'chunky', 'hung', 'keel'], `${b} ${k}`).toContain(k);
+      expect(B.ledges, b).toContain(ledgeKind(B, 700, 300, 7));
+    }
+  });
+  // a long slab and a long ceiling in every biome: whatever kinds fall on them, the silhouette rules hold
+  const lv = { width: 2400, height: 400, solids: [{ x: 0, y: 330, w: 2400, h: 70 }, { x: 100, y: 140, w: 2200, h: 40 }, { x: 0, y: 0, w: 2400, h: 30 }], caves: [], water: [] };
+  const inRects = new Uint8Array(lv.width * lv.height); // shared by the biomes: per-px rect lookups were most of the cost
+  for (const q of lv.solids) for (let y = q.y; y < q.y + q.h; y++) inRects.fill(1, y * lv.width + q.x, y * lv.width + q.x + q.w);
+  for (const b of BIOMES) it(`${b}: top is the rect top, nothing solid outside the rects, undersides within 12 px`, () => {
+    const S = buildSurface({ ...lv, biome: b }, RAMPS[b]), bad: string[] = [], r = lv.solids[1]!;
+    for (const q of lv.solids) for (let x = q.x; x < q.x + q.w; x++) if (q.y > 0 && (!S.M[q.y * S.W + x] || S.M[(q.y - 1) * S.W + x])) bad.push(`top ${x},${q.y}`);
+    for (let y = 0; y < S.H; y++) for (let x = 0; x < S.W; x++) {
+      const i = y * S.W + x;
+      if (S.M[i] && !inRects[i]) bad.push(`out ${x},${y}`);
+      if (S.kind[i] === KINDS.K_OVER && S.M[i]) bad.push(`over ${x},${y}`);
+    }
+    for (let x = r.x + 10; x < r.x + r.w - 10; x++) { let y = r.y + r.h - 1; while (!S.M[y * S.W + x]) y--; if (r.y + r.h - 1 - y > 12) bad.push(`under ${x}`); } // the ends: the side cut (up to 9 px)
+    expect(bad.slice(0, 5)).toEqual([]);
+  });
+});
+
 describe('race course islands and gates', () => {
   it('tapers the leg ends of an arch hung from the top, never the inside of the arch or rock standing on the floor', () => {
     const W = 60, H = 80, S = new Uint8Array(W * H), fill = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) S[y * W + x] = 1; };
@@ -153,6 +221,51 @@ describe('back rock behind rising water', () => {
 });
 
 describe('terrain caves', () => {
+  // a pile's end: the outermost column of its stones holds at most a big stone's flank (24 px), never a long straight cut (the old cuts: 25-68 px)
+  const SIGN = [RAMP_KEYS.indexOf('flag'), RAMP_KEYS.indexOf('cave')]; // the numbered sign slab is square on purpose
+  const ends = (S: { W: number; kind: Uint8Array; ramp: Uint8Array }, c: { x: number; w: number; floor: number }) => {
+    const col = (x: number) => { let n = 0; for (let y = c.floor - 130; y < c.floor; y++) { const j = y * S.W + x; if (S.kind[j] === KINDS.K_BACK && !SIGN.includes(S.ramp[j]!)) n++; } return n; };
+    let l = c.x - 12; while (l < c.x + c.w && !col(l)) l++;
+    let r = c.x + c.w + 12; while (r > c.x && !col(r)) r--;
+    return [col(l), col(r)] as const;
+  };
+  it('cave piles end in round stones, not a straight vertical cut (narrow caves, every kind of opening)', () => {
+    const bad: string[] = [];
+    for (const b of ['plains', 'jungle', 'desert', 'winter'] as const) for (let n = 1; n <= 5; n++) { // the volcano's basalt columns are straight by nature
+      const lv = { width: 520, height: 400, biome: b, solids: [{ x: 0, y: 330, w: 520, h: 70 }], caves: [{ n, x: 180, w: 160, floor: 330 }], water: [] };
+      const [l, r] = ends(buildSurface(lv, RAMPS[b]), lv.caves[0]!);
+      if (l > 24 || r > 24) bad.push(`${b} n${n}: ${l} | ${r}`);
+    }
+    for (const i of [0, 3]) { // First Flight cave II, Stalactites cave III were cut
+      const lv = LEVELS[i]!, S = buildSurface({ ...lv, water: [] }, RAMPS[lv.biome]);
+      for (const c of lv.caves) { const [l, r] = ends(S, c); if (l > 24 || r > 24) bad.push(`${lv.name} ${c.n}: ${l} | ${r}`); }
+    }
+    expect(bad).toEqual([]);
+   }, 60000); // builds 22 surfaces
+  // every row of every pile as baked: no straight upright edge against the sky (a stone's side is round; 20 px: the
+  // flank of a big stone at its widest holds one column for up to about 16; the cuts were 25-68). The volcano's basalt columns are straight on purpose, the sign is square.
+  const PNGS = import.meta.glob<string>('../public/terrain/*.png', { query: '?inline', import: 'default' });
+  it('baked cave piles: no straight upright edge longer than 20 px anywhere on the pile, in every level', async () => {
+    const bad: string[] = [];
+    for (const [f, lv] of LEVEL_FILES.map((f, i) => [f, LEVELS[i]!] as const)) {
+      if (lv.biome === 'volcano' || !lv.caves.length) continue;
+      const parts = await Promise.all(imageParts(terrainFiles(f).png, lv.width).map(async p => ({ ...p, px: await decodePng(await PNGS[`../public/${p.url.slice(2)}`]!()) })));
+      const a = (x: number, y: number) => { const p = parts.find(q => x >= q.x && x < q.x + q.w); return p ? p.px.alpha(x - p.x, y) > 128 : false; };
+      for (const c of lv.caves) {
+        const sx0 = Math.round(c.x + 6), sw = textWidth(toRoman(c.n)) + 14, sy0 = c.floor - (LETTERS.I!.length + 18);
+        for (let x = Math.floor(c.x) - 2; x <= c.x + c.w + 2; x++) for (const sd of [-1, 1]) {
+          if (y0sign(x)) continue;
+          let run = 0;
+          for (let y = c.floor - 200; y <= c.floor; y++) {
+            const edge = y < c.floor && a(x, y) && a(x - sd, y) && a(x - 2 * sd, y) && !a(x + sd, y);
+            if (edge) run++; else { if (run > 20) bad.push(`${lv.name} cave ${c.n}: x ${x}, y ${y - run}-${y - 1} (${run} px)`); run = 0; }
+          }
+        }
+        function y0sign(x: number) { return x >= sx0 - 2 && x <= sx0 + sw + 1 && sy0 > 0; } // the sign's columns (its slab is square)
+      }
+    }
+    expect(bad).toEqual([]);
+  }, 60000);
   it('neighbouring caves get different kinds of opening, and every kind turns up', () => {
     for (const b of BIOMES) {
       const kinds = [1, 2, 3, 4, 5].map(n => caveKind({ n, x: 100 }, b));
@@ -179,6 +292,27 @@ describe('terrain caves', () => {
       expect(inkPastCopter).toBe(0);
     }
   }, 30000);
+});
+
+describe('water drawn in two passes round the sprites', () => {
+  it('bare water composites back to the body alpha; what sits between gets only the light veil', () => {
+    for (let a = 0.5; a <= 1; a += 0.05) {
+      const [under, over] = splitAlpha(a);
+      expect(1 - (1 - under) * (1 - over)).toBeCloseTo(a, 9);
+      expect(over).toBeCloseTo(a * VEIL, 9);
+      expect(over).toBeLessThan(a / 2);
+      expect(under).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+describe('fish species', () => {
+  it('schools are 14-18 px, the loners 30 px or more', () => {
+    for (const [biome, [school, ...loners]] of Object.entries(SPECIES)) {
+      expect(school.L, biome).toBeGreaterThanOrEqual(14); expect(school.L, biome).toBeLessThanOrEqual(18);
+      for (const l of loners) expect(l.L, biome).toBeGreaterThanOrEqual(30);
+    }
+  });
 });
 
 describe('fish in the real levels', () => {
@@ -248,19 +382,19 @@ describe('fish', () => {
   it('are the same for every player: a pure function of the level and the clock', () => {
     expect(fishAt([pool], tops, 123.4)).toEqual(fishAt([pool], tops, 123.4));
   });
-  it('come now and then: some seconds with fish, long quiet stretches between', () => {
+  it('are there most of the time: a school or a loner in a pool, with short quiet spells', () => {
     const busy = timeline().map(fs => fs.length > 0), share = busy.filter(Boolean).length / busy.length;
-    expect(share).toBeGreaterThan(0.1); expect(share).toBeLessThan(0.7);
-    let quiet = 0, run = 0; for (const b of busy) { run = b ? 0 : run + 1; quiet = Math.max(quiet, run); }
-    expect(quiet).toBeGreaterThan(50); // at least 5 s without a fish
+    expect(share).toBeGreaterThan(0.6);
+    expect(timeline().flat().some(f => f.kind === 0)).toBe(true); // schools of small ones
+    expect(timeline().flat().some(f => f.kind > 0)).toBe(true); // and a bigger one alone
   });
-  it('fade in and out instead of popping, and move smoothly', () => {
+  it('fade in and out instead of popping, move smoothly, and beat their tails', () => {
     const tl = timeline();
-    for (let k = 1; k < tl.length; k++) {
-      if (tl[k]!.length && !tl[k - 1]!.length) expect(Math.max(...tl[k]!.map(f => f.alpha))).toBeLessThan(0.2);
-      const a = tl[k - 1]![0], b = tl[k]![0];
-      if (a && b && a.dir === b.dir) expect(Math.abs(b.x - a.x)).toBeLessThan(8);
+    for (let k = 1; k < tl.length; k++) for (const b of tl[k]!) {
+      const prev = tl[k - 1]!.filter(a => a.dir === b.dir && a.kind === b.kind && Math.abs(a.y - b.y) < 4 && Math.abs(a.x - b.x) < 8);
+      if (!prev.length) expect(b.alpha, `fish at ${b.x} at ${k / 10} s pops in`).toBeLessThan(0.2);
     }
+    expect(new Set(tl.flat().map(f => f.tail)).size).toBe(2);
   });
   it('skip pools too small or too shallow', () => {
     expect(timeline([{ x: 0, y: 0, w: FISH_MIN.w - 1, h: 200 }], [0]).flat()).toEqual([]);

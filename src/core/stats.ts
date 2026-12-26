@@ -25,12 +25,14 @@ export interface Stats {
   rescued: number;
   drowned: number;
   fell: number;
+  /** Those a leaf parachute opened for; also how many the pilots have used up (overboard.ts leavesLeft). */
+  floated: number;
   pilots: PilotStats[];
   /** Who dropped the stone last, so its hit is theirs. */
   dropper: number | null;
 }
 
-export const newStats = (): Stats => ({ time: 0, impatient: 0, waited: 0, knocked: 0, rescued: 0, drowned: 0, fell: 0, pilots: [], dropper: null });
+export const newStats = (): Stats => ({ time: 0, impatient: 0, waited: 0, knocked: 0, rescued: 0, drowned: 0, fell: 0, floated: 0, pilots: [], dropper: null });
 
 export const PILOT_STAT_KEYS = ['delivered', 'nuggets', 'fares', 'slow', 'rough', 'rescue', 'tips', 'hardLandings', 'perfectLandings', 'crashes', 'stoneDrops', 'stoneHits', 'fruit', 'pteroHits'] as const;
 

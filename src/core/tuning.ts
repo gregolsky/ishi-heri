@@ -45,7 +45,7 @@ export const TUNING = {
    * A full bar is 40 s of pedalling. Resting (landed, or at floatRest's share afloat) refills it slowly and only up to
    * `restTo`, never lowering a fuller bar: the rest comes from the tree's fruit (user, 2026-12-24). Hits are shares of the bar.
    */
-  stamina: { max: 100, tire: 2.5, rest: 1.5, restTo: 34, exhaustedLift: 0.4, floatRest: 0.5 },
+  stamina: { max: 100, tire: 2.5, rest: 1.65, restTo: 34, exhaustedLift: 0.4, floatRest: 0.5 },
   /** Races keep a bar that a rest fills in full (no trees on a course): 25 s flat out, about one stop a lap (docs/RACE.md). */
   raceStamina: { max: 100, tire: 4, rest: 25, restTo: 100, exhaustedLift: 0.4, floatRest: 0.2 },
   /** Extra weight as a share of the empty copter. */
@@ -75,9 +75,9 @@ export const TUNING = {
    * the knock's push (px/s) and fall gravity; in water they tread for `drown` s (the last `warn` s drowning), swim to a
    * copter floating on the same water at `speed`, and pay `rescueShare` of the fare; on their own ledge they are
    * stunned for `stun` s, walk back, and lose `knockCost` of the fare (more impatient); on other ground they die, and a ghost
-   * rises for `ghost` s.
+   * rises for `ghost` s. A leaf parachute takes `open` s to unfold and sinks at `speed`.
    */
-  overboard: { body: { w: 40, h: 80 }, knockVx: s(27), knockVy: s(45), gravity: s(200), drown: 12, warn: 2, speed: 40, rescueShare: 0.5, stun: 1.5, knockCost: 20, ghost: 2 },
+  overboard: { body: { w: 40, h: 80 }, knockVx: s(27), knockVy: s(45), gravity: s(200), drown: 12, warn: 2, speed: 40, rescueShare: 0.5, stun: 1.5, knockCost: 20, ghost: 2, leaf: { speed: 120, open: 0.3 } },
 
   /** Down (unwinding) adds this share of gravity, up to the free-fall terminal speed (0.5 is the default). */
   unwind: 0.5,
@@ -93,8 +93,9 @@ export const TUNING = {
    */
   weather: { warn: 3, spell: 12, calm: 15, start: 20, gust: 220, sand: 200, soakMax: 0.2, soakRate: 0.04, dry: 0.05,
     iceRate: 0.025, shedLanded: 0.1, shedShelter: 0.05, ashBurn: 0.75, strikeEvery: 4.5, strikeWarn: 1.8, strikeRadius: 100, zap: 60 },
-  /** What only workshop upgrades change (upgrades.ts): crashes a bumper takes per level, seats, the share of side wind felt, the hook line. */
+  /** What only workshop upgrades change (upgrades.ts): crashes a bumper takes per level, leaf parachutes for the fallen per level, seats, the share of side wind felt, the hook line. */
   plates: 0,
+  chutes: 0,
   seats: 1,
   windPush: 1,
   hook: { length: 0, reach: 45, maxSpeed: s(20) },

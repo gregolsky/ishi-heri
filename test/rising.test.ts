@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import doc from '../docs/LEVELS-v2.md?raw';
+import { LEVELS } from '../src/level/levels';
 import { hostSystems } from '../src/core/game';
 import { overlaps } from '../src/core/geom';
 import { testLevel, type Level } from '../src/core/level';
@@ -152,4 +154,15 @@ describe('rising water: the rescue rule on the way up', () => {
   });
   it('the plain basin keeps an open surface all the way up', () =>
     expect(validateLevel(basin(), T).filter(m => /on the way|\(t \d+ s\)/.test(m))).toEqual([]));
+});
+
+// review, 2026-12-26: a comment mid-chain in make-levels dropped Sealed Grotto's .rise() without any test noticing
+describe('every level the design gives rising water really has it (docs/LEVELS-v2.md)', () => {
+  const rows = [...doc.matchAll(/^\| \d+ \| ([^|]+?) \|.*\(rises (\d+)->(\d+) @([\d.]+)\/s after (\d+)s\)/gm)];
+  it('the design names some', () => expect(rows.length).toBeGreaterThanOrEqual(5));
+  it.each(rows.map(r => [r[1]!, +r[2]!, +r[3]!, +r[4]!, +r[5]!] as const))('%s rises %i -> %i', (name, from, to, speed, delay) => {
+    const lv = LEVELS.find(l => l.name === name)!;
+    expect(lv, name).toBeDefined();
+    expect(lv.water.some(w => w.y === from && w.rise?.to === to && w.rise.speed === speed && w.rise.delay === delay)).toBe(true);
+  });
 });

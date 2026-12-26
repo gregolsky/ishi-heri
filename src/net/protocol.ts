@@ -8,7 +8,7 @@ import { PASSENGER_STATES, type Fruit, type Passenger, type Ptero, type Stone, t
  * The number of this protocol, in `hello` and `welcome`. Raise it with any change to a message, a shared field, an event or
  * an upgrade: builds with different numbers tell their players so instead of dropping each other's messages in silence.
  */
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 
 /** The world fields the host shares as they are. */
 export const SHARED_FIELDS = ['t', 'copters', 'passengers', 'stone', 'fruit', 'ptero', 'score', 'delivered', 'done', 'failing', 'nextFare', 'skipped', 'mayLose', 'stats', 'gear'] as const;
@@ -95,7 +95,7 @@ const event: Check = v => {
   return typeof type === 'string' && Object.hasOwn(EVENT_CHECKS, type) && EVENT_CHECKS[type as GameEvent['type']](v);
 };
 const pilotStats = shape({ id: num, ...Object.fromEntries(PILOT_STAT_KEYS.map(k => [k, num])) });
-const stats = shape({ time: num, impatient: num, waited: num, knocked: num, rescued: num, drowned: num, fell: num, pilots: arrayOf(pilotStats, 4), dropper: nullable(num) });
+const stats = shape({ time: num, impatient: num, waited: num, knocked: num, rescued: num, drowned: num, fell: num, floated: whole, pilots: arrayOf(pilotStats, 4), dropper: nullable(num) });
 const guestEvent = shape({ type: oneOf(...GUEST_EVENTS), copter: num });
 const snapshot = shape({
   gear: v => typeof v === 'object' && v !== null && Object.values(v).length <= 4 && Object.values(v).every(isGear),
