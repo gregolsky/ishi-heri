@@ -12,7 +12,7 @@ import { SAYINGS } from './voices';
 /** `volume` (of the effects) and `music`: 0 to MOST. */
 export interface SoundSettings { volume: number; music: number; muted: boolean }
 export const MOST = 10;
-const KEY = 'ugh2.sound', VERSION = 2, FRESH: SoundSettings = { volume: 7, music: 5, muted: false };
+const KEY = 'ugh2.sound', VERSION = 2, FRESH: SoundSettings = { volume: 7, music: 7, muted: false };
 
 /** What was saved, as far as it makes sense. Never a crash. */
 export function parseSound(text: string | null): SoundSettings {
@@ -41,7 +41,7 @@ export class SoundStore {
 
 /** The gain of these settings; squared, as ears judge loudness by ratio. */
 export const volumeOf = (s: SoundSettings) => s.muted ? 0 : (s.volume / MOST) ** 2;
-/** The same for the music, whose files are much denser than the effects: at first about 11 dB under them. */
+/** The same for the music, whose files are much denser than the effects: at the same setting 5 dB under them. */
 export const musicOf = (s: SoundSettings) => s.muted ? 0 : 0.56 * (s.music / MOST) ** 2;
 /** The settings as a menu item. */
 export const isOff = (s: SoundSettings) => s.muted || s.volume === 0;

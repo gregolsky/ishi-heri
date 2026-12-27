@@ -201,7 +201,7 @@ function play(session: Session) {
     }
   });
   canvas.addEventListener('click', e => {
-    if (pause !== null && !after.on) { const i = pauseHit(...canvasPoint(e), session.solo, volumes()); if (i !== null) { if (i !== pause.cursor) pause = { cursor: i }; if (two) chooseBoth('ok', MOUSE); else choose('ok'); } }
+    if (pause !== null && !after.on) { const hit = pauseHit(...canvasPoint(e), session.solo); if (hit) { if (hit.item !== pause.cursor) pause = { cursor: hit.item }; if (two) chooseBoth(hit.key, MOUSE); else choose(hit.key); } }
     else if (after.on) after.click(...canvasPoint(e)); else if (session.stranded) location.reload(); else if (using.touch && session.intro > 0) session.skipIntro();
   });
   const keys = new KeyboardInput(), loop = new FixedStep(T.dt), terrain = new TerrainLayer($('back'));

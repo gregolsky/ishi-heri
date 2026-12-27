@@ -13,8 +13,9 @@ import { CAST, castOf, PILOT_SPRITES } from '../src/app/look';
 import { NATURAL, SAYINGS, speak, VOICES } from '../src/app/voices';
 import { OPEN_SHOP, stepShop } from '../src/app/workshop';
 import { CREDIT_LINES, hitItem, itemRects, SOUND_ITEMS, step, TITLE, type Screen } from '../src/app/menu';
-import { menuItems, soundKey } from '../src/app/pause';
+import { menuItems, pauseHit, soundKey } from '../src/app/pause';
 import { FONT, textWidth } from '../src/app/pixelFont';
+import { using } from '../src/app/using';
 import { input, restY } from './helpers';
 import { pair } from './pair';
 import { testLevel } from '../src/core/level';
@@ -219,6 +220,28 @@ describe('menus', () => {
     expect(menuItems(true)).toEqual(expect.arrayContaining(['Sound', 'Music']));
     expect([soundKey('Sound', 'left'), soundKey('Music', 'right'), soundKey('Sound', 'ok'), soundKey('Sound', 'up'), soundKey('Leave', 'ok')]).toEqual([{ what: 'volume', by: -1 }, { what: 'music', by: 1 }, { what: 'volume', by: 0 }, null, null]);
   });
+  it.each([[true, 58], [false, 37]])('the pause menu: minus, value and plus are three places to click, no neighbour among them (touch %s)', (touch, least) => {
+    using.touch = touch;
+    for (const solo of [true, false]) {
+      const items = menuItems(solo), places: Record<string, { x: number[]; y: number[] }> = {};
+      const click = (x: number, y: number) => {
+        const h = pauseHit(x, y, solo); if (!h) return;
+        const p = places[`${items[h.item]} ${h.key}`] ??= { x: [x, x], y: [y, y] };
+        p.x = [Math.min(p.x[0]!, x), Math.max(p.x[1]!, x)]; p.y = [Math.min(p.y[0]!, y), Math.max(p.y[1]!, y)];
+      };
+      // every place is far wider and taller than 8 px, so each edge is still found to the pixel
+      for (let y = 0; y < 540; y += 8) for (let x = 0; x < 960; x++) click(x, y);
+      for (let x = 0; x < 960; x += 8) for (let y = 0; y < 540; y++) click(x, y);
+      expect(Object.keys(places).sort()).toEqual([...items.map(i => `${i} ok`), 'Sound left', 'Sound right', 'Music left', 'Music right'].sort());
+      for (const i of ['Sound', 'Music']) {
+        const [less, value, more] = ['left', 'ok', 'right'].map(k => places[`${i} ${k}`]!);
+        expect(less!.x[1]).toBe(value!.x[0]! - 1); expect(more!.x[0]).toBe(value!.x[1]! + 1); expect(less!.y).toEqual(more!.y);
+        for (const p of [less!, value!, more!]) expect(Math.min(p.x[1]! - p.x[0]!, p.y[1]! - p.y[0]!) + 1).toBeGreaterThanOrEqual(least);
+        for (const l of touch ? [i, 'off', '10'] : [`${i}: off`, `${i}: 10`]) expect(textWidth(l, 3)).toBeLessThan(value!.x[1]! - value!.x[0]!);
+      }
+    }
+    using.touch = false;
+  });
   it('the workshop: buy, sell, too poor', () => {
     const rich = { ...EMPTY_PURSE, nuggets: 9999 }, b = stepShop(OPEN_SHOP, 'ok', rich), s = stepShop({ ...OPEN_SHOP, selling: true }, 'sell', b.purse), poor = stepShop(OPEN_SHOP, 'ok', EMPTY_PURSE);
     expect(UPGRADES.length).toBeGreaterThan(0);
@@ -230,10 +253,10 @@ describe('settings', () => {
   const box = (text: string | null = null) => { let v = text; return { getItem: () => v, setItem: (_: string, t: string) => { v = t; } }; };
   it('are kept, and rubbish in the save is a fresh start', () => {
     const b = box(), s = new SoundStore(() => b); s.set({ volume: 3, muted: true });
-    expect(new SoundStore(() => b).get()).toEqual({ volume: 3, music: 5, muted: true });
-    expect(parseSound('{"v":2,"volume":99,"music":-1,"muted":"x"}')).toEqual({ volume: 7, music: 5, muted: false });
-    expect(parseSound('{"v":1,"volume":3,"music":7,"muted":false}')).toEqual({ volume: 3, music: 5, muted: false }); // nobody had chosen that music volume
-    expect(parseSound('nonsense')).toEqual({ volume: 7, music: 5, muted: false });
+    expect(new SoundStore(() => b).get()).toEqual({ volume: 3, music: 7, muted: true });
+    expect(parseSound('{"v":2,"volume":99,"music":-1,"muted":"x"}')).toEqual({ volume: 7, music: 7, muted: false });
+    expect(parseSound('{"v":1,"volume":3,"music":4,"muted":false}')).toEqual({ volume: 3, music: 7, muted: false }); // nobody had chosen that music volume
+    expect(parseSound('nonsense')).toEqual({ volume: 7, music: 7, muted: false });
     expect(() => new SoundStore(() => { throw new Error('refused'); }).set({ volume: 1 })).not.toThrow();
   });
   it('muted or at 0 is silent', () => { expect(volumeOf({ volume: 0, music: 7, muted: false })).toBe(0); expect(volumeOf({ volume: 9, music: 7, muted: true })).toBe(0); expect(volumeOf({ volume: 10, music: 7, muted: false })).toBe(1); });
@@ -288,7 +311,7 @@ describe('the player', () => {
   it('on from 0 comes back to a volume that can be heard', () => {
     const { sound } = fakeBrowser(); const by = (n: -1 | 0 | 1, what: 'volume' | 'music' = 'volume') => sound.change({ what, by: n }); for (let i = 0; i < 12; i++) by(-1);
     expect(sound.settings.volume).toBe(0); expect(by(0)).toBe('Sound: 7'); expect(by(0)).toBe('Sound: off'); expect(by(1)).toBe('Sound: 8');
-    expect(by(0, 'music')).toBe('Music: off'); expect(by(0, 'music')).toBe('Music: 5'); expect(by(1, 'music')).toBe('Music: 6');
+    expect(by(0, 'music')).toBe('Music: off'); expect(by(0, 'music')).toBe('Music: 7'); expect(by(1, 'music')).toBe('Music: 8');
   });
   it('M mutes the music too, also when the effects are at 0', async () => {
     const b = fakeBrowser(); await b.on(); b.sound.set({ volume: 0 }); b.key('KeyM'); expect(musicOf(b.sound.settings)).toBe(0);
@@ -299,7 +322,7 @@ describe('the player', () => {
     expect(b.sound.blocked).toBe(false); b.key('Pad0Up'); expect(b.sound.blocked).toBe(false); now.mockReturnValue(1500); expect(b.sound.blocked).toBe(true);
     b.key('Pad0Up'); expect(b.sound.blocked).toBe(true); b.ctx.state = 'running'; expect(b.sound.blocked).toBe(false); now.mockRestore();
   });
-  it('the music starts well under the effects', () => { const s = parseSound(null); expect(20 * Math.log10(musicOf(s) / volumeOf(s))).toBeLessThan(-10); });
+  it('the music starts under the effects, at the same setting', () => { const s = parseSound(null); expect(20 * Math.log10(musicOf(s) / volumeOf(s))).toBeLessThan(-5); });
   it('is silent while the tab is hidden', async () => {
     const b = fakeBrowser(); await b.on(); b.page.hidden = true; b.page.dispatchEvent(new Event('visibilitychange')); expect(b.ctx.suspend).toHaveBeenCalled();
     b.page.hidden = false; b.page.dispatchEvent(new Event('visibilitychange')); expect(b.ctx.resume).toHaveBeenCalledTimes(2);

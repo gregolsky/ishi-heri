@@ -152,7 +152,7 @@ describe('menus by finger', () => {
     using.touch = false; expect([...SCREENS, ...more].some(goesBack)).toBe(false);
   });
   it('pause: every item can be tapped, none by accident', () => {
-    for (const solo of [true, false]) menuItems(solo).forEach((_, i) => { let n = 0; for (let x = 0; x < 960; x += 8) for (let y = 0; y < 540; y += 8) if (pauseHit(x, y, solo) === i) n++; expect(n * 64 * Z * Z).toBeGreaterThan(48 * 48 * 2); });
+    for (const solo of [true, false]) menuItems(solo).forEach((_, i) => { let n = 0; for (let x = 0; x < 960; x += 8) for (let y = 0; y < 540; y += 8) if (pauseHit(x, y, solo)?.item === i) n++; expect(n * 64 * Z * Z).toBeGreaterThan(48 * 48 * 2); });
     expect(itemAt(['Try again', 'Leave'], 300, 290)).toBe(0); expect(itemAt(['Try again', 'Leave'], 660, 290)).toBe(1); expect(itemAt(['Try again', 'Leave'], 480, 200)).toBeNull();
   });
   it('workshop: larger buttons, side by side when there is something to sell', () => {
