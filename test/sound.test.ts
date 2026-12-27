@@ -220,7 +220,7 @@ describe('menus', () => {
     expect([soundKey('Sound', 'left'), soundKey('Music', 'right'), soundKey('Sound', 'ok'), soundKey('Sound', 'up'), soundKey('Leave', 'ok')]).toEqual([{ what: 'volume', by: -1 }, { what: 'music', by: 1 }, { what: 'volume', by: 0 }, null, null]);
   });
   it('the workshop: buy, sell, too poor', () => {
-    const rich = { ...EMPTY_PURSE, nuggets: 9999 }, b = stepShop(OPEN_SHOP, 'ok', rich), s = stepShop(OPEN_SHOP, 'sell', b.purse), poor = stepShop(OPEN_SHOP, 'ok', EMPTY_PURSE);
+    const rich = { ...EMPTY_PURSE, nuggets: 9999 }, b = stepShop(OPEN_SHOP, 'ok', rich), s = stepShop({ ...OPEN_SHOP, selling: true }, 'sell', b.purse), poor = stepShop(OPEN_SHOP, 'ok', EMPTY_PURSE);
     expect(UPGRADES.length).toBeGreaterThan(0);
     expect([shopSound(rich, b), shopSound(b.purse, s), shopSound(EMPTY_PURSE, poor), shopSound(rich, stepShop(OPEN_SHOP, 'right', rich))]).toEqual(['shop-buy', 'shop-sell', 'shop-denied', 'menu-move']);
   });

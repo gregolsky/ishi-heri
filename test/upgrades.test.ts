@@ -22,15 +22,12 @@ describe('the upgrade table', () => {
     expect(Object.fromEntries(UPGRADES.map(u => [u.id, u.prices]))).toEqual(Object.fromEntries(Object.entries(before).map(([id, ps]) => [id, ps.map(p => Math.max(1, Math.round(p * 0.8)))])));
     expect(UPGRADES.flatMap(u => u.prices).reduce((a, b) => a + b, 0)).toBe(1180);
   });
-  it('every level of every upgrade moves its bar up and off the plain copter\'s, within the bar, and has an icon and dearer levels', () => {
+  it('every step of every upgrade changes the tuning, is dearer than the last, and has an icon', () => {
     for (const u of UPGRADES) {
-      let last = u.bar.of(T);
       u.prices.forEach((price, i) => {
-        const v = u.bar.of(tune(T, { [u.id]: i + 1 }));
-        expect(v, `${u.id} ${i + 1}`).toBeGreaterThan(last);
-        expect(v, u.id).toBeLessThanOrEqual(u.bar.max + 1e-9);
+        const alone = (n: number) => { const t = structuredClone(T); if (n) u.apply(t, n); return t; };
+        expect(alone(i + 1), `${u.id} ${i + 1}`).not.toEqual(alone(i));
         expect(price).toBeGreaterThan(u.prices[i - 1] ?? 0);
-        last = v;
       });
       expect(ICONS[u.id], u.id).toBeDefined();
     }

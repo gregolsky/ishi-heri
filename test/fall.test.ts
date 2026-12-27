@@ -96,7 +96,7 @@ describe('the fallen are lost like the drowned', () => {
   });
   it('the screens name it, and the numbers add up', () => {
     const s = Object.assign(newStats(), { knocked: 5, fell: 1, rescued: 2, drowned: 1 }); pilotStats(s, 0).delivered = 9;
-    expect(levelLines(s, 12).slice(1)).toEqual(['Knocked off 5 · Fell 1 · Dunked 3 · Rescued 2 · Drowned 1', '3 passengers lost: 1 fell, 1 drowned, 1 flooded in']);
+    expect(levelLines(s, 12).slice(1)).toEqual(['Pushed off 5 · Fell 1 · Fell in water 3 · Rescued 2 · Drowned 1', '3 passengers lost: 1 fell, 1 drowned, 1 flooded in']);
     for (const l of levelLines(Object.assign(newStats(), { knocked: 99, fell: 22, rescued: 99, drowned: 22 }), 88)) expect(textWidth(l, 2)).toBeLessThan(860);
     const w = world(cliff(7)); w.stats.fell = 2; expect(failedLines(w)[1]).toBe('2 fell.');
     w.stats.drowned = 1; expect(failedLines(w)[1]).toBe('2 fell, 1 drowned.');

@@ -25,7 +25,7 @@ export function soundKey(item: PauseItem | undefined, a: Key): VolumeStep | null
 export const SURE = 'Leave? Enter again';
 export const sureText = () => using.touch ? 'Really leave?' : SURE;
 /** The level's word, so whoever leaves here can come back here. */
-export const wordLine = (word: string) => `Level word: ${word}`;
+export const wordLine = (word: string) => `Level code: ${word}`;
 
 /** `sure`: Leave was chosen just before. */
 export function stepPause(cursor: number, a: Key, solo: boolean, sure = false): { cursor: number; sure?: true; pick?: PauseItem } {

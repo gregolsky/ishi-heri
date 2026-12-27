@@ -114,6 +114,16 @@ export const TUNING = {
   /** Shares of a full fare for every passenger that earn two and three stones on the results screen. */
   rating: [0.4, 0.7] as const,
   ptero: { w: 150, h: 60, bobAmp: 24, bobRate: 2, knockback: s(90), stamina: 15, knockedOut: 6 },
+  /**
+   * Baskets (baskets.ts; user, 2026-12-27): 1 or 2 a level, dropped from a pterodactyl rider crossing the background left to right
+   * at `carrierSpeed` px/s (a big, heavy animal), the basket shown `lead` s before the drop; the first `first` to `first + spread` s in, a second `gap` to `gap + spread` s
+   * later where the level's length (`perFare` s a fare) leaves `second` s from the first, never on the last trip. The basket falls
+   * at `fallSpeed` px/s, can be caught from `open` s after the drop (the leaf is open) and lies `lie` s. It is dropped within `reach`
+   * px of one pilot (chosen in turn; it waits for one to be near a spot), from about `above` px over where it lands. `odds`: of each content, in 100. Bees shove for
+   * `bees` s by up to `beeShove` px/s²; a mushroom swaps left and right for `mixed` s. `nuggets`: what a nugget basket holds.
+   */
+  basket: { size: 32, first: 12, spread: 6, second: 90, carrierSpeed: 120, lead: 4, fallSpeed: 85, open: 0.5, lie: 15, gap: 25, perFare: 16, reach: { x: 420, y: 240 }, above: 330,
+    odds: { nuggets: 33, fruit: 27, cake: 10, drum: 7, feather: 3, bees: 10, mushroom: 10 }, nuggets: [4, 8] as const, bees: 3, beeShove: 420, mixed: 10 },
 };
 
 export type Tuning = typeof TUNING;

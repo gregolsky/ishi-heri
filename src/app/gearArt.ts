@@ -1,5 +1,5 @@
 import type { Tuning } from '../core/tuning';
-import { isActive, levelOf, type Gear } from '../core/upgrades';
+import { allSteps, isActive, levelOf, SHELVES, stepsOf, type Gear, type Shelf } from '../core/upgrades';
 import { drawPixels, drawPixelsAt } from './pixelArt';
 
 /** The upgrades as pictures: an icon for each in the workshop, and what shows on the copter itself. */
@@ -40,6 +40,15 @@ export const ICONS: Record<string, readonly string[]> = {
   feather: ['........yy', '.......yrr', '......yrRr', '.....yrRrr', '....yrRrr.', '...yrRrr..', '..yrRrr...', '..wRrr....', '.bw.......', 'b.........'],
   horn: ['..........ww', '.........www', 'ww......wwwW', 'wnw....wwwW.', 'wnnw.wwwwW..', 'wnnwwwwwW...', 'wnnwbwwW....', 'wnwwbWW.....', 'wwWW........', '.WW.........'],
 };
+
+/** The shelves' signs: a heart, an acorn, a boot. On their tabs in the workshop, and on a copter that has a whole shelf. */
+export const BADGES: Record<Shelf['id'], readonly string[]> = {
+  host: ['.rr...rr.', 'rwwr.rrrr', 'rwrrrrrrr', 'rrrrrrrrr', '.rrrrrrr.', '..rrrrR..', '...rrR...', '....R....'],
+  nut: ['....b....', '..BBbBB..', '.BbbbbbB.', 'BbBbBbBbB', '.tttttttt', '.twttttk.', '.ttttttk.', '..ttttk..', '....k....'],
+  legs: ['wwwwww...', 'wWwwWw...', '.gggG....', '.gggG....', '.gggG....', '.ggggGG..', '.gggggggG', '.ggggggGG', '.BBBBBBBB'],
+};
+/** The same on a string, to hang from the tail. */
+const HUNG = Object.fromEntries(Object.entries(BADGES).map(([id, rows]) => [id, [...Array<string>(7).fill('....W....'), ...rows]]));
 
 /** A big leaf, seen from the side as a dome, its veins running from the stalk in the middle. */
 const CANOPY = ['..........gggggg..........', '......gggggggGgggggg......', '...ggGggggggGGgggggGgggg..', '..ggggGgggggGgggggGggggggg', '.gGggggGggggGggggGggggGgg.', 'ggGGgggGGgggGgggGgggGGgggg', 'gggGGgggGgggGggGGggGGggggg', 'GGGGGGGGGGGGGGGGGGGGGGGGGG', '.GG...GG...bb...GG...GG...'];
@@ -91,8 +100,9 @@ export function gearSpots(gear: Gear, plates: number): GearSpot[] {
   for (let i = 0; i < plates; i++) add('plates', BONE, [46 - i * 30, -26, CABIN], [-12, -4]); // on the cabin's near side
   if (levelOf(gear, 'sling')) add('sling', SLING, [14, -26, 0], [-6, 14]); // hung from the belly
   if (levelOf(gear, 'pouch')) add('pouch', ICONS.pouch!, [-34, -30, CABIN], [-10, -10]);
-  const inUse = Object.keys(gear).find(isActive); // tied to the mast, within the pilot's reach
+  const inUse = Object.keys(gear).find(id => isActive(id) && gear[id]); // tied to the mast, within the pilot's reach
   if (inUse) add(inUse, ICONS[inUse]!, [-9, -93, 0], [-21, -11]);
+  SHELVES.forEach((s, i) => { if (stepsOf(gear, s) >= allSteps(s)) add(`badge-${s.id}`, HUNG[s.id]!, [-66 - i * 22, -68, 0], [-8, 0]); }); // in a row under the tail, before the pouch and clear of the rudder
   return out;
 }
 /** Where the hook line comes out of the belly, and how far below that the coiled hook sits. */

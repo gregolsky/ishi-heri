@@ -3,8 +3,6 @@ import { drawText, type TextStyle } from './pixelFont';
 
 /** What tells two pilots on one computer apart: a flag with their number, and the colour of the wings, the tail, the rotor tips and the flag. */
 
-/** The id of pilot 2's copter on show in the workshop, to have their colours there too. */
-export const SHOWN_2 = -2;
 export const MARKS = [{ cloth: '#d8402c', dark: '#7c1c18' }, { cloth: '#2c7cd8', dark: '#183c7c' }] as const;
 const INK: TextStyle = { fill: '#fff6e0', outline: '#241a1c' };
 /** The flag's cloth on screen, whatever the view's size; the pole is under its middle. */

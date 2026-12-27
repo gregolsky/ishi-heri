@@ -30,7 +30,7 @@ export const OF_EVENT: Record<GameEvent['type'], Sound | null> = {
   crash: 'crash', hardLanding: 'land-hard', landed: 'land-soft', perfectLanding: 'land-perfect',
   boarded: 'boarded', delivered: 'delivered', passengerLost: null /* the crash */, passengerKnocked: null /* a voice */, passengerRescued: null /* boarded */, passengerDrowned: 'drown', passengerFell: 'land-hard',
   pteroHit: 'ptero-hit', pteroKnockedOut: 'ptero-hit', stoneGrabbed: 'stone-grab', stoneDropped: null /* a throw */, stoneSunk: 'stone-sunk',
-  fruitFell: 'tree-shake', fruitEaten: 'eat', fruitKept: null, snack: 'eat', gearUsed: null, zapped: null /* the thunder */, levelClear: 'level-clear', levelFailed: 'level-fail',
+  fruitFell: 'tree-shake', fruitEaten: 'eat', fruitKept: null, snack: 'eat', gearUsed: null, zapped: null /* the thunder */, basketCaught: 'shop-buy', levelClear: 'level-clear', levelFailed: 'level-fail',
 };
 
 /** How loud and on which side something at `at` is: full in the middle of the picture, quieter off it, silent a picture and a half away. */

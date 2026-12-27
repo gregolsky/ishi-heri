@@ -1,3 +1,4 @@
+import type { Prize } from './baskets';
 import type { Pay } from './fare';
 import type { Weight } from './level';
 
@@ -26,6 +27,8 @@ export type GameEvent =
   | { type: 'snack'; copter: number }
   | { type: 'gearUsed'; copter: number }
   | { type: 'zapped'; copter: number }
+  /** A basket was opened: what came out (an item already working, or a prank while another is on, turns to nuggets). */
+  | { type: 'basketCaught'; copter: number; prize: Prize }
   | { type: 'levelClear' }
   | { type: 'levelFailed' };
 

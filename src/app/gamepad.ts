@@ -13,7 +13,7 @@ export type PadMap = readonly Binding[];
 
 /** The key each action presses (Pad0..., Pad1...), and what the set-up asks for. */
 export const PAD_ACTIONS = [
-  { key: 'Up', ask: 'Pedal' }, { key: 'Left', ask: 'Lean left' }, { key: 'Right', ask: 'Lean right' }, { key: 'Down', ask: 'Unwind: drop faster' },
+  { key: 'Up', ask: 'Pedal' }, { key: 'Left', ask: 'Lean left' }, { key: 'Right', ask: 'Lean right' }, { key: 'Down', ask: 'Down: fall faster' },
   { key: 'Drop', ask: 'Stone' }, { key: 'Gear', ask: 'Workshop gear' }, { key: 'Menu', ask: 'Menu' },
 ] as const;
 const stick = (a: number, dir: 1 | -1): Binding => ({ a, dir, rest: 0 });

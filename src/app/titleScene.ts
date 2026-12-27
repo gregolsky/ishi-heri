@@ -8,7 +8,7 @@ import { drawWorld } from './debugRender';
 import { terrainFiles } from './terrain/key';
 import { TerrainImages } from './terrain/terrainImages';
 import { WaterPainter } from './terrain/water';
-import { artSize, drawArt, GLYPHS } from './glyphs';
+import { drawArt, GLYPHS } from './glyphs';
 import { pilotSprite } from './look';
 import { PAD_ACTIONS, type Setup } from './gamepad';
 import { plate, using } from './using';
@@ -170,7 +170,7 @@ export class TitleScene {
         if (sc.invited) this.guest(g, sc.invited, sc.error ?? trouble, t);
         else this.codeBox(g, 'Room code', 'Type or paste the code your friend gives you', sc.error ?? (trouble || null), 'Join', typed, sc.connecting && `Connecting to ${sc.connecting}...`);
         break;
-      case 'code': this.codeBox(g, 'Level word', 'Type the word a cleared level gave you', sc.error, 'Go', typed); break;
+      case 'code': this.codeBox(g, 'Level code', 'Type the code a cleared level gave you', sc.error, 'Go', typed); break;
       case 'controls': this.controls(g, sc, sc.cursor, t); break;
       case 'sound':
         drawText(g, note, W / 2, 178, 4, GOLD);
@@ -259,7 +259,7 @@ export class TitleScene {
         g.save(); g.translate(x, y); g.scale(L.pilotScale, L.pilotScale);
         drawFrame(g, this.set, a, f, 0, 0);
         g.restore();
-        if (on) { const n = GLYPHS.note, { w, h } = artSize(n); g.save(); g.translate(x + 40 - w, y - f.h * L.pilotScale + 10 - 2 * h); g.scale(2, 2); drawArt(g, n, 0, 0, t); g.restore(); } // a happy note
+        if (on) { const n = GLYPHS.note; g.save(); g.translate(x + 38, y - f.h * L.pilotScale + 14); g.scale(2, 2); drawArt(g, n, 0, 0, t); g.restore(); } // a happy note beside the head, clear of the line above
       }
       drawText(g, PILOT_NAMES[i]!, x, L.pilotFeet + 22, 2, on ? GOLD : DIM);
     });
@@ -356,7 +356,7 @@ export const PAD_READY = 'Gamepad: d-pad or stick flies · A: stone, choose · B
 /** The same with touch. */
 export const TOUCH_HINT: Record<Screen['s'], string> = {
   title: 'Tap to choose', online: 'Tap to choose', start: 'Tap to choose', course: 'Tap to choose', race: 'Tap to choose', pilot: 'Tap a pilot to fly', pair: 'This needs two keyboards or gamepads', host: 'Send the link, or tell your friend the code',
-  join: 'Type the code, then tap Join', code: 'Type the word, then tap Go', controls: 'The buttons show in flight', sound: 'Tap to change', pad: 'The gamepad answers here',
+  join: 'Type the code, then tap Join', code: 'Type the code, then tap Go', controls: 'The buttons show in flight', sound: 'Tap to change', pad: 'The gamepad answers here',
 };
 /** The row at the bottom: the keys, or on the title screen a `note`. */
 export function hintOf(sc: Screen, note = '', copters: Copters = []): string {

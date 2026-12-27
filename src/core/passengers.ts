@@ -5,7 +5,7 @@ import { approach, hash } from './geom';
 import { hooked } from './hook';
 import { breath, floatingFor, knock, recover, rescue, rescued, seatFree, swim, toucher, tumble } from './overboard';
 import { parkedAt } from './parking';
-import { teamTuning, tuningOf } from './upgrades';
+import { tuningOf } from './upgrades';
 import { inWater, waterNow } from './water';
 import { copterById, type Passenger, type System, type World } from './world';
 
@@ -106,7 +106,7 @@ function dock(w: World, copter: number, cave: number) {
   if (w.passengers.some(p => p.copter === copter && p.state !== 'riding')) return; // someone is already walking over, or still getting out
   const mine = ridersOf(w, copter).find(p => p.to === cave);
   if (mine) {
-    const pay = payment(mine, w.T);
+    const pay = payment(mine, tuningOf(w, copter));
     w.score += pay.total; w.delivered++;
     const c = copterById(w, copter)!, door = doorX(caveByNumber(w.level, cave)), T = w.T;
     // they hop out on the door side, at the copter's edge (not from behind its middle); a short walk is skipped
@@ -182,6 +182,7 @@ export const passengers: System = w => {
   const T = w.T;
   openFares(w);
   const calmed = w.copters.some(c => using(c, tuningOf(w, c.id), 'whistle')); // nobody on foot loses patience
+  const patient = Math.max(...w.copters.map(c => tuningOf(w, c.id).fare.waitPatience), T.fare.waitPatience); // the most any pilot brings, for everyone
   for (const p of w.passengers) {
     if (p.state === 'walking') { walkHome(w, p); continue; }
     if (!isLeaving(p) && flooded(w, p.to)) p.to = dryCave(w, p.to, p.from) ?? p.to;
@@ -196,7 +197,7 @@ export const passengers: System = w => {
     else onFoot(w, p);
     if (isLeaving(p) || p.state === 'emerging') continue; // patience starts on the pad
     const riding = p.state === 'riding';
-    if (riding || !calmed) p.value = Math.max(T.fare.min, p.value - T.fare.decayPerSecond * T.dt / (riding ? tuningOf(w, p.copter!).fare.ridePatience : teamTuning(w).fare.waitPatience));
+    if (riding || !calmed) p.value = Math.max(T.fare.min, p.value - T.fare.decayPerSecond * T.dt / (riding ? tuningOf(w, p.copter!).fare.ridePatience : patient));
     if (!riding) continue;
     const c = copterById(w, p.copter!);
     if (!c || !isAlive(c)) drop(w, p);

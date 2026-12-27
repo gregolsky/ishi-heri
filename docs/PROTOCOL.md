@@ -7,6 +7,15 @@ a message, a shared field, an event or an upgrade.** A different number, or none
 both sides are told "The other player has another version", and nothing else in that message is read. (A build from before the
 number existed has no such words: it only shows that nobody comes.)
 
+Still number 6 (2026-12-27), on purpose: the falling baskets add an optional `baskets` field to `snap`, the event `basketCaught`
+and an optional `baskets: true` in `hello`. A build from before ignores unknown fields, but would refuse a whole `snap` with the
+new event; so the host plans baskets, and sends the field and the event, only when its guest's `hello` said `baskets: true`. An older
+guest: no baskets while it is in the game (if it joins mid-level the rest are dropped; what the host found is still paid). An older host: it never sends them, and a newer guest shows
+none. A one-time item caught in a basket reaches the guest through `kit`, which it now takes from the host as it stands.
+The workshop's bonuses change what the known upgrades do and add the optional `spare` (active items at home, in `hello`, `ready` and `snap`). An older host
+ignores `spare` and knows no bonuses: no extra tip or patience, while a newer guest's own copter has its own bonuses (respawn, extra crash,
+stamina, speed). A newer host gives an older guest the tip and patience it can see from its gear; that guest's own copter has none. Nothing is refused.
+The user wants no version check for this, so the number stays 6 although the rule above asks for a new one.
 Number 6 (2026-12-25): the upgrade `chute`, the passenger states `floating` and `landed`, and the count `floated` in `stats`.
 Number 5 (2026-12-24): no messages changed, but both sides must step copters alike (the guest predicts its own): a copter
 whose middle is past the edge of the rock it touches slides off instead of landing, and the race stamina bar burns 4 a
@@ -50,13 +59,13 @@ end of a level. The guest is always right about its own copter's flight (`FLIGHT
 
 | Message | From | When | Fields and limits | Receiver |
 |---|---|---|---|---|
-| `hello` | guest | once per connection made; with `back: true` once a second while the host is silent | `v`; `pilot` text ≤ 40; `gear` known upgrades at existing levels; `back` optional | Host: new peer becomes the guest (an older guest is dropped first). With `back`, only if the seat is free. The same peer again: ignored |
+| `hello` | guest | once per connection made; with `back: true` once a second while the host is silent | `v`; `pilot` text ≤ 40; `gear` known upgrades at existing levels, one active item at most; `kit` optional, supplies; `spare` optional, active items owned but not in use (they count for the workshop's bonuses); each id once; `back` optional; `baskets` optional, `true` | Host: new peer becomes the guest (an older guest is dropped first). With `back`, only if the seat is free. The same peer again: ignored |
 | `welcome` | host | answer to `hello` | `v`; `id` 1; `level` whole ≥ 0 | Guest: loads that level afresh, `ownId = id`, remembers this host. Unknown level, or once in a game a level for a racer or a course for anyone else: ignored |
 | `flight` | guest | every 2 ticks (30/s), and at once with an event; not during the title card, when the host ignores it; while its pictures are still coming after the card, its standing copter | `level`; `c`: x, y ±1e6, vx, vy ±5000, ang ±360, stamina 0–1000, ground, dead 0–60, hurt 0–60, crashes, unwind 0–1, soak 0–10, plates 0–9, pouch 0–9, wait 0–60, passed 0–1000, finish 0–1e6 (races); `ev` ≤ 8 of `GUEST_EVENTS` (crash, landings, gearUsed, snack) | Host: copies onto copter 1, keeps the longer `hurt`; events count next tick, always as copter 1's |
 | `drop` | guest | stone key pressed | `level`; `dir` −1, 0, 1 | Host: the key for one tick |
 | `loaded` | guest | once per level it loads (after `welcome`, the first `snap` of a new level or of a retry), when it has the level's pictures | `level` | Host: the title card may run |
-| `ready` | guest | once, on Fly on or Try again | `level`; `gear` | Host: counts only while the level is over |
-| `snap` | host | every 3 ticks (20/s), title card included | `level`, `intro`, `events` ≤ 64, and `SHARED_FIELDS`: t, copters ≤ 4, passengers ≤ 32, stone, fruit, ptero, score, delivered, done, failing 0–60, nextFare, skipped, mayLose, stats, gear; numbers ±1e6, a copter's `load` 0–10, ids whole ≥ 0, `intro` 0–5 | Guest: ignores a level it would not take in a `welcome`; loads the level if it differs or its own was over and this one is not (a retry), then copies all but its own copter's flight (and in a race the clock, see A race). A `pteroHit` on it counts only while it is not protected (`hurt` 0), so hits that queued up while its tab slept land once |
+| `ready` | guest | once, on Next level or Try again | `level`; `gear`, `kit`, `spare` as in `hello` | Host: counts only while the level is over |
+| `snap` | host | every 3 ticks (20/s), title card included | `level`, `intro`, `events` ≤ 64, and `SHARED_FIELDS`: t, copters ≤ 4, passengers ≤ 32, stone, fruit, ptero, score, delivered, done, failing 0–60, nextFare, skipped, mayLose, stats, gear, and optional `kit` and `spare` per pilot; `baskets` optional (plan ≤ 4, basket or null, `found` ≤ 100 a pilot, `pranks` end times; only to a guest that said `baskets`); numbers ±1e6, a copter's `load` 0–10, ids whole ≥ 0, `intro` 0–5 | Guest: ignores a level it would not take in a `welcome`; loads the level if it differs or its own was over and this one is not (a retry), then copies all but its own copter's flight (and in a race the clock, see A race). A `pteroHit` on it counts only while it is not protected (`hurt` 0), so hits that queued up while its tab slept land once |
 
 Messages with another `level` than the host's are ignored. About 40 KB/s from host to guest and back in all.
 
@@ -147,7 +156,7 @@ stateDiagram-v2
   Connecting --> Connecting: peer joined / hello
   Connecting --> Playing: welcome / load level
   Playing --> Over: snap with done
-  Over --> Ready: Fly on / ready
+  Over --> Ready: Next level / ready
   Ready --> Playing: snap with a new level or done false
   Playing --> Stranded: host left
   Over --> Stranded: host left

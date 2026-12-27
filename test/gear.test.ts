@@ -23,8 +23,8 @@ describe('one active item per level', () => {
   it('buying one puts it in use, choosing another swaps them, and only the one in use flies', () => {
     const horn = buy(p, upgrade('horn'))!, both = buy(horn, upgrade('turbo'))!;
     expect(fitted(horn)).toEqual({ hook: 1, horn: 1 });
-    expect(fitted(both)).toEqual({ hook: 1, turbo: 1 });
-    expect(fitted(equip(both, upgrade('horn'))!)).toEqual({ hook: 1, horn: 1 });
+    expect(fitted(both)).toEqual({ hook: 1, horn: 0, turbo: 1 }); // at 0 it only counts for the bonuses
+    expect(fitted(equip(both, upgrade('horn'))!)).toEqual({ hook: 1, horn: 1, turbo: 0 });
     expect(both.gear).toEqual({ hook: 1, horn: 1, turbo: 1 });
   });
   it('nothing to put in use: one not owned, one in use already, or one that always works', () => {

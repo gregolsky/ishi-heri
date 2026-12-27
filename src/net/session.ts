@@ -8,8 +8,9 @@ import { shove } from '../core/ptero';
 import { believed, COUNTDOWN, raceClock } from '../core/race';
 import { setAside } from '../core/stats';
 import type { Tuning } from '../core/tuning';
-import { lasting, teamTuning, tuningOf, withSupplies, type Gear } from '../core/upgrades';
+import { lasting, suppliesOf, teamTuning, tuningOf, withSupplies, type Gear } from '../core/upgrades';
 import { copterById, newWorld, startOf, stepWorld, type System, type World } from '../core/world';
+import { planBaskets, type DropSpot } from '../core/baskets';
 import { flightOf, fromWire, gearOf, isGuestEvent, MAX_EVENTS, PROTOCOL, sharedOf, snapshotOf, wireGear, type GuestEvent, type Snapshot } from './protocol';
 import type { Transport } from './transport';
 
@@ -108,6 +109,8 @@ export class HostSession implements Session {
   private guest: string | null = null;
   private guestPilot: string | null = null;
   private guestGear: Gear = {};
+  /** The guest's build knows the falling baskets (its hello said so): without them, an older one would refuse their events. */
+  private guestBaskets = true;
   /** Who has finished in the workshop. */
   private done = { host: false, guest: false };
   readonly stranded = false;
@@ -126,7 +129,9 @@ export class HostSession implements Session {
   private fromGuest = new EventQueue();
   private outbox: GameEvent[] = [];
 
-  constructor(private levels: Level[], private pilot: string, private T: Tuning, private net?: Transport, start = 0, public gear: Gear = {}, private mate?: { pilot: string; gear: Gear }) {
+  /** `drops`: where baskets may land on a level (level/drops.ts, given by the app); without it there are none (tests). */
+  constructor(private levels: Level[], private pilot: string, private T: Tuning, private net?: Transport, start = 0, public gear: Gear = {}, private mate?: { pilot: string; gear: Gear },
+    private drops?: (level: Level) => readonly DropSpot[]) {
     this.levelIndex = start;
     if (mate) { this.crew = [HOST_ID, GUEST_ID]; this.guestPilot = mate.pilot; this.guestGear = mate.gear; }
     this.world = this.freshWorld();
@@ -135,7 +140,7 @@ export class HostSession implements Session {
       if (from === this.guest) this.silence.hear();
       if (msg.t === 'hello' && from !== this.guest && !(msg.back && this.guest !== null)) {
         if (this.guest !== null) this.part(); // the guest reloaded, and the old connection has not timed out yet
-        this.join(from, user, msg.pilot, fromWire(msg));
+        this.join(from, user, msg.pilot, fromWire(msg), msg.baskets === true);
       }
       if (from !== this.guest || !('level' in msg) || msg.level !== this.levelIndex) return;
       const c = copterById(this.world, GUEST_ID);
@@ -154,7 +159,9 @@ export class HostSession implements Session {
 
   private freshWorld(): World {
     const pilots = this.guestPilot ? [this.pilot, this.guestPilot] : [this.pilot];
-    return newWorld(this.levels[this.levelIndex]!, pilots, this.T, [this.gear, this.guestGear]);
+    const w = newWorld(this.levels[this.levelIndex]!, pilots, this.T, [this.gear, this.guestGear]);
+    if (this.drops && (this.guest === null || this.guestBaskets)) w.baskets = planBaskets(w, this.drops(w.level));
+    return w;
   }
 
   get away() { return this.silence.away; }
@@ -172,12 +179,14 @@ export class HostSession implements Session {
 
   private welcome(peer: string) { this.net!.send({ t: 'welcome', v: PROTOCOL, id: GUEST_ID, level: this.levelIndex }, peer); }
 
-  private join(peer: string, user: string, pilot: string, gear: Gear) {
-    this.guest = peer; this.guestPilot = pilot; this.guestGear = gear; this.guestLoaded = false;
+  private join(peer: string, user: string, pilot: string, gear: Gear, baskets: boolean) {
+    this.guest = peer; this.guestPilot = pilot; this.guestGear = gear; this.guestLoaded = false; this.guestBaskets = baskets;
+    const bw = this.world.baskets;
+    if (bw && !baskets) Object.assign(bw, { plan: [], basket: null, pranks: {} }); // an older build knows none: no more on this level, but what was found is still paid
     this.world.gear[GUEST_ID] = allowed(this.world.level, gear);
     this.otherVersion = false; this.silence.reset();
     // the same player coming back keeps what they earned here, unless it was paid out already; anyone else starts from nothing
-    if (user !== this.guestUser || (this.world.done && user === this.paidUser)) setAside(this.world.stats, GUEST_ID);
+    if (user !== this.guestUser || (this.world.done && user === this.paidUser)) { setAside(this.world.stats, GUEST_ID); if (bw) { delete bw.found[GUEST_ID]; delete bw.pranks[GUEST_ID]; } }
     const c = newCopter(GUEST_ID, pilot, startOf(this.world.level, GUEST_ID), tuningOf(this.world, GUEST_ID)), left = copterById(this.world, GUEST_ID);
     if (left && user === this.guestUser) Object.assign(c, { passed: left.passed, finish: left.finish, crashes: left.crashes });
     this.guestUser = user;
@@ -188,9 +197,11 @@ export class HostSession implements Session {
   /** The guest left: their copter goes, and their rider walks home. A race result stands, so a copter that has one stays. */
   private part() {
     this.guest = null; this.guestPilot = null; this.silence.reset();
-    const { total, need } = tally(this.world);
+    const { total, need } = tally(this.world), { gear } = this.world;
+    // a leaving pilot's feather stays with the host for this level, so it counts once however often they come back
+    if (suppliesOf(gear[GUEST_ID] ?? {}).includes('feather')) gear[HOST_ID] = withSupplies(gear[HOST_ID] ?? {}, ['feather']);
     this.world.copters = this.world.copters.filter(c => c.id !== GUEST_ID || (this.world.level.race && (this.world.done || c.finish > 0)));
-    // leaving must not fail the level, and what a leaving pilot's feather allowed stays; a feather still here is not counted twice
+    // leaving must not fail the level; the feather is counted on top of this (goal.ts)
     this.world.mayLose = Math.max(0, total - need - teamTuning(this.world).spareLoss);
     this.done.guest = false;
     this.flyOn();
@@ -242,7 +253,9 @@ export class HostSession implements Session {
 
   private share() {
     if (this.net && this.guest && ++this.ticks % NET.snapEvery === 0) {
-      this.net.send({ t: 'snap', s: snapshotOf(this.world, this.levelIndex, this.intro, this.outbox) }, this.guest);
+      const events = this.guestBaskets ? this.outbox : this.outbox.filter(e => e.type !== 'basketCaught');
+      const { baskets, ...world } = this.world;
+      this.net.send({ t: 'snap', s: snapshotOf(this.guestBaskets && baskets ? this.world : world, this.levelIndex, this.intro, events) }, this.guest);
       this.outbox = [];
       if (this.world.done) this.paidUser = this.guestUser;
     }
@@ -251,8 +264,8 @@ export class HostSession implements Session {
 
 /** Two pilots on one computer: a solo game with a second copter flown here too. */
 export class PairSession extends HostSession {
-  constructor(levels: Level[], pilots: readonly [string, string], T: Tuning, start = 0, gears: readonly [Gear, Gear] = [{}, {}]) {
-    super(levels.map(l => apart(l, T)), pilots[0], T, undefined, start, gears[0], { pilot: pilots[1], gear: gears[1] });
+  constructor(levels: Level[], pilots: readonly [string, string], T: Tuning, start = 0, gears: readonly [Gear, Gear] = [{}, {}], drops?: (level: Level) => readonly DropSpot[]) {
+    super(levels.map(l => apart(l, T)), pilots[0], T, undefined, start, gears[0], { pilot: pilots[1], gear: gears[1] }, drops);
   }
 }
 
@@ -303,7 +316,7 @@ export class GuestSession implements Session {
   get away() { return this.silence.away; }
   get waiting() { return this.loaded && this.intro > 0 && this.held >= NET.tellHold; }
 
-  private hello(back?: true) { this.net.send({ t: 'hello', v: PROTOCOL, pilot: this.pilot, ...wireGear(this.gear), ...(back ? { back } : {}) }); }
+  private hello(back?: true) { this.net.send({ t: 'hello', v: PROTOCOL, pilot: this.pilot, ...wireGear(this.gear), baskets: true, ...(back ? { back } : {}) }); }
 
   private load(level: number) {
     this.levelIndex = level;
@@ -342,9 +355,10 @@ export class GuestSession implements Session {
       this.lent ||= fromHost.passed > mine.passed;
       Object.assign(mine, { passed: fromHost.passed, finish: fromHost.finish, crashes: fromHost.crashes });
     }
-    // our one-time items count only once the host has them too: one from before them ignores them, and then so do we
-    const acknowledged = withSupplies(lasting(this.gear), (s.kit?.[this.ownId] ?? []).filter(id => this.gear[id]));
+    // our one-time items are the ones the host has for us: an older host ignores them (and then so do we); one caught in a basket counts too
+    const acknowledged = withSupplies(lasting(this.gear), s.kit?.[this.ownId] ?? []);
     Object.assign(this.world, sharedOf(s), { t: this.clock(s.t) }, { gear: { ...gearOf(s), [this.ownId]: allowed(this.world.level, acknowledged) } });
+    if (s.baskets) this.world.baskets = s.baskets; else delete this.world.baskets;
     this.world.copters = [mine, ...s.copters.filter(c => c.id !== this.ownId)];
     this.fromHost.push(...s.events.filter(e => !(isGuestEvent(e) && e.copter === this.ownId))); // our own crashes and landings, which we told the host about
   }

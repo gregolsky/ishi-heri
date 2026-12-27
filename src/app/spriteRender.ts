@@ -5,12 +5,12 @@ import type { View } from './camera';
 import { enterView, pairPanels, pinned } from './debugRender';
 import { DecorLayer } from './decorLayer';
 import { bodyPose, drawGear, drawLeaf, drawUse, HOOK_HANG } from './gearArt';
-import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box, type Content } from './bubble';
+import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box, type Content, type Pic } from './bubble';
 import { placeBubbles } from './bubblePlace';
 import { Ghosts } from './ghost';
 import { artSize, BADGES, drawArt, GLYPHS, type Art } from './glyphs';
 import { bubbleOf, copterLayers, type Thought, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
-import { clothOf, drawFlag, Flags, redToBlue, repainted, SHOWN_2, woodToGold, type Flag } from './pilotMarks';
+import { clothOf, drawFlag, Flags, redToBlue, repainted, woodToGold, type Flag } from './pilotMarks';
 import { toRoman } from './roman';
 import { ACTOR_LAYERS, breath, GLIDE_AFTER, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
 import { canopy, fruitAt } from '../core/stone';
@@ -29,6 +29,8 @@ const FLASH = 0.5, FLASH_ON = 0.65;
 const PILOT_KEY = 1e6;
 /** Below this size of the view the stop numbers cut into the signs get too small to read, and are drawn again at screen size. */
 const SIGNS = 0.8;
+/** A standing passenger's body above their feet, roughly (px), for the baskets' clouds to keep off. */
+export const BODY = { w: 40, h: 84 };
 /** A pilot's flag flies from the top of the mast, this far above the ground under it. */
 const FLAG_UP = 166;
 
@@ -130,6 +132,8 @@ export class SpriteRenderer {
 
   /** Do passengers think of their stops? Not behind the title menu. */
   thoughts = true;
+  /** More clouds over the copters, placed with the rest (the baskets' prize and swap sign, basketArt.ts); `kind` 0 or 1 keeps their keys apart. */
+  more: (w: World) => readonly { kind: number; copter: number; pic: Pic }[] = () => [];
   /** Which passengers show their cloud (the ending's crowd: the cheering ones); null: all. */
   thinks: ((p: World['passengers'][number]) => boolean) | null = null;
   /** Where the clouds are on the screen, as last drawn. */
@@ -145,7 +149,7 @@ export class SpriteRenderer {
   private drawBubbles(g: CanvasRenderingContext2D, w: World, shown: View, hud: readonly Box[]) {
     // at screen size: the world's places times z
     const z = shown.z ?? 1, view = { x: shown.x * z, y: shown.y * z, w: shown.w * z, h: shown.h * z };
-    const items: { key: number; th: Thought; content: Content; ax: number; ay: number; w: number; h: number; side?: -1 | 1; rank: number }[] = [], avoid: Box[] = hud.map(b => ({ ...b, x: b.x + view.x, y: b.y + view.y }));
+    const items: { key: number; th: Thought; content: Content; ax: number; ay: number; w: number; h: number; side?: -1 | 1; rank: number; avoid?: readonly Box[] }[] = [], avoid: Box[] = hud.map(b => ({ ...b, x: b.x + view.x, y: b.y + view.y }));
     const cop = this.sprite(this.s.m.copter), push = (key: number, th: Thought, ax: number, ay: number, rank: number, side?: -1 | 1, small = false) => {
       const content = contentOf(th, w.t, this.still, small);
       items.push({ key, th, content, ax: ax * z, ay: ay * z, ...bubbleSize(content), rank, ...(side ? { side } : {}) });
@@ -158,6 +162,14 @@ export class SpriteRenderer {
       // the pilot's cloud: ahead of them, the side the copter faces, its puffs down to the head
       const v = cop.views![cp.view] ?? cop.views!.p0!, seated = this.sprite(pilotSprite(c.pilot)).anims.seated!.frames[0]!, [sx, sy] = v.seats.pilot;
       push(PILOT_KEY + c.id, { kind: 'cloud', glyph: cp.glyph }, c.x + (cp.flip ? -sx : sx), oy + sy - seated.ay + 2, 1, cp.flip ? -1 : 1, true);
+    }
+    // the baskets' clouds keep off the passengers on foot too (their own clouds and the pilots' only keep off faces)
+    const more = this.more(w), people: Box[] = more.length ? w.passengers.flatMap(p => { const pose = passengerPose(p, w); return pose.copter !== null ? [] : [{ x: (pose.x - BODY.w / 2) * z, y: (pose.y - BODY.h) * z, w: BODY.w * z, h: BODY.h * z }]; }) : [];
+    for (const m of more) {
+      const c = w.copters.find(k => k.id === m.copter);
+      if (!c || c.dead > 0) continue;
+      const cp = poseOf(this.looks.get(c.id) ?? newLook(), c, w.T.maxTilt), top = c.y + w.T.copter.h / 2 + copterBox(cop, cp.view, cp.flip).y, content: Content = { pic: m.pic };
+      items.push({ key: PILOT_KEY * (2 + m.kind) + c.id, th: { kind: 'cloud', text: String(m.kind) }, content, ax: c.x * z, ay: top * z, ...bubbleSize(content), rank: 1, avoid: people });
     }
     for (const p of w.passengers) {
       const th = bubbleOf(p, w), pose = passengerPose(p, w);
@@ -243,8 +255,8 @@ export class SpriteRenderer {
   }
 
   /** The copter's art for this pilot. */
-  private paintOf(id: number): SpriteSet {
-    const pilot = id === SHOWN_2 ? 1 : Math.max(0, id), blue = this.marked && pilot === 1, gold = this.gold.has(pilot), kind = Number(blue) + 2 * Number(gold);
+  paintOf(id: number): SpriteSet {
+    const blue = this.marked && id === 1, gold = this.gold.has(id), kind = Number(blue) + 2 * Number(gold);
     if (!kind) return this.s;
     const paint = (px: Uint8ClampedArray) => { if (blue) redToBlue(px); if (gold) woodToGold(px); };
     return this.paints[kind] ??= { ...this.s, sheets: this.s.sheets.map((img, i) => Object.values(this.sprite(this.s.m.copter).anims).some(a => a.sheet === i) ? repainted(img, paint) as ImageBitmap : img) };

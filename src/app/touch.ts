@@ -1,3 +1,4 @@
+import type { Pic } from './bubble';
 import { clamp, overlaps, type Rect } from '../core/geom';
 import type { Level } from '../core/level';
 import { TUNING } from '../core/tuning';
@@ -105,6 +106,8 @@ const ICON: Record<Button, readonly string[]> = {
   Gear: [], Menu: ['www..www', 'www..www', 'www..www', 'www..www', 'www..www', 'WWW..WWW', 'WWW..WWW', 'WWW..WWW'],
 };
 /** A button's side in the cells of its picture; the steering ones are half as tall again. */
+/** The violet over Left and Right while they are swapped. */
+const SWAPPED = 'rgba(150, 70, 220, 0.45)';
 const CELLS: Record<Button, [number, number]> = { Up: [35, 35], Left: [22, 33], Right: [22, 33], Down: [22, 22], Drop: [22, 22], Gear: [22, 22], Menu: [16, 16] };
 
 const PORTRAIT = '(orientation: portrait) and (pointer: coarse)';
@@ -163,8 +166,13 @@ export class Touch {
   /** Is a phone or tablet held upright? */
   get upright() { return this.portrait.matches; }
 
-  /** Once a frame: `flying`: does the pilot fly now; `gear`: what their gear button uses, if they have it; `stone`: is there one. */
-  show(flying: boolean, gear: string | null, stone: boolean) {
+  /** Left and right swapped (a basket's mushroom): the two buttons tinted violet, each keeping its own arrow, and the sign above them once. */
+  private swapped: HTMLCanvasElement | null = null;
+  /**
+   * Once a frame: `flying`: does the pilot fly now; `gear`: what their gear button uses, if they have it; `stone`: is there one;
+   * `swap`: while left and right are swapped, the sign with its time bar (basketArt.ts swapSign).
+   */
+  show(flying: boolean, gear: string | null, stone: boolean, swap: Pic | null = null) {
     const on = flying && using.touch, want = on ? `on ${gear} ${stone}` : '';
     if (on !== this.flying) { this.flying = on; this.awake(on); }
     if (want !== this.shown) {
@@ -173,7 +181,20 @@ export class Touch {
       this.layer.hidden = !on;
       this.place(on, gear, stone);
     }
-    if (on) this.paint(gear);
+    if (on) this.paint(gear, !!swap);
+    this.sign(on ? swap : null);
+  }
+
+  /** The swap sign, drawn anew each frame (its bar runs down), centred above the Left and Right buttons, at their scale. */
+  private sign(swap: Pic | null) {
+    const l = this.fingers.at.Left, r = this.fingers.at.Right;
+    if (!swap || !l || !r) { if (this.swapped) this.swapped.hidden = true; return; }
+    const cv = this.swapped ??= this.layer.appendChild(document.createElement('canvas')), k = 0.6 * l.w / CELLS.Left[0]; // smaller than the buttons: a sign, not one more button
+    cv.hidden = false; cv.width = swap.w; cv.height = swap.h;
+    const g = cv.getContext('2d')!;
+    g.imageSmoothingEnabled = false; swap.draw(g, 0, 0);
+    const mid = (Math.min(l.x, r.x) + Math.max(l.x + l.w, r.x + r.w)) / 2;
+    Object.assign(cv.style, { left: `${mid - swap.w * k / 2}px`, top: `${Math.min(l.y, r.y) - swap.h * k - 6}px`, width: `${swap.w * k}px`, height: `${swap.h * k}px`, pointerEvents: 'none' });
   }
 
   private place(on: boolean, gear: string | null, stone: boolean) {
@@ -191,9 +212,9 @@ export class Touch {
     }
   }
 
-  private paint(gear: string | null) {
+  private paint(gear: string | null, swapped: boolean) {
     for (const [b, f] of this.faces) {
-      const down = this.fingers.down.has(b), look = `${down} ${b === 'Gear' ? gear : ''}`;
+      const tint = swapped && (b === 'Left' || b === 'Right'), down = this.fingers.down.has(b), look = `${down} ${b === 'Gear' ? gear : ''} ${tint}`;
       if (look === f.look) continue;
       f.look = look;
       const g = f.cv.getContext('2d')!, { width: w, height: h } = f.cv, icon = b === 'Gear' ? ICONS[gear!]! : ICON[b];
@@ -201,6 +222,7 @@ export class Touch {
       g.save(); g.scale(1 / 3, 1 / 3); plate(g, { x: 0, y: 0, w: 3 * w, h: 3 * h }, down); g.restore();
       drawPixels(g, icon, (w - icon[0]!.length) / 2, (h - icon.length) / 2 - (b === 'Up' ? 5 : 0), 1);
       if (b === 'Up') drawText(g, 'PEDAL', w / 2, 23, 1, PLAIN);
+      if (tint) { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = SWAPPED; g.fillRect(0, 0, w, h); g.restore(); }
     }
   }
 

@@ -18,7 +18,7 @@ brings you back to the next one.
 |---|---|---|
 | pedal | W | Up |
 | lean | A, D | Left, Right |
-| unwind: drop faster | S | Down |
+| down: fall faster | S | Down |
 | stone: pick up, drop, lean to throw | Space | Enter |
 | use the workshop gear (turbo, whistle or horn) | left Shift | right Shift |
 
@@ -40,16 +40,17 @@ each. Either pauses and carries on; starting again, leaving and going on take bo
 first, each with their own nuggets.
 
 On menus the arrows or W, A, S, D move, Enter or Space chooses and Esc goes back. In the workshop X sells and Esc goes to
-Fly on. Leaving a game asks once more; the menu and the failed screen show the level's word, to come back with.
+Next level. Leaving a game asks once more; the menu and the failed screen show the level's code, to come back with.
 
 M turns all sound on and off anywhere; sound and music have their own volume in the title menu (Settings) and in the pause menu.
 
 **Where to start**: Play alone, Invite a friend and Two players, one computer all ask first: continue at the furthest level reached in
-this browser, start anew from level 1 (nuggets and gear stay), or type a level word. A level word or an old level never lowers what was
-reached; a word raises it once that level is cleared.
+this browser, start a new game from level 1 (nuggets and gear stay), or type a level code. A level code or an old level never lowers what was
+reached; a code raises it once that level is cleared. The title's Continue goes back to the last level played the way it was played:
+alone at once, or two at one computer through their screen with both pilots already chosen.
 
 **Online co-op**: *Invite a friend* opens a room. Share link hands its link to the phone's share menu, or copies it on a computer; the
-friend opens it, picks a pilot and is in. Or tell them the room code for *Join with a code*. The game starts when they are in. You can
+friend opens it, picks a pilot and is in. Or tell them the room code for *Join with a room code*. The game starts when they are in. You can
 leave for a chat app to send the link and come back; the friend waits until you do. The link works while the room is open, for whoever has it.
 
 Race: two laps through the gates, against the clock or against a friend (who follows your link, or joins with the code). A crash puts you back at your
@@ -60,7 +61,7 @@ your pilot and your upgrades. Google's and Cloudflare's STUN servers and six pub
 that you are connecting, but not the room code; an invite link keeps it in the part after #, which is not sent to the web server. The game itself goes straight between the two browsers.
 
 Progress (the level reached, nuggets, upgrades, sound settings, race times, gamepads) is kept in the browser, separately for each address: what you
-earned on localhost does not move to https://gregolsky.pl/ishi-heri/ or back. A level's word works everywhere.
+earned on localhost does not move to https://gregolsky.pl/ishi-heri/ or back. A level's code works everywhere.
 
 ## Commands
 

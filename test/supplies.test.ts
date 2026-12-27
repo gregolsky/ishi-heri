@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { AfterLevel } from '../src/app/afterLevel';
 import { ICONS, SUPPLY_MARKS } from '../src/app/gearArt';
 import { parsePurse, PurseStore } from '../src/app/purse';
-import { describeShop, onShelf, openFor, shopHit, slotRect, stepShop, plankRect, type Shop } from '../src/app/workshop';
+import { describeShop, itemRect, openFor, OPEN_SHOP, openShelf, shopHit, shown, stepShop, type Shop } from '../src/app/workshop';
 import { hostSystems } from '../src/core/game';
 import { tally } from '../src/core/goal';
 import { testLevel, type Level } from '../src/core/level';
 import { pilotStats } from '../src/core/stats';
-import { buy, fitted, isGear, ITEMS, knownGear, sell, SHELVES, SUPPLIES, suppliesFor, teamTuning, tuningOf, UPGRADES, usedUp, type Gear, type Purse } from '../src/core/upgrades';
+import { buy, fitted, isGear, knownGear, sell, SHELVES, SUPPLIES, suppliesFor, teamTuning, tuningOf, UPGRADES, usedUp, type Gear, type Purse } from '../src/core/upgrades';
 import { newWorld, stepWorld, type World } from '../src/core/world';
 import { decode, fromWire, gearOf, PROTOCOL, snapshotOf, wireGear } from '../src/net/protocol';
 import { GuestSession, HostSession } from '../src/net/session';
@@ -16,18 +16,17 @@ import { course, input, seconds, T } from './helpers';
 
 // user, 2026-12-27: one-time items, "please add the items you suggested": cheap, for the next cleared level only
 const [cake, drum, feather] = SUPPLIES as [typeof SUPPLIES[0], typeof SUPPLIES[0], typeof SUPPLIES[0]];
-const SHELF = SHELVES.indexOf('For the next level');
 const fares = (n: number): Partial<Level> => ({ fares: Array.from({ length: n }, (_, i) => ({ from: 1 + i % 2, to: 2 - i % 2, weight: 'light' as const })), beats: Array.from({ length: n }, () => 0.1) });
 const world = (gears: Gear[], level = testLevel(fares(20))) => newWorld(level, gears.map((_, i) => (i ? 'heroine-c' : 'hero-b')), T, gears);
 
 describe('the table', () => {
-  it('three, at the current prices, one of each, on their own shelf, with an icon, a HUD mark and a bar that moves', () => {
+  it('three, at the current prices, one of each, on no shelf, with an icon and a HUD mark', () => {
     expect(SUPPLIES.map(u => [u.id, u.name, u.prices])).toEqual([['cake', 'Honey cake', [4]], ['drum', 'Drum song', [5]], ['feather', 'Lucky feather', [5]]]); // the feather 8 until the user lowered it to 5 (2026-12-27)
-    expect(onShelf(SHELF)).toEqual(SUPPLIES);
-    expect(UPGRADES.some(u => u.shelf === 'For the next level')).toBe(false); // the lasting ones stay apart
+    expect(SHELVES.flatMap(s => s.items).filter(id => SUPPLIES.some(u => u.id === id))).toEqual([]); // they count for no bonus
+    expect(UPGRADES.some(u => SUPPLIES.includes(u))).toBe(false); // the lasting ones stay apart
     for (const u of SUPPLIES) {
       expect([ICONS[u.id], SUPPLY_MARKS[u.id]], u.id).not.toContain(undefined);
-      expect(u.bar.of(tuningOf({ T, gear: { 0: { [u.id]: 1 } } }, 0)), u.id).toBeGreaterThan(u.bar.of(T));
+      expect(tuningOf({ T, gear: { 0: { [u.id]: 1 } } }, 0), u.id).not.toEqual(T);
     }
   });
 });
@@ -103,32 +102,32 @@ describe('buying, returning, using up', () => {
   });
 });
 
-describe('the workshop shelf', () => {
-  const shop = (s: Partial<Shop> = {}): Shop => ({ row: SHELF, col: 0, flying: false, note: '', ...s });
-  it('keys reach it below the Gear shelf, and Enter packs, X returns', () => {
-    const p: Purse = { nuggets: 10, gear: {} };
-    expect(stepShop(shop({ row: SHELF - 1 }), 'down', p).shop).toMatchObject({ row: SHELF, flying: false });
+describe('in the workshop', () => {
+  const shop = (item = 'cake'): Shop => stepShop(OPEN_SHOP, { item }, { nuggets: 0, gear: {} }).shop;
+  it('Enter on Supplies opens them, on one that can be bought; Enter packs, X twice sells it back', () => {
+    const p: Purse = { nuggets: 10, gear: {} }, button = { ...OPEN_SHOP, focus: 'supplies' as const };
+    expect(stepShop(button, 'ok', p).shop).toMatchObject({ item: 'cake', focus: 'item' });
+    expect(stepShop(button, 'ok', { nuggets: 10, gear: { cake: 1 } }).shop.item).toBe('drum');
     const bought = stepShop(shop(), 'ok', p);
     expect(bought).toMatchObject({ purse: { nuggets: 6, gear: { cake: 1 } }, shop: { note: 'Packed!' } });
     expect(stepShop(bought.shop, 'ok', bought.purse).shop.note).toBe('One is enough.');
-    expect(stepShop(bought.shop, 'sell', bought.purse)).toMatchObject({ purse: p, shop: { note: 'Returned for 4.' } });
+    const sure = stepShop(bought.shop, 'sell', bought.purse);
+    expect(stepShop(sure.shop, 'sell', sure.purse)).toMatchObject({ purse: p, shop: { note: 'Sold for 4.' } });
   });
-  it('a click or a tap on each of its slots picks it, and they sit apart from the other shelves, above the copter on show', () => {
-    for (const [col, u] of SUPPLIES.entries()) {
-      const r = slotRect(SHELF, col);
-      expect(shopHit(r.x + 5, r.y + 5)).toEqual({ item: ITEMS.indexOf(u) });
-      expect(r.x + r.w, u.id).toBeLessThan(slotRect(0, 0).x);
-    }
-    const plank = plankRect(SHELF);
-    expect(plank.y + plank.h).toBeLessThanOrEqual(132); // the copter, at 1.5 times, reaches up to about y 136
+  it('up and down run through the three, a click or a tap picks one, and the shelves are put away', () => {
+    const p: Purse = { nuggets: 0, gear: {} };
+    expect(shown(shop())).toEqual(SUPPLIES); expect(openShelf(shop())).toBeNull();
+    expect(['down', 'down', 'up'].reduce((s, a) => stepShop(s, a as 'up', p).shop, shop()).item).toBe('drum');
+    expect(stepShop(shop('feather'), 'down', p).shop.focus).toBe('supplies');
+    expect(stepShop(shop(), 'left', p).shop.item).toBe('cake');
+    for (const [k, u] of SUPPLIES.entries()) { const r = itemRect(k, true); expect(shopHit(r.x + 5, r.y + 5, shop(), {})).toEqual({ item: u.id }); }
   });
-  it('opens on a lasting upgrade first when one can be bought, else on the cheap items', () => {
-    expect(openFor({ nuggets: 30, gear: {} }).row).not.toBe(SHELF);
-    expect(openFor({ nuggets: 6, gear: {} })).toMatchObject({ row: SHELF, col: 0 });
+  it('a pilot with little money starts on Next level: the supplies never push themselves forward', () => {
+    expect(openFor({ nuggets: 6, gear: {} }).focus).toBe('next');
   });
-  it('a screen reader hears what it is, that it is for one level, its price, and how to return it', () => {
-    expect(describeShop(shop({ col: 2 }), { nuggets: 10, gear: {} })).toBe('For the next level: Lucky feather: One more passenger may be lost. Price 5, Enter to buy. 10 nuggets.');
-    expect(describeShop(shop({ col: 2 }), { nuggets: 2, gear: { feather: 1 } })).toMatch(/Packed, used up when the level is cleared\. X to return it for its price\. 2 nuggets\.$/);
+  it('a screen reader hears what it is, that it is used once, its price, and how to sell it', () => {
+    expect(describeShop(shop('feather'), { nuggets: 10, gear: {} })).toBe('Supplies, used once: Lucky feather: One more passenger may be lost. Price 5, Enter to buy. 10 nuggets.');
+    expect(describeShop(shop('feather'), { nuggets: 2, gear: { feather: 1 } })).toMatch(/Packed, used up when the level is cleared\. X to sell it\. 2 nuggets\.$/);
   });
 });
 

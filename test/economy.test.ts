@@ -25,3 +25,8 @@ it('a normal pilot buying all three one-time items every level still earns over 
   expect(gain, 'noticeable, but they do not pay for themselves').toBeGreaterThan(1);
   expect(gain).toBeLessThan(cost);
 }, 60_000);
+
+it('the bonuses are a small reward: a tip more pays a pilot under 15 % more', () => {
+  const sample = LEVELS.filter((_, i) => i % 5 === 1), three = { cushions: 1, snorkel: 2 }, tips = (normal: boolean) => sample.map(l => earn(l, normal, three)).reduce((n, r) => ({ got: n.got + r.nuggets, tips: n.tips + r.tips }), { got: 0, tips: 0 });
+  for (const normal of [true, false]) { const r = tips(normal), more = r.tips / 3; expect(more).toBeGreaterThan(0); expect(more / (r.got - more)).toBeLessThan(0.15); }
+}, 60_000);

@@ -4,7 +4,7 @@ import { SURE, wordLine } from '../src/app/pause';
 import { LEVEL_CODES, levelByCode } from '../src/level/codes';
 import { CARD_SLIDE, cardOffset, fmtTime } from '../src/app/cards';
 import { FLIGHT_ROWS, levelLines, PAY_ROWS } from '../src/app/results';
-import { SHELVES, UPGRADES } from '../src/core/upgrades';
+import { ITEMS, SHELVES } from '../src/core/upgrades';
 import { newStats, pilotStats } from '../src/core/stats';
 import { NET } from '../src/net/session';
 import { CONTROLS, CONTROLS_ITEMS, LOOKS_LIKE_ROOM, LOOKS_LIKE_WORD, NEEDS_HTTPS, NOT_A_WORD, ONLINE_ITEMS, SHARED, startItems, describe as say, hitItem, itemRects, keyAction, menuKey, padLines, PILOT_NAMES, PILOTS, step, TITLE, TITLE_ITEMS, type Action, type Screen } from '../src/app/menu';
@@ -84,7 +84,7 @@ describe('where to start', () => {
 
 describe('online co-op', () => {
   it('invites or joins; Esc comes back to the item', () => {
-    const online = run(on('online'), 'ok').screen; expect(ONLINE_ITEMS.map(i => i.label)).toEqual(['Invite a friend', 'Join with a code']);
+    const online = run(on('online'), 'ok').screen; expect(ONLINE_ITEMS.map(i => i.label)).toEqual(['Invite a friend', 'Join with a room code']);
     expect(run(online, 'ok').screen).toMatchObject({ s: 'start', mode: 'host' });
     const join = run(online, 'down', 'ok').screen; expect(join).toEqual({ s: 'pilot', mode: 'join', cursor: 0 }); expect(run(join, 'back').screen).toEqual({ s: 'online', cursor: 1 });
   });
@@ -238,7 +238,7 @@ describe('level codes', () => {
     expect(bad).toEqual({ screen: { s: 'code', mode: 'solo', error: NOT_A_WORD } });
     expect(say(bad.screen)).toBe(NOT_A_WORD);
   });
-  it('a room code typed here, or a level word on the join screen, is sent to the right place', () => {
+  it('a room code typed here, or a level code on the join screen, is sent to the right place', () => {
     const word = run({ s: 'code', mode: 'solo', error: null }, { submit: '3jrta8' }); expect(word.screen).toMatchObject({ s: 'code', error: LOOKS_LIKE_ROOM }); expect(LOOKS_LIKE_ROOM).toContain('Online co-op');
     for (const w of ['thunder', 'pebble']) { const room = run({ s: 'join', pilot: 'hero-b', error: null }, { submit: w }); expect(room).toEqual({ screen: { s: 'join', pilot: 'hero-b', error: LOOKS_LIKE_WORD } }); }
   });
@@ -276,7 +276,7 @@ describe('mouse', () => {
 
 describe('controls screen', () => {
   it('lists pedal, lean, unwind and stone keys, also for the screen reader, all drawable in the pixel font', () => {
-    expect(CONTROLS.map(c => c[0])).toEqual(['Pedal', 'Lean', 'Unwind: drop faster', 'Stone: take, drop, throw', 'Use workshop gear', 'Menu']);
+    expect(CONTROLS.map(c => c[0])).toEqual(['Pedal', 'Lean', 'Down: fall faster', 'Stone: take, drop, throw', 'Use workshop gear', 'Menu']);
     expect(say({ s: 'controls', cursor: 0 })).toContain('throw: Space or Enter.');
     for (const ch of CONTROLS.flat().join('').toUpperCase()) expect(FONT[ch], ch).toBeDefined();
   });
@@ -391,7 +391,7 @@ describe('game cards', () => {
   });
   it('time reads as minutes and seconds', () => { expect(fmtTime(65.9)).toBe('1:05'); expect(fmtTime(7)).toBe('0:07'); });
   it('every level name, the results and the workshop can be drawn in the pixel font', () => {
-    const text = [...LEVELS.map(l => l.name), ...[...PAY_ROWS, ...FLIGHT_ROWS].map(r => r[0]), ...levelLines(newStats(), 5), ...SHELVES, ...UPGRADES.flatMap(u => [u.name, u.line, u.bar.label]), 'Remember this word to come back.', 'Stone-cold pro!', '+-0123456789'].join('');
+    const text = [...LEVELS.map(l => l.name), ...[...PAY_ROWS, ...FLIGHT_ROWS].map(r => r[0]), ...levelLines(newStats(), 5), 'From baskets', ...SHELVES.flatMap(s => [s.name, ...s.bonuses.map(b => b.line)]), ...ITEMS.flatMap(u => [u.name, u.line]), 'Remember this code to come back.', 'Stone-cold pro!', '+-0123456789'].join('');
     for (const ch of text.toUpperCase()) expect(FONT[ch], ch).toBeDefined();
   });
 });

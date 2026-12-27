@@ -6,7 +6,9 @@ import { musicLabel, Sound, soundLabel, WANT_KEY } from './app/sound';
 import { AfterRace } from './app/afterRace';
 import { drawGates, drawPairRace, drawRaceHud, raceTime } from './app/raceHud';
 import { inviteLink, roomInvited, shareLink } from './app/invite';
-import { Progress } from './app/progress';
+import { Progress, resumeFor } from './app/progress';
+import { dropSpots } from './level/drops';
+import type { Level } from './core/level';
 import { TimesStore } from './app/raceTimes';
 import { drawHint, drawHostLeft, drawNotice, drawTitleCard, hostLeft, noticeOf, OTHER_VERSION } from './app/cards';
 import { calmly, copterBoxes, drawDebugActors, drawHud, drawPairHud, gearRefused, hudBoxes, hudSolid, lookedFor, pairBoxes, REFUSED } from './app/debugRender';
@@ -29,6 +31,8 @@ import { SpriteRenderer } from './app/spriteRender';
 import { TerrainLayer } from './app/terrain/terrainLayer';
 import { drawWeather, drawWeatherFront } from './app/weatherLook';
 import { files, type State } from './app/files';
+import { BasketLayer, basketNews } from './app/basketArt';
+import { mixedLeft } from './core/baskets';
 import { Ahead, levelFiles } from './app/levelFiles';
 import { LoadingScreen } from './app/loading';
 import { spriteSet } from './app/sprites';
@@ -64,7 +68,7 @@ const purse = new PurseStore(), purse2 = new PurseStore(undefined, PURSE_2), tim
 const careers = [new CareerStore(), new CareerStore(undefined, CAREER_2)] as const, copters = () => careers.map(c => c.golden);
 const progress = new Progress(), reached = () => startLevel || progress.reached;
 /** The level the title offers to continue at, with the pilot who flew alone last; none before anything was played. */
-const resume = (): Resume | undefined => { const level = startLevel || progress.last; return level === null ? undefined : { level, pilot: progress.pilot }; };
+const resume = (): Resume | undefined => resumeFor(progress, using.touch, startLevel);
 const courseName = (file: string) => file.split('/').pop()!.replace('.tmj', '');
 let sprites: SpriteRenderer | null = null;
 
@@ -116,7 +120,9 @@ let seats: Seats = seatsFor([]);
 function play(session: Session) {
   menuOn = false;
   // the last level played, so Continue finds it even if the browser closes half-way; a race is no level of the game
-  if (!session.world.level.race) progress.played(session.levelIndex, session.crew.length === 1 ? copterById(session.world, session.ownId)?.pilot : undefined);
+  // alone (or one pilot online) by this pilot; two at one computer by both, in their places
+  const pilots = session.crew.map(id => copterById(session.world, id)?.pilot ?? '');
+  if (!session.world.level.race) progress.played(session.levelIndex, pilots.length === 1 ? pilots[0] : [pilots[0]!, pilots[1]!]);
   /** Two pilots here: the world on a canvas of its own under this one, which may be shown smaller. */
   const two = session.crew.length > 1 ? new PairCanvas(canvas, T.screen) : null, wg = two ? two.g : g;
   /** The menu Esc opened (its cursor, and whether Leave was chosen once), or null while it is closed. */
@@ -165,6 +171,8 @@ function play(session: Session) {
   };
   interrupted = () => { if (session.solo && pause === null && !after.on) openPause(); };
   $('join-box').hidden = linkBox.hidden = true;
+  const baskets = new BasketLayer(), basketClouds = (w: typeof session.world) => baskets.clouds(w);
+  let mixed: boolean[] = [];
   const quit = () => location.reload(), nuggets = new NuggetFx(), hints = session.crew.map(() => new Hints()), rests = session.crew.map(() => new RestHint());
   /** The help shown now; seconds left of each pilot's sign for a refused gear press. */
   let hint: readonly string[] | null = null, worn: readonly (readonly string[] | null)[] = [], refused = session.crew.map(() => 0);
@@ -230,7 +238,7 @@ function play(session: Session) {
     last = now;
     refused = refused.map(s => Math.max(0, s - ticks * T.dt));
     after.update(session.loaded && !touch.upright ? ticks * T.dt : 0); // nothing to miss behind the upright screen
-    touch.show(session.loaded && !two && pause === null && !after.on && !session.stranded, tuningOf(session.world, session.ownId).active?.id ?? null, hasStone(session.world.level));
+    touch.show(session.loaded && !two && pause === null && !after.on && !session.stranded, tuningOf(session.world, session.ownId).active?.id ?? null, hasStone(session.world.level), baskets.signOf(session.world, session.ownId));
     upright(session.solo, now);
     if (!session.loaded) { requestAnimationFrame(frame); return; }
     sound.frame(session.world, events, view, ticks * T.dt, !after.on && session.intro <= 0 && !session.stranded && !(pause !== null && session.solo));
@@ -244,7 +252,12 @@ function play(session: Session) {
     const mapFile = MAP_FILES[session.levelIndex]!, race = !!w.level.race;
     const shaken = shake(view, w), shown = two ? two.fit(shaken) : shaken; // rumbles before water rises
     if (two) g.clearRect(0, 0, T.screen.w, T.screen.h);
-    terrain.drawBelow(wg, w, mapFile, shown, ticks * T.dt, events, waterNow(w.level, w.t).map(r => r.y));
+    baskets.load(files); baskets.update(w, events);
+    if (sprites) sprites.more = basketClouds; // the sprites may come after the flight starts
+    const news = basketNews(w, events, session.crew, mixed);
+    mixed = session.crew.map(id => mixedLeft(w, id) > 0);
+    if (news.length) say(news.join(' '));
+    terrain.drawBelow(wg, w, mapFile, shown, ticks * T.dt, events, waterNow(w.level, w.t).map(r => r.y), g => baskets.drawBehind(g, w, shown));
     if (race) drawGates(wg, w, session.crew, shown);
     drawWeather(wg, w, shown, me, two ? copterById(w, session.crew[1]!) : undefined); // under the sprites: passengers and bubbles stay readable
     sprites?.update(w, events, ticks * T.dt);
@@ -259,6 +272,7 @@ function play(session: Session) {
       return at;
     }) : [];
     sprites?.draw(wg, w, shown, display, g);
+    baskets.drawFront(wg, w, shown);
     terrain.drawAbove(wg, mapFile, shown);
     drawWeatherFront(wg, w, shown);
     nuggets.update(w, events, ticks * T.dt);
@@ -319,6 +333,8 @@ function room(code: string) {
   return net;
 }
 
+/** Where baskets may land on a level (none on a race course). */
+const drops = (level: Level) => dropSpots(level, T);
 /** Where a game starts in MAPS, and with which upgrades (none in a race). */
 const from = ({ course, level = 0 }: Flight) => course === undefined ? [level, fitted(purse.get())] as const : [LEVELS.length + course, {}] as const;
 
@@ -326,17 +342,17 @@ const from = ({ course, level = 0 }: Flight) => course === undefined ? [level, f
 const friend = new URLSearchParams(location.search).get('pair');
 function playPair(pilots: [string, string], flight: Flight) {
   const [start, gear] = from(flight);
-  play(new PairSession(MAPS, pilots, T, start, [gear, flight.course === undefined ? fitted(purse2.get()) : {}]));
+  play(new PairSession(MAPS, pilots, T, start, [gear, flight.course === undefined ? fitted(purse2.get()) : {}], drops));
 }
 
 function run(effect: Effect) {
   switch (effect.t) {
     case 'pair': seats = effect.seats; return playPair(effect.pilots, effect);
     case 'solo': if (friend) return playPair([effect.pilot, friend], effect);
-      return play(new HostSession(MAPS, effect.pilot, T, undefined, ...from(effect)));
+      return play(new HostSession(MAPS, effect.pilot, T, undefined, ...from(effect), undefined, drops));
     case 'host': {
       const net = room(effect.code);
-      hosted = { session: new HostSession(MAPS, effect.pilot, T, net, ...from(effect)), net };
+      hosted = { session: new HostSession(MAPS, effect.pilot, T, net, ...from(effect), undefined, drops), net };
       $('code-banner').textContent = `Room ${effect.code}`;
       return;
     }
@@ -376,7 +392,7 @@ function act(a: Action) {
   if (refused && typeof a === 'object' && 'shared' in a) { linkBox.focus(); linkBox.select(); }
   $('join-box').hidden = !boxed;
   $('join').textContent = screen.s === 'code' ? 'Go' : 'Join';
-  codeInput.setAttribute('aria-label', screen.s === 'code' ? 'Level word' : 'Room code');
+  codeInput.setAttribute('aria-label', screen.s === 'code' ? 'Level code' : 'Room code');
   if (boxed && was !== screen.s) { codeInput.value = ''; codeInput.focus(); }
   if (next.effect) run(next.effect);
 }

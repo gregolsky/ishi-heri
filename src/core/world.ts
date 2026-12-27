@@ -1,3 +1,4 @@
+import { buzz, pranked, type BasketWorld } from './baskets';
 import { IDLE, isAlive, newCopter, stepCopter, type Copter, type Home, type PilotInput } from './copter';
 import type { Events } from './events';
 import type { Point } from './geom';
@@ -87,6 +88,8 @@ export interface World {
   fellAt?: number;
   /** Two racers on one computer: seconds added to a copter's time for being brought back behind the leader (race.ts bringBack). */
   late?: Record<number, number>;
+  /** Falling baskets (baskets.ts): missing where there are none (races, tests, an older guest online). */
+  baskets?: BasketWorld;
 }
 
 export type Inputs = Record<number, PilotInput>;
@@ -123,9 +126,10 @@ export const copterById = (w: World, id: number): Copter | undefined => w.copter
 /** Flies the copters this machine simulates; the others arrive over the network. `home`: where a crashed one comes back, if not at the start. */
 export const flyCopters = (ids: readonly number[], home?: (w: World, c: Copter) => Home): System => (w, inputs) => {
   for (const c of w.copters) if (ids.includes(c.id)) {
-    const inp = inputOf(inputs, c.id);
+    const inp = pranked(w, c.id, inputOf(inputs, c.id));
     if (isAlive(c)) stepWeather(c, w.level, w.T, w.t, w.events, inp.up);
     if (inp.useGear) pressGear(w, c);
+    buzz(w, c);
     stepCopter(c, inp, w.level, tuningOf(w, c.id), w.events, waterNow(w.level, w.t), windNow(w.level, w.T, w.t), home?.(w, c));
   }
 };

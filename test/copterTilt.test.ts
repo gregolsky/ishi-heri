@@ -53,7 +53,7 @@ describe('the rotor turns with the body', () => {
 });
 
 describe('worn gear stays on the body', () => {
-  const gear = { rudder: 1, pillows: 1, pontoons: 1, sling: 1, pouch: 1, horn: 1, hook: 1 };
+  const gear = { rudder: 2, pillows: 1, pontoons: 1, sling: 1, pouch: 1, horn: 1, hook: 1, plates: 2, cushions: 2, snorkel: 2, chute: 2, whistle: 0, seat: 1, frame: 3, turbo: 0 }; // everything, so the three badges too
   it('the skids and cabin sides are where the gear assumes, in the front view', async () => {
     const a = cop.anims['body:y90']!, f = a.frames[0]!, pts = opaque(await sheet(a), f);
     const row = (y: number) => pts.filter(p => p[1] === y).map(p => p[0]);
@@ -79,6 +79,13 @@ describe('worn gear stays on the body', () => {
     expect(spot('plates')).toEqual([[34, -30, CABIN], [4, -30, CABIN]]);
     expect(spot('rudder')).toEqual([[-118, -84, 0]]);
     expect(spot('horn').map(p => p.slice(0, 2))).toEqual([[-30, -104]]);
+  });
+  it('the badges hang side by side under the tail and cover no other item', () => {
+    const boxes = gearSpots(gear, 3).map(s => ({ id: s.id, x: s.at[0] + s.off[0], y: s.at[1] + s.off[1], w: s.rows[0]!.length * 2, h: s.rows.length * 2 })), badges = boxes.filter(b => b.id.startsWith('badge-'));
+    expect(badges.map(b => b.id)).toEqual(['badge-host', 'badge-nut', 'badge-legs']);
+    // the string (one cell of the art's top 7 rows) is all that may pass another item's edge
+    for (const b of badges) for (const o of boxes) if (o !== b) expect(b.x + b.w <= o.x || o.x + o.w <= b.x || b.y + b.h <= o.y || o.y + o.h <= b.y + 14, `${b.id} / ${o.id}`).toBe(true);
+    expect(gearSpots({ ...gear, chute: 1 }, 2).map(s => s.id)).not.toContain('badge-host');
   });
   it('far-side pillows and pontoons go behind the body; the near ones and the middle in front', () => {
     const b = bodyPose('p0', views.p0);

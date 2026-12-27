@@ -1,7 +1,7 @@
 import { LEVEL_CODES } from '../level/codes';
 import type { CareerStore } from './career';
 import type { Ending } from './ending';
-import { fitted, usedUp, type Purse } from '../core/upgrades';
+import { fitted, tuningOf, usedUp, type Purse } from '../core/upgrades';
 import { isFailed } from '../core/goal';
 import { fareCount } from '../core/passengers';
 import { pilotStats } from '../core/stats';
@@ -104,8 +104,10 @@ export class AfterLevel {
     const again = this.paid.has(this.session.levelIndex);
     const pay = (purse: PurseStore, id: number, career = this.finale?.careers[0]) => {
       const p = purse.get(), earned = again ? 0 : this.earned(id);
-      purse.set({ ...usedUp(p, this.session.world.gear[id]), nuggets: p.nuggets + earned });
-      if (!again) career?.add(this.session.world.stats, id, earned, this.session.levelIndex + 1, this.last);
+      if (!again) { // paid already: what is in the purse now was bought since
+        purse.set({ ...usedUp(p, this.session.world.gear[id]), nuggets: p.nuggets + earned });
+        career?.add(this.session.world.stats, id, earned, this.session.levelIndex + 1, this.last);
+      }
       return `earned ${earned} nuggets and have ${purse.get().nuggets}`;
     };
     this.paid.add(this.session.levelIndex);
@@ -116,9 +118,9 @@ export class AfterLevel {
 
   /** This level's nuggets. In co-op the number comes from the host's browser: never more than the level could pay. */
   private earned(id: number) {
-    const w = this.session.world, F = w.T.fare, most = 2 * w.level.fares.length * (F.start / F.nugget + F.tip);
-    const n = pilotStats(w.stats, id).nuggets;
-    return Number.isInteger(n) ? Math.min(most, Math.max(0, n)) : 0;
+    const w = this.session.world, F = tuningOf(w, id).fare, most = 2 * w.level.fares.length * (F.start / F.nugget + F.tip);
+    const n = pilotStats(w.stats, id).nuggets + (w.baskets?.found[id] ?? 0); // with what baskets held, at most two of them
+    return Number.isInteger(n) ? Math.min(most + 2 * w.T.basket.nuggets[1], Math.max(0, n)) : 0;
   }
 
   private item() { return `${FAILED_ITEMS[this.cursor]}, ${this.cursor + 1} of ${FAILED_ITEMS.length}. Up and Down to move, Enter to choose.`; }
@@ -179,7 +181,7 @@ export class AfterLevel {
     if (this.ending) return this.ending.key(code);
     if (this.crew) return this.pairKey(this.crew, code);
     const a = keyAction(code), failed = isFailed(this.session.world);
-    // Esc asks to leave; on the failed screen it goes to Leave, in the open workshop to Fly on, and a count-up is skipped first
+    // Esc asks to leave; on the failed screen it goes to Leave, in the open workshop to Next level or out of the supplies, and a count-up is skipped first
     if (a === 'back' && (this.session.stranded || (this.shop || failed ? this.ready : this.t >= COUNT_UP))) return this.leave('Escape');
     if (failed) {
       if (a && !this.session.stranded && this.deaf.early(this.t)) return;
@@ -217,7 +219,7 @@ export class AfterLevel {
       return;
     }
     if (this.shop && this.session.stranded) this.quit(); // the only thing left to do
-    else if (this.shop) { const a = shopHit(x, y); if (a) this.act(a); }
+    else if (this.shop) { const a = shopHit(x, y, this.shop, this.customer.get().gear); if (a) this.act(a); }
     else if (this.t < COUNT_UP) this.t = COUNT_UP;
     else if (using.touch && within(RESULT_TILES.leave, x, y)) this.leave('Tap');
     else if (!using.touch || within(RESULT_TILES.on, x, y)) this.leaveResults();
@@ -249,21 +251,22 @@ export class AfterLevel {
     if (!s.leave) return this.say(this.shelf(s.shop, s.purse));
     if (this.crew) return this.turn ? this.fly() : this.openShop(1);
     this.ready = true;
-    this.say('Flying on once the other pilot is ready. Escape to leave.');
+    this.say('On to the next level once the other pilot is ready. Escape to leave.');
     this.session.ready(fitted(s.purse));
   }
 
   draw(g: CanvasRenderingContext2D, sprites: SpriteRenderer | null) {
     if (this.ending) return this.ending.draw(g, sprites);
     const s = this.session, w = s.world, purse = this.customer.get(), { crew } = this;
-    const wait = s.stranded ? `The host has left.\n${using.touch ? 'Tap' : 'Enter'}: title` : this.ready ? `Waiting for\nthe other pilot...\n${leaveWords(this.sure)}` : null;
     if (this.shop) {
-      this.scene.draw(g, { shop: this.shop, purse, wait, ...(crew ? { who: crew.names[this.turn], ok: stoneKey(crew.seats()[this.turn]), fly: this.turn ? 'Fly on' : `Done: ${crew.names[1]} next` } : {}) }, w, crew ? this.turn : s.ownId, sprites, this.t);
+      const view = s.stranded ? { lines: ['The host has left', `${using.touch ? 'Tap' : 'Enter'}: title`], leave: null } : this.ready ? { lines: ['Waiting for', 'the other pilot'], leave: leaveWords(this.sure) } : null;
+      this.scene.draw(g, { shop: this.shop, purse, wait: view, ...(crew ? { pair: { turn: this.turn, name: crew.names[this.turn], ok: stoneKey(crew.seats()[this.turn]), ...(this.turn ? {} : { next: crew.names[1] }) } } : {}) }, w, crew ? this.turn : s.ownId, sprites, this.t);
       return;
     }
+    const wait = s.stranded ? `The host has left.\n${using.touch ? 'Tap' : 'Enter'}: title` : this.ready ? `Waiting for\nthe other pilot...\n${leaveWords(this.sure)}` : null;
     if (!this.covers) { this.kept = w; this.behind = new Layer(); }
     this.behind.keep(g);
     if (isFailed(w)) { drawFailed(g, w, LEVEL_CODES[s.levelIndex]!, this.cursor, this.sure, wait, crew && asked(FAILED_ITEMS, this.choice, crew.seats())); return; }
-    drawResults(g, { levelNo: s.levelIndex + 1, name: w.level.name, stats: w.stats, ownId: s.ownId, fares: fareCount(w), T: w.T, purse: purse.nuggets, nextCode: LEVEL_CODES[s.levelIndex + 1] ?? null, sure: this.sure, ...(crew ? { pair: { names: crew.names, purses: [purse.nuggets, crew.purse.get().nuggets] as const, foot: this.foot(crew) } } : {}) }, this.t);
+    drawResults(g, { levelNo: s.levelIndex + 1, name: w.level.name, stats: w.stats, found: w.baskets?.found, ownId: s.ownId, fares: fareCount(w), T: w.T, purse: purse.nuggets, nextCode: LEVEL_CODES[s.levelIndex + 1] ?? null, sure: this.sure, ...(crew ? { pair: { names: crew.names, purses: [purse.nuggets, crew.purse.get().nuggets] as const, foot: this.foot(crew) } } : {}) }, this.t);
   }
 }

@@ -221,7 +221,7 @@ roots stand on rock (2026-12-26): 09, 20, 24, 27.
 **Rules kept:**
 - Every level is still cleared by the autopilot without upgrades (`test/flyable.test.ts`).
 - The validator is green.
-- Old level words open the same maps.
+- Old level codes open the same maps.
 - The weather test now flies each fare at its real weight, heavy included, from the moment a spell breaks (`tripAt`
   takes the weight).
 
@@ -230,7 +230,7 @@ roots stand on rock (2026-12-26): 09, 20, 24, 27.
 Each biome ends with a level built around its weather (`docs/WEATHER.md`), slotted in after the biome's sixth map as
 06b, 12b, 18b, 24b and 29b (the finale stays last): 7 Thunderhead (storm), 14 Monsoon (downpour, with rising water),
 21 Haboob (sandstorm), 28 Whiteout (blizzard), 34 Ashfall (ash). Light weather (strength 0.5, first spell at 40 s)
-was added to 12 Vine Tunnels (rain), 17 Cistern (sandstorm) and 27 Ice Cavern (blizzard). Level words still open the same
+was added to 12 Vine Tunnels (rain), 17 Cistern (sandstorm) and 27 Ice Cavern (blizzard). Level codes still open the same
 maps (`src/level/codes.ts`); the new levels have THUNDER, MONSOON, DUSTER, FROST and CINDER.
 
 ## Rising water
@@ -248,6 +248,14 @@ maps (`src/level/codes.ts`); the new levels have THUNDER, MONSOON, DUSTER, FROST
 
 validateLevel checks rising water at riseTo and at every eighth of the rise: a reachable open surface for a floating
 copter, the water held by rock or a level edge, and no flyable air sealed off.
+
+## Baskets per level (2026-12-27)
+Every level gets a basket, 12 to 18 s in, near the pilot (420 x 240 px, on their screen); with nobody near a spot it waits, up to the
+last trip. A second follows 25 to 31 s later where the level's length (the last fare's time or 16 s a fare, from the first drop) is
+at least 90 s: levels 14, 18, 24, 25, 27-30, 34, 35 (10 of 35). Measured with the careful and the quick autopilot, three seeds each:
+the same counts, every drop landing on the pilot's screen (test in `test/baskets.test.ts`). Narrow pillar tops get a spot in their
+middle, and a spot counts as reachable when a copter reaches it from up to two basket widths aside (it still touches the basket):
+that is what gives the chimney of 06b and the learning level 01 a spot.
 
 ## Proposals (not built: they need new mechanics)
 

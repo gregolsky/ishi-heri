@@ -4,7 +4,7 @@ import { AfterRace, raceRows, raceTitle } from '../src/app/afterRace';
 import { pairBoxes } from '../src/app/debugRender';
 import { CONTROLS, describe as say, hitItem, itemRects, PILOT_NAMES, PILOTS, RACE_ITEMS, step, TITLE_ITEMS, type Action, type Screen } from '../src/app/menu';
 import { FAILED_ITEMS } from '../src/app/failed';
-import { BUTTONS } from '../src/app/workshop';
+import { NEXT_TILE } from '../src/app/workshop';
 import { textWidth } from '../src/app/pixelFont';
 import { PurseStore } from '../src/app/purse';
 import { TimesStore } from '../src/app/raceTimes';
@@ -108,8 +108,8 @@ describe('after a level, for two', () => {
     expect(r.s.levelIndex).toBe(1); expect([Object.keys(r.s.world.gear[0]!), Object.keys(r.s.world.gear[1]!)]).toEqual([[expect.any(String)], [expect.any(String)]]);
   });
   it('the workshop opens for each on what their own purse can buy', () => {
-    const r = rig(); r.b.set({ nuggets: 30, gear: {} }); r.clear([0, 0]); r.keys('Space', 'Enter'); expect(r.said).toHaveBeenLastCalledWith(expect.stringContaining('Fly on.'));
-    r.after.update(DEAF); r.keys('Space'); expect(r.said).toHaveBeenLastCalledWith(expect.stringMatching(/Fuwari: Workshop.*Light frame/));
+    const r = rig(); r.b.set({ nuggets: 30, gear: {} }); r.clear([0, 0]); r.keys('Space', 'Enter'); expect(r.said).toHaveBeenLastCalledWith(expect.stringContaining('Next level.'));
+    r.after.update(DEAF); r.keys('Space'); expect(r.said).toHaveBeenLastCalledWith(expect.stringMatching(/Fuwari: Workshop.*Reed snorkels/));
   });
   it('a failed level: both try again, or both leave', () => {
     const fail = () => { const r = rig(); r.s.world.done = true; r.s.world.failing = 1; r.s.world.stats.drowned = 99; r.s.world.mayLose = 0; r.after.update(0); return r; };
@@ -171,7 +171,7 @@ describe('two players: the longest names and numbers fit', () => {
     for (const l of [...agreed(FAILED_ITEMS), ...agreed(['Race again', 'Leave'])]) expect(textWidth(l, 3) + 96, l).toBeLessThan(592);
   });
   it('columns, workshop and pilot screen', () => {
-    expect(w2(longest)).toBeLessThan(80); expect(24 + textWidth(`Workshop: ${longest}`, 4)).toBeLessThan(526); expect(w2(`Done: ${longest} next`)).toBeLessThan(BUTTONS.fly.w - 6);
+    expect(w2(longest)).toBeLessThan(80); expect(58 + textWidth(`Workshop: ${longest}`, 4)).toBeLessThan(780); expect(16 + w2(`Next: ${longest}`)).toBeLessThan(NEXT_TILE.w - 40);
     expect(w2(`2 ${longest}: Enter when ready`)).toBeLessThan(460); for (const s of ['Space and Enter: to the workshop   Esc: leave', 'A time with added seconds is no best time']) expect(w2(s)).toBeLessThan(592);
     for (const lv of [...LEVELS, ...RACES]) { expect(w2(lv.name)).toBeLessThan(592); expect(textWidth(lv.name, 6), lv.name).toBeLessThan(960); }
   });

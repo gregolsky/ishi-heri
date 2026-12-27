@@ -63,7 +63,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   rectangle's width) fits the whole drawn copter (224 px, nose to tail) beside the waiting passenger's spot (50 px) with
   80 px to spare (default): at least 360 px, derived from tuning (`minPad` in level/validate.ts, a validator rule).
 - **Waiting spot.** Passengers wait at the right end of their pad, 14 px in (default), out of a centred copter's way.
-- **Knocked off.** A copter whose drawn body (224 px wide, centred on the mast) touches a waiting or boarding passenger's
+- **Pushed off.** A copter whose drawn body (224 px wide, centred on the mast) touches a waiting or boarding passenger's
   sprite (40 px) while flying, landing or sliding knocks them off in a short arc away from it. One standing still on the ground does not (default).
 - **Water.** Knocked into water, they tread water at the surface and drown after 12 s (default, `overboard.drown`; raised from 8 on 2026-12-22: autopilot rescues took up to 7.6 s), with
   warnings in a cloud over them: a sweat drop, then "!", then a flashing "!!" (steady with prefers-reduced-motion); the last 2 s they sink (drowning). Drowned: the fare is lost,
@@ -80,7 +80,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   clear of every such copter, walking and facing that way, and walks on once it is gone; a spot the copter does not touch is kept; under it, its take-off
   knocked them off however gently it rose (two autopilots on 06b and 18, 2026-12-25).
 - **Starts.** A copter just set down within 1 px of a passenger's floor, no faster than a parked one, knocks nobody; it used to on the first tick.
-- Host-run and synced like every passenger state. Stats: knocked off, fell, rescued from water, drowned.
+- Host-run and synced like every passenger state. Stats: pushed off, fell, rescued from water, drowned.
 - Art for now: a swimmer is their still cut at the water line, bobbing 1–2 px, with ripple pixels; the pose asks for a
   'swim' anim first, so a real swim animation only needs adding to the sprites.
 - **Biomes.** Five biomes, six levels each, in play order: plains (1–6), jungle (7–12), desert (13–18), winter (19–24),
@@ -205,18 +205,24 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   learn to land, allow one lost passenger (map property `mayLose`, user 2026-12-24): the larger of the two counts, so two
   players, with 8 or 10 passengers, may lose one there as before. Delivered after a rescue counts. The drowned and the
   fallen are lost; a rider dropped in a crash walks home and can still be delivered. Defaults: fares that never came out of a
-  flooded cave leave the total; once 85 % is out of reach the level ends 2.5 s later, with no nuggets, no level word and
+  flooded cave leave the total; once 85 % is out of reach the level ends 2.5 s later, with no nuggets, no level code and
   no workshop; "Level failed" shows delivered, total and needed, with Try again and Leave. The HUD says how many may still be lost.
   Co-op: the same share of the doubled passengers, the host decides, and a retry waits for both. When a guest leaves, their
   passengers still to come leave the total, but the losses allowed until then stay allowed: leaving never fails the level.
-- **Results** (`app/results.ts`), after a cleared level: pay breakdown and flying numbers, a column per pilot; time, average wait, knocked off, fell, dunked,
-  rescued, drowned, and how the lost were lost; one to three stones for the share of full fares earned (from 40 % and 70 %); the level word. Any key skips the count-up, then Enter or Space goes on; Esc asks "Leave?" and a second Esc leaves.
+- **Results** (`app/results.ts`), after a cleared level: pay breakdown and flying numbers, a column per pilot; time, average wait, pushed off, fell, fell in water,
+  rescued, drowned, and how the lost were lost; one to three stones for the share of full fares earned (from 40 % and 70 %); the level code. Any key skips the count-up, then Enter or Space goes on; Esc asks "Leave?" and a second Esc leaves.
   Leave asks once more everywhere (menu, failed level, after a race: "Leave? Enter again", or a second click); moving off it takes the question back, and a held key counts once.
 - **Drawing** (`app/layer.ts`): cards are painted once and kept, and the game behind them is not drawn: 4 ms a frame on the results
   and 7 ms in the workshop in headless Firefox (a level: 18 ms).
-- **Workshop** (`app/workshop.ts` logic, `workshopScene.ts` drawing): arrows move, Enter buys, X sells back at today's price
-  (default), Esc jumps to Fly on; while waiting for the other pilot it asks "Leave?", and a second Esc leaves; the mouse works too.
-  It opens on the first thing on the shelves the pilot can buy (a next stage too), or on Fly on when there is none.
+- **Workshop** (`app/workshop.ts` logic, `workshopScene.ts` drawing; the layout was chosen by the user, 2026-12-27): three coloured shelves
+  (`SHELVES`: Good host, Tough nut, Strong legs), the supplies behind their own button, and a green Next level button apart from all of it, the only green thing there.
+  Arrows move, off a shelf's edge into the next shelf, down to Supplies and Next level; only one thing is lit. Enter buys, X sells back at today's
+  price (default) at the second press. Esc: from the supplies back to the shelves, from the shelves to Next level; while waiting for the other pilot it asks "Leave?", and a second Esc leaves. Mouse, touch and gamepad reach the same things.
+  It opens on the first upgrade the pilot can buy (a next stage too), or on Next level when there is none; supplies are never pushed. A yellow mark on a shelf: something there can be bought.
+- **Demos** (`app/demos.ts`, `public/demos/`): a hand-made loop of 3 to 5.5 s for 17 of the 18 items (the lucky feather has none: its icon stays), without
+  and then with the item, flown by the pilot who is shopping. The files hold only the shot lists and the drawings the game does not have yet
+  (308 KB, about 165 KB to download); one pack for all, asked for when the first item is looked at, and nothing waits for it: until it is here, or if it fails, the icon shows.
+  Reduced motion: one still each. The shot lists and the drawings are built by `art/workshop-demos` (kept outside the repository).
 - **Upgrades** (`core/upgrades.ts`): one table entry each, with one effect on the pilot's own copy of the tuning (`tuningOf`; shared one-time items also reach `teamTuning`).
   To add one: an entry there and its icon in `app/gearArt.ts`.
 
@@ -238,13 +244,28 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   | Timer whistle (gear key) | everyone not on board loses no patience for 8 s; every 30 s | 52 |
   | Bone horn (gear key) | the pterodactyl keeps away for 8 s; every 40 s | 32 |
 
+- **Bonuses** (user, 2026-12-27: nothing is ever locked, a full shelf is a small reward; `SHELVES` in `core/upgrades.ts`, the same `apply` as an upgrade).
+  Every level of every upgrade on a shelf is a step. They follow from the gear owned, so nothing is saved: selling below the mark ends one, and gear bought before counts at once. None in a race.
+
+  | Shelf | Steps | Bonus (strengths are defaults) |
+  |---|---|---|
+  | Good host: cushions, snorkels, parachutes, whistle, hook, seat | 9 | at 3 a perfect ride tips 3 instead of 2; at 9 everyone waits 1.2x longer, for both pilots (the longer of the two counts, not both) |
+  | Tough nut: pontoons, bumpers, sling, horn, skids | 6 | at 3 back in the air 0.5 s after a crash instead of 1 s; at 6 one more crash per level is taken, like a bumper |
+  | Strong legs: frame, rudder, pouch, turbo | 7 | at 3 stamina comes back 1.2x as fast; at 7 about 9 % more top speed sideways (less drag; climbing, falling and landing are as before) |
+
+  A full shelf's badge hangs under the copter's tail, clear of every other item, seen by both players. An active item owned but not in use counts as a step and does nothing else:
+  `fitted` keeps it at level 0, and online it travels in an optional `spare` beside the gear (docs/PROTOCOL.md).
+  Supplies are no steps; one from a basket works on top of any bonus, and is never packed for the next level.
+  Simulated on all 35 levels with the same gear, without and with: tip bonus +6 % nuggets (good pilot +12 %), patience +10 % (+14 %), the other four about 0. No level needs one.
+  Bought in order of price, a normal pilot has a first bonus after level 7 (good: 5) and the last after 35 (24). With them the steps bought by levels 5, 10, 20 and 35 go
+  from 5, 10, 16, 21 to 5, 10, 16, 22 (good: 7, 13, 19, 22 to 7, 13, 20, 22), flying with what was bought. Checked: every level's rules (pads, passages, rescue, weather) with everything fitted, and the faster copter clears them all without a crash.
 - **Gear key** (its rules are defaults): Shift. The active items share it, one per level,
   chosen in the workshop (Enter on an owned one). A press with nothing to do (no pterodactyl about, nobody waiting) is not spent.
   The HUD shows the item, dim while it recovers. The rest of the second set always works. No level needs any of it.
   In co-op each machine keeps its own copter's cooldown and reports the press (`gearUsed`); the host applies the horn and the
   whistle for both, and both see the rings or the puffs. A peer may bring one active item at most.
-- **For the next level** (user, 2026-12-27; `SUPPLIES` in `core/upgrades.ts`, the same entry shape as `UPGRADES`; its own shelf,
-  up on the left, placed by `SHELF_AT` in `app/workshop.ts` so a later layout can move it). Cheap one-time items, one of each at most,
+- **Supplies** (user, 2026-12-27; `SUPPLIES` in `core/upgrades.ts`, the same entry shape as `UPGRADES`; behind the workshop's Supplies button,
+  which shows what is packed). Cheap items used once, one of each at most,
   returned before flying for the full price. Strengths are defaults, chosen so each one shows but no level needs it:
 
   | Item | Effect, for one level | Price | Whose |
@@ -254,10 +275,10 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   | Lucky feather | one more passenger may be lost, on top of the 85 % rule or a level's own `mayLose` | 5 (8 until the user lowered it, 2026-12-27) | both pilots; two feathers are one |
 
   Used up when a level is cleared, only the ones it was flown with; a failed level keeps them for the retry. A race neither uses nor
-  spends them (`allowed` strips all gear there). Leaving half-way, reloading, a level word or a new game keep them in the purse until
+  spends them (`allowed` strips all gear there). Leaving half-way, reloading, a level code or a new game keep them in the purse until
   a level is cleared, so nobody pays twice or keeps one for ever; saves keep them in `gear` (older saves have none and load as before).
-  The HUD shows the ones at work as small marks after the parachute leaves. A guest who leaves with a feather: the allowance it gave
-  stays, like other losses; a feather still in the level is not counted twice.
+  The HUD shows the ones at work as small marks after the parachute leaves. A guest who leaves with a feather: it passes to the
+  host for this level, so it counts once however often they come back.
   Online they travel beside the gear, in an optional `kit` (hello, ready, snapshot), never in it: a build of protocol 6 from before
   them refuses a whole message with an unknown id but ignores an unknown field. A guest's items work only once the host's snapshot
   lists them, so with an older host they do nothing and are not used up; an older guest of a newer host does not see the host's
@@ -288,10 +309,53 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **Saving** (default): nuggets, upgrades and the active item in use (optional, so older saves load) in localStorage, versioned. Invalid nuggets count as 0, an upgrade the game no longer has is
   dropped (a level it no longer has becomes the highest), the rest is kept; another version is a fresh start. The save is
   read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The furthest level reached is saved too (`progress.ts`, `ugh2.progress`; two pilots at one computer share it): the next level once one is cleared, never lower, and the last one stays after Caldera; so is the last level played (see The menu).
-- **Replays pay**: replaying a finished level in a later visit (by its level word) pays its nuggets again, on purpose.
+- **Replays pay**: replaying a finished level in a later visit (by its level code) pays its nuggets again, on purpose.
 - **Co-op** (default): each pilot has their own purse and upgrades. Both visit the workshop at once; the next level starts when
   both are ready, or when the guest leaves. If the host leaves, the guest is told and goes back to the title. A peer's upgrades
   are accepted only with known ids and existing levels; that they were paid for is not checked.
+
+## Falling baskets, 2026-12-27 (src/core/baskets.ts, src/level/drops.ts, src/app/basketArt.ts; "default" marks a number open to tuning)
+- **What**: one or two a level (none in races). A pterodactyl rider crosses the background, always left to right, at a steady
+  120 px/s (default; a big, heavy animal), lets go of a basket over where it will land, waves and flies on. The basket falls hazed behind the rock for
+  a moment, opens its leaf in front of everything, drifts down at 85 px/s, and lies 15 s (default; afloat on water it bobs), blinking
+  its last 3 s. A pilot catches it by flying into it, in the air, on the ground or afloat; first there keeps it.
+- **The carrier is scenery**: nothing touches it and it touches nothing. Its place is worked out from the basket alone (where,
+  when it lets go, the fixed speed), so a guest draws it from the snapshot. Its let-go frames end with the basket where the falling
+  basket starts. First seen on the screen before the drop, it starts off the left edge instead and makes up the way by the drop
+  (faster the more zoomed out, so about as fast on the screen); once its basket is gone it flies on until off the right. Drawn between the painted sky and the rock (`behind`
+  in `terrainLayer.drawBelow`): behind back walls, rock, copters and the display. It flies at the top of the open air over the
+  landing spot, at most 280 px above it; under a roof lower than 150 px it flies higher, behind the rock, and the basket falls past
+  the platform: see-through while in rock, where it cannot be caught, and it goes on down, never resting in rock. In a cave or
+  chimney where rock hides the sky the carrier is hidden too; the basket then simply comes down from above (its leaf opens in
+  front of the rock), with the carrier seen wherever the sky shows.
+- **Where**: `dropSpots` (once per level): every 30 px along rock tops and water surfaces with room for the basket and a copter over
+  it; never on or by a pad, under water, or under where rising water ends; only where a copter can fly from the start (the
+  validator's flight grid; a copter up to two basket widths aside still touches it); a pillar too narrow for the 30 px steps gets its
+  middle. A drop goes near a living pilot (420 x 240 px, default, so it lands on their screen), the pilots taken in a seeded turn so
+  neither is always the one; with nobody near a spot it waits, up to the last trip.
+- **When**: the first 12 to 18 s in (default); a second 25 to 31 s later where the level's length (the last fare's time or 16 s a
+  fare) leaves 90 s from the first: 10 of 35 levels (docs/LEVELS-v2.md has the measured counts). Never on the last trip (the rest of the plan is dropped). Seeded by the level's name on its own stream: no other random sequence changes.
+- **What is in it** (odds in 100, default): nuggets 33 (4-8), fruit 27 (stamina full), honey cake 10, drum song 7, lucky feather 3
+  (each working at once for the rest of the level, used up with it like a bought one), bees 10 (push the copter about for 3 s, never
+  hurt it), mushroom 10 (left and right swapped for 10 s). The basket never shows what is inside; the catch shows it in a cloud over
+  the pilot. Not wasted: an item already working for that pilot, or a prank while another is on, is nuggets instead.
+- **Pranks**: none on the learning levels (`mayLose`: 1-3) nor with rising water (chimneys, closing caves: no place to lose control);
+  there a prank's share is nuggets. A crash and the level's end stop the mushroom. The swap is done to the pilot's `PilotInput`
+  where the copter is flown (`pranked` in `flyCopters`), so keys, pad and touch swap alike, and once (the host never flies the
+  guest's copter). Bees nudge the copter's speed (`buzz`), no stamina cost.
+- **Money**: nuggets found go with the level's pay, as "From baskets" on the results when there are any (`afterLevel.earned`; a failed level pays nothing). All the nugget baskets of all
+  35 levels hold about 8% of a normal pilot's pay (test: at most 10%).
+- **Shown**: the swap sign (its bar showing the time left) and the prize go through the cloud placement, clear of flags, stop numbers
+  and faces; stars round the pilot (larger in the zoomed-out view of two). On touch, Left and Right turn violet, each keeping its
+  arrow, with the swap sign once above them. Reduced motion: stars still, bees at half speed, a steady fade instead of blinking, the
+  prize does not rise. A screen reader hears what was caught, that left and right are swapped, and when they are back. Catch sound:
+  the workshop's buy sound.
+- **Online**: the host decides drops, contents and catches; a guest has no message for a basket. The snapshot carries `baskets`
+  (optional) and a `basketCaught` event, only to a guest whose `hello` says `baskets: true`; with an older guest there are none while
+  it is in the game (see PROTOCOL.md).
+- **Art**: `art/baskets` (frames, anchors, times and the carrier's basket point in `frames.json` and `rider.json`), packed by
+  `node tools/build-baskets.mjs` into `public/sprites/baskets.webp` (lossless; about 105 KB) and `.json` (7 KB), loaded only for levels (not races).
+  Stage lengths come from the data, so new art needs no code.
 
 ## Two pilots on one computer (src/core/pair.ts, src/app/camera.ts followPair, src/app/pairCanvas.ts)
 - **One picture, never split**: it holds both copters, from full size down to what the level needs, shrinking quickly and
@@ -337,14 +401,17 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   Up/Down or a tap where the pilot is chosen changes it for the wooden one. Online each player sees only their own.
 
 ## The menu (src/app/menu.ts: a state machine; titleScene.ts draws, main.ts carries out)
-- Title: Continue (only with a saved level) · Play alone · Online co-op (Invite a friend, Join with a code) · Two players, one computer (not on touch) · Race · Settings.
+- Title: Continue (only with a saved level) · Play alone · Online co-op (Invite a friend, Join with a room code) · Two players, one computer (not on touch) · Race · Settings.
   One item on a screen is the usual choice: a plate, the largest there. Esc goes one step back, to the item that led there.
   **Continue** (user, 2026-12-27) is chosen on opening and flies at once: alone, at the last level played, with the pilot who last
-  flew as the only pilot at this computer (alone or online), no pilot screen. The game does not remember whether two played here,
-  so two at one computer resume through Two players, one computer, whose start screen has the same Continue. An invite link still
-  opens the join screen.
+  flew as the only pilot at this computer (alone or online), no pilot screen. If the last level was played two at one computer
+  (the save's `two` and `pair`, both pilots in their places; checked on reading like the rest; older saves have neither and continue
+  alone), its small line adds "2 players" and one press opens the two-player screen at that level with both pilots chosen: each
+  presses their own stone key or pad button to be ready, as ever; Back returns to the title on Continue. Alone does not forget the
+  pair's pilots and the other way round, so Two players, one computer also starts with last time's two. On a touch screen, which has
+  no two-player item, Continue flies alone with the solo pilot (`resumeFor`). An invite link still opens the join screen.
 - **Where to start** is one screen (`start`) for alone, host and two here: Continue (the last level played, chosen already),
-  Furthest (only when the furthest reached is higher, so a replay never hides it), Start anew, Enter a level word. The level travels
+  Highest level (only when the furthest reached is higher, so a replay never hides it), New game, Enter a level code. The level travels
   with the screens (`Flight`) to the game. `?level=N` offers level N as Continue.
 - **Last played** (`progress.ts`, the same `ugh2.progress` object, fields `last` and `pilot` beside `reached`): starting any level
   of the game saves it (a race never), clearing one saves the next. Older saves without `last` continue at the furthest. Like the
@@ -355,7 +422,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   Share: `navigator.share` on touch, else the clipboard, else the link in a box to copy. It needs a real tap or key press.
 - A page back after 5 s or more out of sight calls the introduction servers anew (`onReturn` in trystero.ts): a phone lets their
   lines die without telling. A friend who came in meanwhile reads "No word from the other pilot..." and starts with the host.
-- A level word typed as a room code, or the other way round, is told where it belongs.
+- A level code typed as a room code, or the other way round, is told where it belongs.
 
 ## Not now
 The title menu shows the most scenic level panning slowly over dusk sky bands; public/sprites/title-bg.png, if present, replaces the bands (rerun npm run build:sprites).

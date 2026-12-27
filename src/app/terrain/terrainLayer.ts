@@ -29,8 +29,9 @@ export class TerrainLayer {
   /**
    * Backdrop and terrain for one frame; leaves `g` holding the terrain, ready for the sprites.
    * `waterTops[i]`: water body i's surface y now, for rising water (default: its rect top); drawAbove draws the water.
+   * `behind`: drawn in front of the painted sky but behind every rock, back walls too (the baskets' carrier).
    */
-  drawBelow(g: CanvasRenderingContext2D, w: World, mapFile: string, view: View, dt: number, events: GameEvent[], waterTops?: readonly number[]) {
+  drawBelow(g: CanvasRenderingContext2D, w: World, mapFile: string, view: View, dt: number, events: GameEvent[], waterTops?: readonly number[], behind?: (g: CanvasRenderingContext2D) => void) {
     const { back, png } = terrainFiles(mapFile), W = g.canvas.width, H = g.canvas.height;
     this.back.imageSmoothingEnabled = false;
     // the backdrop is far away: it scrolls with the middle of the view, but its size stays
@@ -39,6 +40,7 @@ export class TerrainLayer {
     if (view.z === undefined) g.clearRect(0, 0, W, H); else { g.save(); g.resetTransform(); g.clearRect(0, 0, W, H); g.restore(); }
     this.wet = null;
     const used = view.z !== undefined; // two pilots' canvas is big: only used tiles, not the empty air
+    behind?.(g);
     // back walls and cave heaps, then most of the water's body and its fish, then the rock in front of the water
     if (back) this.images.draw(g, back, view, w.level.width, used);
     for (const e of events) this.splashFor(w, e);

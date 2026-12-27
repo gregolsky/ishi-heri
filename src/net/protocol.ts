@@ -1,12 +1,14 @@
 import type { Copter } from '../core/copter';
 import type { GameEvent } from '../core/events';
+import { BASKET_STATES, PRIZES } from '../core/baskets';
 import { PILOT_STAT_KEYS } from '../core/stats';
-import { isGear, isSupply, lasting, SUPPLIES, suppliesOf, withSupplies, type Gear } from '../core/upgrades';
+import { isActive, isGear, isSupply, lasting, spareOf, suppliesOf, withSpare, withSupplies, type Gear } from '../core/upgrades';
 import { PASSENGER_STATES, type Fruit, type Passenger, type Ptero, type Stone, type World } from '../core/world';
 
 /**
  * The number of this protocol, in `hello` and `welcome`. Raise it with any change to a message, a shared field, an event or
  * an upgrade: builds with different numbers tell their players so instead of dropping each other's messages in silence.
+ * Baskets and the workshop's bonuses kept it on purpose (docs/PROTOCOL.md).
  */
 export const PROTOCOL = 6;
 
@@ -18,16 +20,24 @@ export type Snapshot = Pick<World, (typeof SHARED_FIELDS)[number]> & {
   /** Seconds left of the level's title card: the guest's copter waits on it too. */
   intro: number;
   events: GameEvent[];
+  /** The falling baskets, only to a guest that said it knows them (hello `baskets`): an older build would not know their events. */
+  baskets?: World['baskets'];
   /** Each pilot's one-time items in this level, apart from `gear` (which a build without them would refuse). */
   kit?: Record<number, string[]>;
+  /** Each pilot's active items owned but not in use, apart from `gear` for the same reason: they count for the bonuses. */
+  spare?: Record<number, string[]>;
 };
 
 /**
- * One-time items travel beside the gear, in an optional `kit`, never in it: a build of the same protocol from before them
- * would refuse a whole message with an id it does not know, and it simply ignores a field it does not know.
+ * One-time items (`kit`) and active items not in use (`spare`) travel beside the gear, in optional fields, never in it: a build of
+ * the same protocol from before them would refuse a whole message with an id or a level it does not know, and it simply ignores a field it does not know.
  */
-export const wireGear = (gear: Gear): { gear: Gear; kit?: string[] } => { const kit = suppliesOf(gear); return { gear: lasting(gear), ...(kit.length ? { kit } : {}) }; };
-export const fromWire = (m: { gear: Gear; kit?: string[] }): Gear => withSupplies(m.gear, m.kit);
+export interface WireGear { gear: Gear; kit?: string[]; spare?: string[] }
+export const wireGear = (gear: Gear): WireGear => {
+  const kit = suppliesOf(gear), spare = spareOf(gear);
+  return { gear: Object.fromEntries(Object.entries(lasting(gear)).filter(([, n]) => n)), ...(kit.length ? { kit } : {}), ...(spare.length ? { spare } : {}) };
+};
+export const fromWire = (m: WireGear): Gear => withSupplies(withSpare(m.gear, m.spare), m.kit);
 
 /** The copter fields a guest reports; the host owns the rest (load). */
 export const FLIGHT_FIELDS = ['x', 'y', 'vx', 'vy', 'ang', 'stamina', 'ground', 'dead', 'hurt', 'crashes', 'unwind', 'soak', 'plates', 'pouch', 'wait', 'passed', 'finish'] as const;
@@ -43,7 +53,7 @@ export const MAX_EVENTS = 64;
 // `level` on a guest's message is the level it was sent in, so one still on its way when the next level starts is ignored.
 export type Message =
   /** `gear`: the guest's upgrades; `back`: said again after a silence, so it takes the seat only if it is free. */
-  | { t: 'hello'; v: number; pilot: string; gear: Gear; kit?: string[]; back?: boolean }
+  | { t: 'hello'; v: number; pilot: string; back?: boolean; baskets?: true } & WireGear
   | { t: 'welcome'; v: number; id: number; level: number }
   /** Never sent: what `decode` makes of a hello or welcome with another number, or none. */
   | { t: 'otherVersion' }
@@ -51,7 +61,7 @@ export type Message =
   /** The guest pressed the stone key, leaning -1, 0 or 1 (a lean throws). */
   | { t: 'drop'; level: number; dir: -1 | 0 | 1 }
   /** The guest is done in the workshop, and flies on with these upgrades. */
-  | { t: 'ready'; level: number; gear: Gear; kit?: string[] }
+  | { t: 'ready'; level: number } & WireGear
   /** The guest has the level's pictures: the host's title card may run. */
   | { t: 'loaded'; level: number }
   | { t: 'snap'; s: Snapshot };
@@ -68,8 +78,11 @@ const str = (max: number): Check => v => typeof v === 'string' && v.length <= ma
 const nullable = (c: Check): Check => v => v === null || c(v);
 const optional = (c: Check): Check => v => v === undefined || c(v);
 const arrayOf = (c: Check, max: number): Check => v => Array.isArray(v) && v.length <= max && v.every(c);
-/** Known one-time items, each once. */
-const kitList: Check = v => arrayOf(id => typeof id === 'string' && isSupply(id), SUPPLIES.length)(v) && new Set(v as string[]).size === (v as string[]).length;
+/** Known ids of one kind, each once. */
+const idList = (ok: (id: string) => boolean): Check => v => arrayOf(id => typeof id === 'string' && ok(id), 8)(v) && new Set(v as string[]).size === (v as string[]).length;
+const kitList = idList(isSupply), spareList = idList(isActive);
+/** One such list a pilot. */
+const byPilot = (c: Check): Check => optional(v => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).length <= 4 && Object.values(v).every(c));
 const shape = (fields: Record<string, Check>): Check => v =>
   typeof v === 'object' && v !== null && Object.entries(fields).every(([k, c]) => c((v as Record<string, unknown>)[k]));
 const oneOf = (...vals: unknown[]): Check => v => vals.includes(v);
@@ -99,6 +112,7 @@ const EVENT_CHECKS: Record<GameEvent['type'], Check> = {
   passengerDrowned: shape({ passenger: num }),
   passengerFell: shape({ passenger: num, weight, x: num, y: num }),
   pteroHit: shape({ copter: num, dir: oneOf(1, -1) }),
+  basketCaught: shape({ copter: num, prize: oneOf(...PRIZES) }),
   pteroKnockedOut: () => true, stoneSunk: () => true, fruitFell: () => true, levelClear: () => true, levelFailed: () => true,
 };
 const event: Check = v => {
@@ -108,17 +122,24 @@ const event: Check = v => {
 const pilotStats = shape({ id: num, ...Object.fromEntries(PILOT_STAT_KEYS.map(k => [k, num])) });
 const stats = shape({ time: num, impatient: num, waited: num, knocked: num, rescued: num, drowned: num, fell: num, floated: whole, pilots: arrayOf(pilotStats, 4), dropper: nullable(num) });
 const guestEvent = shape({ type: oneOf(...GUEST_EVENTS), copter: num });
+const prize = oneOf(...PRIZES);
+const fewOf = (c: Check): Check => v => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= 4 && Object.keys(v).every(k => /^-?\d$/.test(k)) && Object.values(v).every(c);
+const baskets = shape({
+  plan: arrayOf(shape({ at: num, prize }), 4), n: whole,
+  basket: nullable(shape({ n: whole, x: num, landY: num, water: bool, carrierY: num, dropT: num, y: num, state: oneOf(...BASKET_STATES), since: num, prize })),
+  found: fewOf(v => whole(v) && (v as number) <= 100), pranks: fewOf(shape({ bees: num, mixed: num })),
+});
 const snapshot = shape({
   gear: v => typeof v === 'object' && v !== null && Object.values(v).length <= 4 && Object.values(v).every(isGear),
-  kit: optional(v => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).length <= 4 && Object.values(v).every(kitList)),
+  kit: byPilot(kitList), spare: byPilot(spareList),
   t: num, level: whole, intro: range(0, 5), score: num, delivered: num, done: bool, failing: seconds, nextFare: num, skipped: whole, mayLose: whole, stats,
   copters: arrayOf(copter, 4), passengers: arrayOf(passenger, 32),
-  stone: nullable(stone), fruit: nullable(fruit), ptero: nullable(ptero), events: arrayOf(event, MAX_EVENTS),
+  stone: nullable(stone), fruit: nullable(fruit), ptero: nullable(ptero), events: arrayOf(event, MAX_EVENTS), baskets: optional(baskets),
 });
 
 const messages: Record<Exclude<Message['t'], 'otherVersion'>, Check> = {
-  hello: shape({ pilot: str(40), gear: isGear, kit: optional(kitList), back: optional(bool) }),
-  ready: shape({ level: num, gear: isGear, kit: optional(kitList) }),
+  hello: shape({ pilot: str(40), gear: isGear, kit: optional(kitList), spare: optional(spareList), back: optional(bool), baskets: optional(oneOf(true)) }),
+  ready: shape({ level: num, gear: isGear, kit: optional(kitList), spare: optional(spareList) }),
   welcome: shape({ id: oneOf(1), level: whole }),
   flight: shape({ level: num, c: flight, ev: optional(arrayOf(guestEvent, 8)) }),
   loaded: shape({ level: num }),
@@ -158,12 +179,13 @@ export const sharedOf = (w: Pick<World, (typeof SHARED_FIELDS)[number]>) =>
 export const isGuestEvent = (e: GameEvent): e is GuestEvent & GameEvent => (GUEST_EVENTS as readonly string[]).includes(e.type);
 
 export function snapshotOf(w: World, level: number, intro: number, events: GameEvent[]): Snapshot {
-  const ids = Object.keys(w.gear).map(Number), kit = Object.fromEntries(ids.flatMap(id => (k => k.length ? [[id, k]] : [])(suppliesOf(w.gear[id]!))));
-  const gear = Object.fromEntries(ids.map(id => [id, lasting(w.gear[id]!)]));
-  return structuredClone({ ...sharedOf(w), gear, ...(Object.keys(kit).length ? { kit } : {}), level, intro, events });
+  const wires = Object.entries(w.gear).map(([id, g]) => [id, wireGear(g)] as const);
+  /** One part of it a pilot; missing where nobody has any. */
+  const part = (k: 'kit' | 'spare') => { const has = wires.filter(([, m]) => m[k]); return has.length ? { [k]: Object.fromEntries(has.map(([id, m]) => [id, m[k]])) } : {}; };
+  return structuredClone({ ...sharedOf(w), gear: Object.fromEntries(wires.map(([id, m]) => [id, m.gear])), ...part('kit'), ...part('spare'), ...(w.baskets ? { baskets: w.baskets } : {}), level, intro, events });
 }
-/** The snapshot's gear with each pilot's one-time items back in it. */
-export const gearOf = (s: Pick<Snapshot, 'gear' | 'kit'>): Record<number, Gear> =>
-  Object.fromEntries(Object.entries(s.gear).map(([id, g]) => [id, withSupplies(g, s.kit?.[Number(id)])]));
+/** The snapshot's gear with what travels beside it back in it. */
+export const gearOf = (s: Pick<Snapshot, 'gear' | 'kit' | 'spare'>): Record<number, Gear> =>
+  Object.fromEntries(Object.entries(s.gear).map(([id, gear]) => [id, fromWire({ gear, kit: s.kit?.[Number(id)], spare: s.spare?.[Number(id)] })]));
 
 export type { Fruit, Passenger, Ptero, Stone };

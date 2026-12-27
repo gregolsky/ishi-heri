@@ -7,10 +7,10 @@ const TAIL = 10, MARGIN = 4;
 
 /**
  * Where bubbles go: above each speaker's head (ax, ay = the top of the head), a little to `side`, kept on screen, off
- * each other and off the `avoid` boxes (the anime marks, the HUD), and never over a face: near the top edge they move
+ * each other and off the `avoid` boxes (the anime marks, the HUD) and an item's own, and never over a face: near the top edge they move
  * beside the head instead. A speaker off the screen has theirs at the edge, the way to them. Earlier items win their spot.
  */
-export function placeBubbles(items: readonly { ax: number; ay: number; w: number; h: number; side?: -1 | 1 }[], view: Rect, avoid: readonly Rect[] = []): Rect[] {
+export function placeBubbles(items: readonly { ax: number; ay: number; w: number; h: number; side?: -1 | 1; avoid?: readonly Rect[] }[], view: Rect, avoid: readonly Rect[] = []): Rect[] {
   const placed: Rect[] = [];
   const clampX = (x: number, w: number) => Math.max(view.x + MARGIN, Math.min(view.x + view.w - MARGIN - w, x));
   const clampY = (y: number, h: number) => Math.max(view.y + MARGIN, Math.min(view.y + view.h - MARGIN - h, y));
@@ -20,7 +20,7 @@ export function placeBubbles(items: readonly { ax: number; ay: number; w: number
       cands.push({ x: clampX(it.ax + dx - it.w / 2, it.w), y: clampY(it.ay - TAIL - it.h - up * (it.h + 2), it.h), w: it.w, h: it.h });
     // beside the head, for a speaker near the top of the screen
     for (const s of [side, -side]) cands.push({ x: clampX(s < 0 ? it.ax - 22 - it.w : it.ax + 22, it.w), y: clampY(it.ay - it.h / 2, it.h), w: it.w, h: it.h });
-    const taken = [{ x: it.ax - 14, y: it.ay, w: 28, h: 30 }, ...placed, ...avoid]; // their face first
+    const taken = [{ x: it.ax - 14, y: it.ay, w: 28, h: 30 }, ...placed, ...avoid, ...(it.avoid ?? [])]; // their face first; `it.avoid`: more for this one
     const free = (b: Rect) => !taken.some(o => overlaps(b, o));
     placed.push(cands.find(free) ?? nearestFree(cands[0]!, taken, clampX, clampY, free));
   }

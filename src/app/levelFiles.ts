@@ -1,5 +1,6 @@
 import type { Level } from '../core/level';
 import { backdropFile } from './backdrop';
+import { basketFiles } from './basketArt';
 import { decorFiles } from './decorLayer';
 import type { Files, State } from './files';
 import { spriteFiles } from './sprites';
@@ -8,7 +9,7 @@ import { imageParts, terrainFiles } from './terrain/key';
 /** Every picture a level or course draws besides the sprites. */
 export function levelFiles(level: Level, mapFile: string): string[] {
   const { back, png, fringe } = terrainFiles(mapFile);
-  return [backdropFile(level.biome), ...[back, png, fringe].flatMap(f => f ? imageParts(f, level.width).map(p => p.url) : []), ...decorFiles(level)];
+  return [backdropFile(level.biome), ...[back, png, fringe].flatMap(f => f ? imageParts(f, level.width).map(p => p.url) : []), ...decorFiles(level), ...basketFiles(level)];
 }
 
 /** Has the pictures of the level on screen and of the one that comes next, and no others: decoded, all levels and courses would take about 1.4 GB. */

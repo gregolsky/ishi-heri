@@ -19,7 +19,7 @@ import { spoken, using } from '../src/app/using';
 import { PurseStore } from '../src/app/purse';
 import { COUNT_UP, RESULT_TILES } from '../src/app/results';
 import { HostSession } from '../src/net/session';
-import { BUTTONS, buttons, SHOP_WAIT, OPEN_SHOP, describeShop, shopHit, slotRect } from '../src/app/workshop';
+import { buySell, describeShop, NEXT_TILE, OPEN_SHOP, SHOP_WAIT } from '../src/app/workshop';
 import { LEVELS } from '../src/level/levels';
 import { RACES } from '../src/level/races';
 import { T } from './helpers';
@@ -155,10 +155,10 @@ describe('menus by finger', () => {
     for (const solo of [true, false]) menuItems(solo).forEach((_, i) => { let n = 0; for (let x = 0; x < 960; x += 8) for (let y = 0; y < 540; y += 8) if (pauseHit(x, y, solo) === i) n++; expect(n * 64 * Z * Z).toBeGreaterThan(48 * 48 * 2); });
     expect(itemAt(['Try again', 'Leave'], 300, 290)).toBe(0); expect(itemAt(['Try again', 'Leave'], 660, 290)).toBe(1); expect(itemAt(['Try again', 'Leave'], 480, 200)).toBeNull();
   });
-  it('workshop: larger buttons, and a slot\'s own shelf counts', () => {
-    for (const b of ['buy', 'sell', 'fly'] as const) { const r = buttons()[b]; expect(shopHit(r.x + 3, r.y + 3)).toEqual({ button: b }); expect(r.h).toBeGreaterThan(60); }
-    const s = slotRect(1, 1); expect(shopHit(s.x + 40, s.y + s.h + 12)).toEqual(shopHit(s.x + 40, s.y + 10));
-    using.touch = false; expect(buttons()).toBe(BUTTONS); expect(shopHit(s.x + 40, s.y + s.h + 12)).toBeNull();
+  it('workshop: larger buttons, side by side when there is something to sell', () => {
+    for (const r of Object.values(buySell(true))) expect(Math.min(r!.w, r!.h)).toBeGreaterThanOrEqual(60);
+    expect(buySell(false).buy.w).toBeGreaterThan(200);
+    using.touch = false; expect(buySell(true).buy.h).toBeLessThan(40);
   });
 });
 
@@ -178,7 +178,7 @@ describe('after a level', () => {
     const b = setup(); b.tap(RESULT_TILES.on); expect(b.said.at(-1)).toContain('Workshop');
   });
   it('waiting for the other pilot, only the line that says so leaves', () => {
-    const { after, tap, quits } = setup(); tap(RESULT_TILES.on); after.update(DEAF); tap(buttons().fly);
+    const { after, tap, quits } = setup(); tap(RESULT_TILES.on); after.update(DEAF); tap(NEXT_TILE);
     after.click(300, 100); after.click(300, 100); expect(quits()).toBe(0);
     tap(SHOP_WAIT); expect(quits()).toBe(0); tap(SHOP_WAIT); expect(quits()).toBe(1);
   });

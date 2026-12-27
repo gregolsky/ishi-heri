@@ -1,4 +1,4 @@
-/** What a file becomes: a picture (.png), decoded and ready to draw, or data (.json). */
+/** What a file becomes: a picture (.png or .webp), decoded and ready to draw, or data (.json). */
 export type Loaded = ImageBitmap | object;
 /** `failed`: one cannot be had and none is still on its way; `progress`: the share of the bytes that are here, 0 to 1. */
 export interface State { ready: boolean; failed: boolean; progress: number }

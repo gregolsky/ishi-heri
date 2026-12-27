@@ -103,7 +103,7 @@ describe('the pictures of this map and the next', () => {
     quiet.mockRestore();
   });
   it('every file a map names is there', () => {
-    const there = Object.keys(import.meta.glob('../public/{terrain,backgrounds,sprites}/*.png')).map(f => f.replace('../public', '.'));
+    const there = Object.keys(import.meta.glob('../public/{terrain,backgrounds,sprites}/*.{png,webp,json}')).map(f => f.replace('../public', '.'));
     [...LEVELS, ...RACES].forEach((l, i) => { for (const f of levelFiles(l, [...LEVEL_FILES, ...RACE_FILES][i]!)) expect(there, l.name).toContain(f); });
   });
 });

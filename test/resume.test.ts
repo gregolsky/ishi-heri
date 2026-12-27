@@ -55,9 +55,9 @@ describe('Continue on the title', () => {
 describe('Play alone: Continue, and the furthest when it is higher', () => {
   const resume: Resume = { level: 3, pilot: 'hero-b' };
   it('two lines when a replay is behind the furthest, one when they are the same', () => {
-    expect(startItems(20, 3).map(i => i.label)).toEqual(['Continue: level 4', 'Furthest: level 21', 'Start anew', 'Enter a level word']);
-    expect(startItems(20, 20).map(i => i.label)).toEqual(['Continue: level 21', 'Start anew', 'Enter a level word']);
-    expect(startItems(0, null).map(i => i.label)).toEqual(['Start', 'Enter a level word']);
+    expect(startItems(20, 3).map(i => i.label)).toEqual(['Continue: level 4', 'Highest level: 21', 'New game', 'Enter a level code']);
+    expect(startItems(20, 20).map(i => i.label)).toEqual(['Continue: level 21', 'New game', 'Enter a level code']);
+    expect(startItems(0, null).map(i => i.label)).toEqual(['Start', 'Enter a level code']);
   });
   it('each goes to its level, and back from the pilots lands on it again; two at one computer resume the same way', () => {
     expect(step(step(titleFor(resume), 'down', undefined, true, 20, resume).screen, 'ok', undefined, true, 20, resume).screen).toEqual({ s: 'start', mode: 'solo', cursor: 0, reached: 20, last: 3 });
@@ -70,7 +70,7 @@ describe('Play alone: Continue, and the furthest when it is higher', () => {
       }
     }
   });
-  it('a screen reader hears the furthest line too', () => expect(say({ s: 'start', mode: 'solo', cursor: 1, reached: 20, last: 3 })).toContain(`Furthest: level 21, 2 of 4. ${LEVELS[20]!.name}.`));
+  it('a screen reader hears the furthest line too', () => expect(say({ s: 'start', mode: 'solo', cursor: 1, reached: 20, last: 3 })).toContain(`Highest level: 21, 2 of 4. ${LEVELS[20]!.name}.`));
 });
 
 describe('on a phone', () => {
@@ -82,5 +82,58 @@ describe('on a phone', () => {
       expect(new Set(rects.map(r => r.x)).size).toBe(2);
       rects.forEach((r, i) => { const lines = inTwo(subs[i]!, r.w - 16); expect(lines.length).toBeLessThanOrEqual(2); for (const l of lines) expect(textWidth(l, 2), l).toBeLessThanOrEqual(r.w - 16); });
     } finally { using.touch = false; }
+  });
+});
+
+// user, 2026-12-27: "lets allow to continue 2 player local co-op too"
+describe('Continue two at one computer', () => {
+  const pair = ['hero-c', 'heroine-b'] as const, two: Resume = { level: 11, pilot: 'hero-b', pair, two: true };
+  const run = (sc: Screen, r: Resume | undefined, ...as: Action[]) => as.reduce<ReturnType<typeof step>>((x, a) => step(x.screen, a, () => 'ABC234', true, 20, r), { screen: sc });
+  it('the save remembers how the last level was played: alone, or two with both pilots in their places; each way keeps the other\'s pilots', () => {
+    const b = box(), p = new Progress(b.storage);
+    expect([p.two, p.pair]).toEqual([false, undefined]);
+    p.played(4, pair); expect([p.last, p.two, p.pair, p.pilot]).toEqual([4, true, pair, PILOTS[0]]);
+    p.played(5, 'heroine-c'); expect([p.last, p.two, p.pair, p.pilot]).toEqual([5, false, pair, 'heroine-c']); // alone does not forget the pair
+    p.played(6, ['heroine-c', 'hero-b']); expect([p.two, p.pair, p.pilot]).toEqual([true, ['heroine-c', 'hero-b'], 'heroine-c']);
+    p.played(7); expect([p.last, p.two]).toEqual([7, false]); // online: as before, no pair
+    expect(new Progress(b.storage).pair).toEqual(['heroine-c', 'hero-b']);
+    p.cleared(7); expect(p.two).toBe(false);
+  });
+  it('older saves continue alone; a broken pair is ignored', () => {
+    expect(new Progress(box('{"v":1,"reached":3,"last":2,"pilot":"hero-c"}').storage).two).toBe(false);
+    for (const bad of ['"x"', '["hero-c"]', '["hero-c","hero-c"]', '["hero-c","nobody"]', '["hero-c",3]', '{"0":"hero-c","1":"hero-b"}', 'null']) {
+      const p = new Progress(box(`{"v":1,"last":2,"two":true,"pair":${bad}}`).storage);
+      expect([p.two, p.pair], bad).toEqual([false, undefined]);
+    }
+    expect(new Progress(box('{"v":1,"last":2,"two":"yes","pair":["hero-c","hero-b"]}').storage).two).toBe(false);
+    const p = new Progress(box().storage); p.played(2, ['hero-c', 'nobody'] as unknown as readonly [string, string]); expect([p.two, p.pair]).toEqual([false, undefined]);
+  });
+  it('the title says so in the small line, and it is spoken', () => {
+    const sc = titleFor(two);
+    expect(itemLabels(sc)[0]).toBe('Continue: level 12');
+    expect(itemSubs(sc)[0]).toBe(`${LEVELS[11]!.name}, 2 players`);
+    expect(say(sc)).toContain(`Continue: level 12, ${LEVELS[11]!.name}, 2 players, 1 of 6.`);
+  });
+  it('one press opens the two-player screen at that level with both pilots chosen; each still gets ready with their own key', () => {
+    const sc = run(titleFor(two), two, 'ok');
+    expect(sc.effect).toBeUndefined();
+    expect(sc.screen).toMatchObject({ s: 'pair', level: 11, at: [PILOTS.indexOf('hero-c'), PILOTS.indexOf('heroine-b')], ready: [false, false], trying: false, resumed: true });
+  });
+  it('Back from it returns to the title on Continue', () => {
+    const sc = run(titleFor(two), two, 'ok').screen;
+    expect(step(sc, { by: 'Escape' }, undefined, true, 20, two).screen).toEqual(titleFor(two));
+  });
+  it('"Two players, one computer" picks last time\'s pilots too; alone stays one press', () => {
+    const r: Resume = { level: 11, pilot: 'hero-b', pair };
+    const start = run(titleFor(r), r, 'down', 'down', 'down', 'ok', 'ok').screen;
+    expect(start).toMatchObject({ s: 'pair', at: [PILOTS.indexOf('hero-c'), PILOTS.indexOf('heroine-b')] });
+    expect(run(titleFor(r), r, 'ok').effect).toEqual({ t: 'solo', pilot: 'hero-b', level: 11 });
+  });
+  it('on a phone, where two at one computer cannot be played, Continue flies alone (the title has no two-player item there)', async () => {
+    const { resumeFor } = await import('../src/app/progress');
+    const b = box(), p = new Progress(b.storage); p.played(4, 'heroine-c'); p.played(4, pair);
+    expect(resumeFor(p, false)).toEqual({ level: 4, pilot: 'heroine-c', pair, two: true });
+    expect(resumeFor(p, true)).toEqual({ level: 4, pilot: 'heroine-c', pair }); // touch: alone, with the solo pilot
+    expect(resumeFor(new Progress(box().storage), false)).toBeUndefined();
   });
 });

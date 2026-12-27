@@ -1,3 +1,4 @@
+import { pranked } from './baskets';
 import { isAlive } from './copter';
 import { fall } from './falling';
 import { inWater, waterNow } from './water';
@@ -37,7 +38,8 @@ export const stone: System = (w, inputs) => {
   if (s.heldBy !== null) {
     const c = copterById(w, s.heldBy);
     // shortcut: a carried stone passes through rock; add rope collision if players notice.
-    const inp = c && inputOf(inputs, c.id);
+    // a mushroom swaps the lean here too; a guest sends its keys as pressed, so theirs are swapped only here
+    const inp = c && pranked(w, c.id, inputOf(inputs, c.id));
     if (c && inp && isAlive(c) && !inp.drop) {
       Object.assign(s, { x: c.x, y: c.y + T.copter.h / 2 + S.rope + S.h / 2, vx: c.vx, vy: c.vy });
       return;
