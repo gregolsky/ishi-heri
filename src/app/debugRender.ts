@@ -5,14 +5,14 @@ import { payment } from '../core/fare';
 import { tally } from '../core/goal';
 import { isLeaving, ridersOf } from '../core/passengers';
 import { pteroAt, pteroBox } from '../core/ptero';
-import { tuningOf } from '../core/upgrades';
+import { suppliesFor, tuningOf } from '../core/upgrades';
 import { canopy } from '../core/stone';
 import { waterNow } from '../core/water';
 import type { World } from '../core/world';
 import type { View } from './camera';
 import { drawText } from './bubble';
 import { toRoman } from './roman';
-import { FRUIT, ICONS, LEAFLET } from './gearArt';
+import { FRUIT, ICONS, LEAFLET, SUPPLY_MARKS } from './gearArt';
 import { leavesLeft } from '../core/overboard';
 import { drawAmount } from './nuggets';
 import { RED } from './failed';
@@ -287,7 +287,9 @@ function drawPanel(g: CanvasRenderingContext2D, w: World, me: number, refused = 
     }
     if (c.pouch > 0) drawPixels(g, FRUIT, 62, 56, 2);
     for (let i = 0; i < c.plates; i++) { g.fillStyle = '#f4ead2'; g.fillRect(18 + i * 14, 58, 10, 5); }
-    for (let i = 0; i < leavesLeft(w); i++) drawPixels(g, LEAFLET, 98 + i * 18, 56, 2); // both pilots' together
+    const leaves = leavesLeft(w);
+    for (let i = 0; i < leaves; i++) drawPixels(g, LEAFLET, 98 + i * 18, 56, 2); // both pilots' together
+    suppliesFor(w, me).forEach((id, i) => drawPixels(g, SUPPLY_MARKS[id]!, 102 + leaves * 18 + i * 14, 57, 2)); // one-time items at work, after the leaves
     drawStamina(g, c, 40, tuningOf(w, c.id));
     ridersOf(w, me).forEach((r, i) => { drawKept(g, 'to', 16, 70 + i * 26, 2, PLAIN, 'left'); drawText(g, toRoman(r.to), 45, 66 + i * 26, '#1a1420'); drawText(g, toRoman(r.to), 44, 65 + i * 26, '#fff6e0'); drawAmount(g, payment(r, T).total, 126, 71 + i * 26, 2); });
   }

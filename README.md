@@ -22,7 +22,7 @@ brings you back to the next one.
 | stone: pick up, drop, lean to throw | Space | Enter |
 | use the workshop gear (turbo, whistle or horn) | left Shift | right Shift |
 
-Alone at the keyboard, use either side or both. Esc opens the menu in a level: carry on, restart when alone, leave.
+Alone at the keyboard, use either side or both. Esc opens the menu in a level: continue, restart when alone, leave.
 
 A gamepad works too, beside the keyboard. Browsers hide a pad until one of its buttons is pressed. A pad the browser knows flies
 with the d-pad or left stick; A is the stone (and chooses in menus), B or X the gear (and sells in the workshop), Start the menu.

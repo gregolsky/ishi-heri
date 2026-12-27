@@ -37,8 +37,8 @@ describe('the upright screen', () => {
     const say = (kind: 'poster' | 'invite' | 'paused' | 'going', p: Page) => uprightSay(kind, place(kind, p, true));
     expect(say('poster', page(412, 915))).toBe('Ishi-heri, Flying Taxi! Fly a stone-age taxi: pick people up, land softly, earn gold. Alone or with a friend. Free. Turn your phone to play.');
     expect(say('invite', page(412, 915))).toMatch(/^Ishi-heri, Flying Taxi! A friend invites you! .*Turn your phone to play\.$/);
-    expect(say('paused', page(768, 1024))).toBe('Paused. Turn your tablet to carry on.');
-    expect(say('going', page(412, 915))).toBe('The game goes on. Turn your phone to carry on.');
+    expect(say('paused', page(768, 1024))).toBe('Paused. Turn your tablet to continue.');
+    expect(say('going', page(412, 915))).toBe('The game goes on. Turn your phone to continue.');
   });
   it('the phone turns on its side and back, without a jump', () => {
     expect(turned(0)).toBe(0); expect(turned(2.5)).toBe(1); expect(turned(3.999)).toBeCloseTo(0, 2);

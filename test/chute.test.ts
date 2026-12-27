@@ -147,9 +147,9 @@ describe('water, a taken spot, and the end of the level', () => {
 
 describe('in the shop and online', () => {
   const chute = UPGRADES.find(u => u.id === 'chute')!;
-  it('50, then 95, sold back at the same; an old save loads, and one with it', () => {
-    const one = buy({ nuggets: 145, gear: {} }, chute)!, two = buy(one, chute)!; expect([one, two]).toEqual([{ nuggets: 95, gear: { chute: 1 } }, { nuggets: 0, gear: { chute: 2 } }]); expect(buy({ ...two, nuggets: 999 }, chute)).toBeNull();
-    expect([sell(two, chute)!, sell(one, chute)!]).toEqual([one, { nuggets: 145, gear: {} }]);
+  it('40, then 76, sold back at the same; an old save loads, and one with it', () => {
+    const one = buy({ nuggets: 116, gear: {} }, chute)!, two = buy(one, chute)!; expect([one, two]).toEqual([{ nuggets: 76, gear: { chute: 1 } }, { nuggets: 0, gear: { chute: 2 } }]); expect(buy({ ...two, nuggets: 999 }, chute)).toBeNull();
+    expect([sell(two, chute)!, sell(one, chute)!]).toEqual([one, { nuggets: 116, gear: {} }]);
     const saved = (gear: object) => parsePurse(JSON.stringify({ v: 1, nuggets: 5, gear })).gear; expect([saved({ hook: 1 }), saved({ hook: 1, chute: 2 }), saved({ chute: 9 })]).toEqual([{ hook: 1 }, { hook: 1, chute: 2 }, { chute: 2 }]);
     expect([isGear({ chute: 2 }), isGear({ chute: 3 })]).toEqual([true, false]);
   });

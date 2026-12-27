@@ -1,5 +1,5 @@
 import { copterById, newWorld, type World } from '../core/world';
-import { equip, fitted, isActive, levelOf, priceOf, SHELVES, type Purse } from '../core/upgrades';
+import { equip, fitted, isActive, isSupply, levelOf, priceOf, SHELVES, type Purse } from '../core/upgrades';
 import { ICONS } from './gearArt';
 import { Layer } from './layer';
 import { drawAmount, GOLD, NUGGET_W } from './nuggets';
@@ -8,7 +8,7 @@ import { SHOWN_2 } from './pilotMarks';
 import { drawText, PLAIN, STONE, textWidth, type TextStyle } from './pixelFont';
 import type { SpriteRenderer } from './spriteRender';
 import { plate, using } from './using';
-import { bars, buttons, chosen, onShelf, slotRect, type Button, type Shop } from './workshop';
+import { bars, buttons, chosen, onShelf, plankRect, slotRect, type Button, type Shop } from './workshop';
 
 /** Draws the workshop on the game canvas: the copter in the cave, the shelves, and the slab with the chosen upgrade. */
 
@@ -40,17 +40,17 @@ export class WorkshopScene {
     drawText(g, v.who ? `Workshop: ${v.who}` : 'Workshop', 24, 18, 4, STONE, 'left');
     drawAmount(g, v.purse.nuggets, W - 28 - textWidth(String(v.purse.nuggets), 4) - (NUGGET_W + 2) * 4, 14, 4);
     SHELVES.forEach((name, row) => {
-      const { y, h } = slotRect(row, 0);
-      g.fillStyle = '#241a1c'; g.fillRect(526, y + h, 418, 20);
-      g.fillStyle = '#8a5430'; g.fillRect(528, y + h + 2, 414, 14);
-      g.fillStyle = '#5a3420'; g.fillRect(528, y + h + 16, 414, 2);
-      drawText(g, name === 'Gear' ? (using.touch ? 'Gear button: one at a time' : 'Gear key: Shift. One at a time') : name, 538, y + h + 2, 2, PLAIN, 'left');
+      const p = plankRect(row);
+      g.fillStyle = '#241a1c'; g.fillRect(p.x, p.y, p.w, p.h);
+      g.fillStyle = '#8a5430'; g.fillRect(p.x + 2, p.y + 2, p.w - 4, 14);
+      g.fillStyle = '#5a3420'; g.fillRect(p.x + 2, p.y + 16, p.w - 4, 2);
+      drawText(g, name === 'Gear' ? (using.touch ? 'Gear button: one at a time' : 'Gear key: Shift. One at a time') : name, p.x + 12, p.y + 2, 2, PLAIN, 'left');
       onShelf(row).forEach((_, col) => this.slot(g, v, row, col));
     });
     this.slab(g, v, w);
   }
 
-  /** The copter as it flies, twice its size, wearing what is installed. */
+  /** The copter as it flies, 1.5 times its size (below the shelf for the next level), wearing what is installed. */
   private copter(g: CanvasRenderingContext2D, purse: Purse, w: World, ownId: number, sprites: SpriteRenderer | null) {
     const pilot = copterById(w, ownId)?.pilot;
     if (!sprites || !pilot) return;
@@ -61,7 +61,7 @@ export class WorkshopScene {
       this.shown = { purse, from: w, pilot, world };
     }
     const shown = this.shown.world;
-    g.save(); g.translate(262, GROUND); g.scale(2, 2);
+    g.save(); g.translate(262, GROUND); g.scale(1.5, 1.5);
     sprites.drawCopter(g, shown, shown.copters[0]!);
     g.restore();
   }
@@ -84,7 +84,7 @@ export class WorkshopScene {
     }
     drawPixels(g, icon, r.x + 12 + (r.w - 12 - icon[0]!.length * 3) / 2, r.y + 38 - icon.length * 3, 3);
     u.prices.forEach((_, i) => { g.fillStyle = '#241a1c'; g.fillRect(r.x + 6, r.y + 5 + i * 12, 10, 10); g.fillStyle = i < n ? '#ffd040' : '#6a5860'; g.fillRect(r.x + 8, r.y + 7 + i * 12, 6, 6); });
-    if (price === null) drawText(g, equip(v.purse, u) ? 'Owned' : isActive(u.id) ? 'In use' : 'Fitted', r.x + r.w / 2, r.y + 40, 2, equip(v.purse, u) ? DIM : GOLD);
+    if (price === null) drawText(g, equip(v.purse, u) ? 'Owned' : isActive(u.id) ? 'In use' : isSupply(u.id) ? 'Packed' : 'Fitted', r.x + r.w / 2, r.y + 40, 2, equip(v.purse, u) ? DIM : GOLD);
     else drawAmount(g, price, r.x + (r.w - textWidth(String(price), 2) - (NUGGET_W + 2) * 2) / 2, r.y + 40, 2, price > v.purse.nuggets ? SHORT : GOLD);
   }
 
@@ -94,7 +94,8 @@ export class WorkshopScene {
     g.fillStyle = '#4a3840'; g.fillRect(16, 388, W - 32, H - 400);
     g.fillStyle = '#5c4850'; g.fillRect(16, 388, W - 32, 3);
     drawText(g, u.name, 32, 400, 3, GOLD, 'left');
-    drawText(g, n ? `Installed ${n} of ${u.prices.length}` : 'Not installed', 48 + textWidth(u.name, 3), 407, 2, DIM, 'left');
+    const once = isSupply(u.id);
+    drawText(g, once ? (n ? 'Packed for the next level' : 'For one level only') : n ? `Installed ${n} of ${u.prices.length}` : 'Not installed', 48 + textWidth(u.name, 3), 407, 2, DIM, 'left');
     drawText(g, u.line, 32, 430, 2, PLAIN, 'left');
     const { now, next } = bars(w.T, v.purse.gear, u);
     drawText(g, u.bar.label, 32, 456, 2, DIM, 'left');
@@ -104,14 +105,14 @@ export class WorkshopScene {
     if (v.wait) { v.wait.split('\n').forEach((l, i) => drawText(g, l, 824, 430 + i * 24, 2, PLAIN)); return; }
     const swap = !!equip(v.purse, u);
     if (using.touch) {
-      this.button(g, 'buy', swap ? 'Use it' : price === null ? (isActive(u.id) ? 'In use' : 'Fully fitted') : `Buy ${price}`, swap || (price !== null && price <= v.purse.nuggets));
-      this.button(g, 'sell', n ? `Sell ${u.prices[n - 1]}` : 'Sell', n > 0);
+      this.button(g, 'buy', swap ? 'Use it' : price === null ? (isActive(u.id) ? 'In use' : once ? 'Packed' : 'Fully fitted') : `Buy ${price}`, swap || (price !== null && price <= v.purse.nuggets));
+      this.button(g, 'sell', `${once ? 'Return' : 'Sell'}${n ? ` ${u.prices[n - 1]}` : ''}`, n > 0);
       this.button(g, 'fly', 'Fly on', true);
       return;
     }
     const ok = v.ok ?? 'Enter';
-    this.button(g, 'buy', swap ? `${ok}: use it` : price === null ? (isActive(u.id) ? 'In use' : 'Fully fitted') : `${ok}: buy ${price}`, swap || (price !== null && price <= v.purse.nuggets));
-    this.button(g, 'sell', `${v.ok === 'Stone' ? 'Gear' : 'X'}: sell${n ? ` ${u.prices[n - 1]}` : ''}`, n > 0);
+    this.button(g, 'buy', swap ? `${ok}: use it` : price === null ? (isActive(u.id) ? 'In use' : once ? 'Packed' : 'Fully fitted') : `${ok}: buy ${price}`, swap || (price !== null && price <= v.purse.nuggets));
+    this.button(g, 'sell', `${v.ok === 'Stone' ? 'Gear' : 'X'}: ${once ? 'return' : 'sell'}${n ? ` ${u.prices[n - 1]}` : ''}`, n > 0);
     this.button(g, 'fly', v.fly ?? 'Fly on', true, v.shop.flying);
   }
 

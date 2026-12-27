@@ -21,7 +21,7 @@ import { PairCanvas } from './app/pairCanvas';
 import { PurseStore, PURSE_2 } from './app/purse';
 import { CareerStore, CAREER_2 } from './app/career';
 import { Ending } from './app/ending';
-import { BACK, describe, goesBack, hitItem, keyAction, menuKey, pilotName, step, SWAP, swaps, TITLE, type Action, type Effect, type Flight, type Key, type Screen } from './app/menu';
+import { BACK, describe, goesBack, hitItem, keyAction, menuKey, pilotName, step, SWAP, swaps, titleFor, type Action, type Effect, type Flight, type Key, type Resume, type Screen } from './app/menu';
 import { describePause, drawPause, menuItems, pauseHit, soundKey, stepPause, type Volumes, withSound } from './app/pause';
 import { levelFromQuery } from './app/query';
 import { route } from './app/route';
@@ -63,6 +63,8 @@ const MAPS = [...LEVELS, ...RACES], MAP_FILES = [...LEVEL_FILES, ...RACE_FILES];
 const purse = new PurseStore(), purse2 = new PurseStore(undefined, PURSE_2), times = new TimesStore();
 const careers = [new CareerStore(), new CareerStore(undefined, CAREER_2)] as const, copters = () => careers.map(c => c.golden);
 const progress = new Progress(), reached = () => startLevel || progress.reached;
+/** The level the title offers to continue at, with the pilot who flew alone last; none before anything was played. */
+const resume = (): Resume | undefined => { const level = startLevel || progress.last; return level === null ? undefined : { level, pilot: progress.pilot }; };
 const courseName = (file: string) => file.split('/').pop()!.replace('.tmj', '');
 let sprites: SpriteRenderer | null = null;
 
@@ -113,6 +115,8 @@ let seats: Seats = seatsFor([]);
 
 function play(session: Session) {
   menuOn = false;
+  // the last level played, so Continue finds it even if the browser closes half-way; a race is no level of the game
+  if (!session.world.level.race) progress.played(session.levelIndex, session.crew.length === 1 ? copterById(session.world, session.ownId)?.pilot : undefined);
   /** Two pilots here: the world on a canvas of its own under this one, which may be shown smaller. */
   const two = session.crew.length > 1 ? new PairCanvas(canvas, T.screen) : null, wg = two ? two.g : g;
   /** The menu Esc opened (its cursor, and whether Leave was chosen once), or null while it is closed. */
@@ -295,7 +299,7 @@ function canvasPoint(e: MouseEvent): [number, number] {
   return [(e.clientX - r.left) * T.screen.w / r.width, (e.clientY - r.top) * T.screen.h / r.height];
 }
 
-let screen: Screen = TITLE, menuOn = true;
+let screen: Screen = titleFor(resume()), menuOn = true;
 const aloud = () => spoken(describe(screen, copters()));
 /** The room opened on the host screen, waiting for player 2. */
 let hosted: { session: HostSession; net: Transport } | null = null;
@@ -361,7 +365,7 @@ window.addEventListener('blur', () => held.clear());
 
 function act(a: Action) {
   if (!menuOn) return;
-  const was = screen.s, tried = screen.s === 'pair' && screen.trying, next = step(screen, a, undefined, window.isSecureContext, reached());
+  const was = screen.s, tried = screen.s === 'pair' && screen.trying, next = step(screen, a, undefined, window.isSecureContext, reached(), resume());
   const heard = menuSound(screen, next, a);
   if (heard) sound.play({ sound: heard });
   screen = next.screen;
@@ -415,7 +419,7 @@ let menuLast = performance.now();
 const menuFrame = (now: number) => {
   if (!menuOn) return;
   const course = screen.s === 'course' ? screen.cursor : screen.s === 'race' ? screen.course : null;
-  if (!ready(TITLE_MAP, course === null ? ('level' in screen ? screen.level : undefined) ?? reached() : LEVELS.length + course, now)) { upright(true, now); menuLast = now; requestAnimationFrame(menuFrame); return; }
+  if (!ready(TITLE_MAP, course === null ? ('level' in screen ? screen.level : undefined) ?? resume()?.level ?? reached() : LEVELS.length + course, now)) { upright(true, now); menuLast = now; requestAnimationFrame(menuFrame); return; }
   const raw = rawPads(), learning = screen.s === 'pad' && !isDone(screen.setup);
   const { strange } = pads.poll(raw, document.hasFocus() && !learning);
   if (!menuOn) return; // that press started a game

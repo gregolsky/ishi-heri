@@ -217,36 +217,60 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **Workshop** (`app/workshop.ts` logic, `workshopScene.ts` drawing): arrows move, Enter buys, X sells back at today's price
   (default), Esc jumps to Fly on; while waiting for the other pilot it asks "Leave?", and a second Esc leaves; the mouse works too.
   It opens on the first thing on the shelves the pilot can buy (a next stage too), or on Fly on when there is none.
-- **Upgrades** (`core/upgrades.ts`): one table entry each, with one effect on the pilot's own copy of the tuning (`tuningOf`).
+- **Upgrades** (`core/upgrades.ts`): one table entry each, with one effect on the pilot's own copy of the tuning (`tuningOf`; shared one-time items also reach `teamTuning`).
   To add one: an entry there and its icon in `app/gearArt.ts`.
 
   | Upgrade | Effect | Prices |
   |---|---|---|
-  | Pillow skids | no hard landings, short of a crash | 90 |
-  | Bone bumpers | each takes one crash per level | 55, 105 |
-  | Light frame | pedalling tires 15 % less per level | 25, 55, 95 |
-  | Wind rudder | side wind pushes 30 % less per level; updrafts are unchanged, levels need them | 30, 70 |
-  | Second seat | two passengers, both weigh | 175 |
-  | Fur cushions | riders' goodwill drains 2x, 3x slower | 40, 80 |
-  | Hook line | hover slowly up to 110 px over a passenger, on a pad or in water, with no rock in between, to pull them up | 135 |
-  | Reed snorkels | +6 s of breath per level; the best pair on either copter counts | 15, 40 |
-  | Leaf parachutes | each saves one passenger per level whose fall off a cliff would be fatal: they float down at 120 px/s, stand for 1.5 s, and 3 s later wait at their cave again, for 20 goodwill less; both pilots' leaves count together (a guest who leaves takes their leaves along, never below none), one that ends in water is used up too | 50, 95 |
-  | Log pontoons | float higher, leave the water sooner | 40 |
-  | Fruit pouch | packed with one fruit each level, eaten at 15 stamina (fills the bar); an empty pouch keeps a tree's fruit more than half of which would be wasted (above 50) | 65 |
-  | Better sling | scoop a stone up to 60 px below the skids in flight, carry it at half the weight, throw it 1.5x as fast | 30 |
-  | Turbo pedals (gear key) | 1.5x lift for 1.5 s, worn out or not; every 12 s | 80 |
-  | Timer whistle (gear key) | everyone not on board loses no patience for 8 s; every 30 s | 65 |
-  | Bone horn (gear key) | the pterodactyl keeps away for 8 s; every 40 s | 40 |
+  | Pillow skids | no hard landings, short of a crash | 72 |
+  | Bone bumpers | each takes one crash per level | 44, 84 |
+  | Light frame | pedalling tires 15 % less per level | 20, 44, 76 |
+  | Wind rudder | side wind pushes 30 % less per level; updrafts are unchanged, levels need them | 24, 56 |
+  | Second seat | two passengers, both weigh | 140 |
+  | Fur cushions | riders' goodwill drains 2x, 3x slower | 32, 64 |
+  | Hook line | hover slowly up to 110 px over a passenger, on a pad or in water, with no rock in between, to pull them up | 108 |
+  | Reed snorkels | +6 s of breath per level; the best pair on either copter counts | 12, 32 |
+  | Leaf parachutes | each saves one passenger per level whose fall off a cliff would be fatal: they float down at 120 px/s, stand for 1.5 s, and 3 s later wait at their cave again, for 20 goodwill less; both pilots' leaves count together (a guest who leaves takes their leaves along, never below none), one that ends in water is used up too | 40, 76 |
+  | Log pontoons | float higher, leave the water sooner | 32 |
+  | Fruit pouch | packed with one fruit each level, eaten at 15 stamina (fills the bar); an empty pouch keeps a tree's fruit more than half of which would be wasted (above 50) | 52 |
+  | Better sling | scoop a stone up to 60 px below the skids in flight, carry it at half the weight, throw it 1.5x as fast | 24 |
+  | Turbo pedals (gear key) | 1.5x lift for 1.5 s, worn out or not; every 12 s | 64 |
+  | Timer whistle (gear key) | everyone not on board loses no patience for 8 s; every 30 s | 52 |
+  | Bone horn (gear key) | the pterodactyl keeps away for 8 s; every 40 s | 32 |
 
 - **Gear key** (its rules are defaults): Shift. The active items share it, one per level,
   chosen in the workshop (Enter on an owned one). A press with nothing to do (no pterodactyl about, nobody waiting) is not spent.
   The HUD shows the item, dim while it recovers. The rest of the second set always works. No level needs any of it.
   In co-op each machine keeps its own copter's cooldown and reports the press (`gearUsed`); the host applies the horn and the
   whistle for both, and both see the rings or the puffs. A peer may bring one active item at most.
+- **For the next level** (user, 2026-12-27; `SUPPLIES` in `core/upgrades.ts`, the same entry shape as `UPGRADES`; its own shelf,
+  up on the left, placed by `SHELF_AT` in `app/workshop.ts` so a later layout can move it). Cheap one-time items, one of each at most,
+  returned before flying for the full price. Strengths are defaults, chosen so each one shows but no level needs it:
+
+  | Item | Effect, for one level | Price | Whose |
+  |---|---|---|---|
+  | Honey cake | stamina comes back 1.5x as fast (still only up to the notch; the fruit fills the rest) | 4 | the pilot who brought it |
+  | Drum song | goodwill drains 1.5x slower while waiting (not on board: that is the cushions) | 5 | both pilots; two drums are one |
+  | Lucky feather | one more passenger may be lost, on top of the 85 % rule or a level's own `mayLose` | 5 (8 until the user lowered it, 2026-12-27) | both pilots; two feathers are one |
+
+  Used up when a level is cleared, only the ones it was flown with; a failed level keeps them for the retry. A race neither uses nor
+  spends them (`allowed` strips all gear there). Leaving half-way, reloading, a level word or a new game keep them in the purse until
+  a level is cleared, so nobody pays twice or keeps one for ever; saves keep them in `gear` (older saves have none and load as before).
+  The HUD shows the ones at work as small marks after the parachute leaves. A guest who leaves with a feather: the allowance it gave
+  stays, like other losses; a feather still in the level is not counted twice.
+  Online they travel beside the gear, in an optional `kit` (hello, ready, snapshot), never in it: a build of protocol 6 from before
+  them refuses a whole message with an unknown id but ignores an unknown field. A guest's items work only once the host's snapshot
+  lists them, so with an older host they do nothing and are not used up; an older guest of a newer host does not see the host's
+  feather in its own count (the host decides cleared or failed for both, so only that count can be one off).
+  Simulated on all 35 levels (`test/earnings.ts`; economy.test.ts keeps it): the drum earns a normal pilot 3.7 nuggets a level more
+  (good: 3.9), close to its price but never above it; the cake saves 6 s a level (good: 8 s, up to 33 s on a long one) and pays nothing
+  much; the feather changes nothing for a pilot who loses no one, as it should. No level is cleared only with them. A normal pilot who
+  buys all three (14 nuggets) before every level from level 2 spends 476 and earns 130 more, and can still buy 3, 6, 10 and 16 of the
+  22 steps by levels 5, 10, 20 and 35 (5, 9, 14, 20 without them); a good one 5, 10, 15 and 22 (7, 12, 18, 22 without).
 - **Left out: stone net** (a spare stone). It would work in 8 levels only, where the sling already saves the landing for the stone
   and the horn does its main job.
 
-  Everything costs 1475. The first eight together paid 14 % more over the 35 levels, everything with the whistle 26 % more, so upgrades help without
+  Everything costs 1180 (1475 until 2026-12-27, when the user lowered every price by another 20 %). The first eight together paid 14 % more over the 35 levels, everything with the whistle 26 % more, so upgrades help without
   carrying the game; two heavy riders plus the stone in full rain are too heavy to climb until the stone is dropped.
 - **Earnings behind the prices** (simulated on all 35 levels, `test/earnings.ts`; test/economy.test.ts keeps the balance). Good:
   the autopilot, which never dawdles and always lands perfectly. Normal: the same, standing 4 s after each pick-up and delivery,
@@ -257,11 +281,13 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   | normal | 26 | 58 | 136 | 279 | 423 | 543 | 679 | 837 | 971 | 28 |
   | good | 40 | 82 | 193 | 431 | 649 | 836 | 1057 | 1317 | 1557 | 44 |
 
-  Run on 2026-12-25 with no upgrades (rerun after stamina rest 1.65 and the passenger-under-a-full-copter fix); neither pilot failed a level. Prices were lowered by about 20 % that day: one run now buys 66 % of
-  the workshop for a normal pilot (53 % at the old prices), replays pay the rest; a good one can buy all of it (106 %, was 82 %) in the last levels.
+  Run on 2026-12-25 with no upgrades (rerun after stamina rest 1.65 and the passenger-under-a-full-copter fix); neither pilot failed a level. Prices were lowered by about 20 % that day and by another 20 % on
+  2026-12-27: one run now buys 82 % of the workshop for a normal pilot (66 % before, 53 % at first), replays pay the rest; a good one
+  has bought all of it after level 28 (132 %; was level 34). Cheapest next step first, a normal pilot can buy 5, 9, 14 and 20 of the
+  22 steps by levels 5, 10, 20 and 35 (was 4, 8, 12, 18); a good one 7, 12, 18 and all 22 (was 6, 11, 16, 22).
 - **Saving** (default): nuggets, upgrades and the active item in use (optional, so older saves load) in localStorage, versioned. Invalid nuggets count as 0, an upgrade the game no longer has is
   dropped (a level it no longer has becomes the highest), the rest is kept; another version is a fresh start. The save is
-  read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The furthest level reached is saved too (`progress.ts`, `ugh2.progress`; two pilots at one computer share it): the next level once one is cleared, never lower, and the last one stays after Caldera.
+  read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The furthest level reached is saved too (`progress.ts`, `ugh2.progress`; two pilots at one computer share it): the next level once one is cleared, never lower, and the last one stays after Caldera; so is the last level played (see The menu).
 - **Replays pay**: replaying a finished level in a later visit (by its level word) pays its nuggets again, on purpose.
 - **Co-op** (default): each pilot has their own purse and upgrades. Both visit the workshop at once; the next level starts when
   both are ready, or when the guest leaves. If the host leaves, the guest is told and goes back to the title. A peer's upgrades
@@ -299,6 +325,9 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 ## The ending (src/app/ending.ts)
 - After the last level's results: the flight home (`flightHome.ts` where and when, `endingScene.ts` drawing), the totals, the credits
   (`credits.ts`), the title. One key or tap moves on, not in a part's first 0.5 s (`Deaf`); either of two pilots may press it. Races have none of it.
+- **Credits** roll page by page: the title, the pilots, the passengers, the CC BY sounds in full, "With thanks to" everyone whose
+  sound ships (`SOUND_MAKERS`, as art/sfx/LICENSES.md "In the game" spells them; a test keeps the two in step; user 2026-12-27), and
+  the thanks for playing. The screen reader hears all of it.
 - **Flight**: 5 s through one level of each land, then 13 s home to the first level, to its music. The next land's pictures load while
   this one shows; one that does not come within 6 s is left out. Without motion (prefers-reduced-motion) each shot is a still.
 - **Totals** (`career.ts`, `ugh2.career` and `ugh2.career2`): cleared levels only, added with the pay and under its guard; failed or
@@ -308,10 +337,19 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   Up/Down or a tap where the pilot is chosen changes it for the wooden one. Online each player sees only their own.
 
 ## The menu (src/app/menu.ts: a state machine; titleScene.ts draws, main.ts carries out)
-- Title: Play alone · Online co-op (Invite a friend, Join with a code) · Two players, one computer (not on touch) · Race · Settings.
+- Title: Continue (only with a saved level) · Play alone · Online co-op (Invite a friend, Join with a code) · Two players, one computer (not on touch) · Race · Settings.
   One item on a screen is the usual choice: a plate, the largest there. Esc goes one step back, to the item that led there.
-- **Where to start** is one screen (`start`) for alone, host and two here: Continue (only with progress, and chosen already), Start anew,
-  Enter a level word. The level travels with the screens (`Flight`) to the game. `?level=N` offers level N as Continue.
+  **Continue** (user, 2026-12-27) is chosen on opening and flies at once: alone, at the last level played, with the pilot who last
+  flew as the only pilot at this computer (alone or online), no pilot screen. The game does not remember whether two played here,
+  so two at one computer resume through Two players, one computer, whose start screen has the same Continue. An invite link still
+  opens the join screen.
+- **Where to start** is one screen (`start`) for alone, host and two here: Continue (the last level played, chosen already),
+  Furthest (only when the furthest reached is higher, so a replay never hides it), Start anew, Enter a level word. The level travels
+  with the screens (`Flight`) to the game. `?level=N` offers level N as Continue.
+- **Last played** (`progress.ts`, the same `ugh2.progress` object, fields `last` and `pilot` beside `reached`): starting any level
+  of the game saves it (a race never), clearing one saves the next. Older saves without `last` continue at the furthest. Like the
+  furthest, it is saved by an online guest and with `?level=N` too, since clearing a level already counts there. Read values are
+  checked (whole level numbers, clamped; a known pilot) and a refused or full store only forgets at the page's end.
 - **Invite** (`invite.ts`): the page's own address + `#join=CODE`. Only a code `roomCodeFrom` accepts is read from it, and it leaves the
   address at once, so a reload does not knock at an old room. An open page takes it by `hashchange`; a running game only says so.
   Share: `navigator.share` on touch, else the clipboard, else the link in a box to copy. It needs a real tap or key press.

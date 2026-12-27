@@ -7,9 +7,9 @@ import { plate, tiles, using, within } from './using';
 
 /** The menu Esc opens during a level: a pure step, where its items are, and the picture. main.ts pauses a solo game behind it. */
 
-export type PauseItem = 'Carry on' | 'Restart level' | 'Leave' | 'Sound' | 'Music';
+export type PauseItem = 'Continue' | 'Restart level' | 'Leave' | 'Sound' | 'Music';
 /** Only a pilot alone may start the level again. */
-export const menuItems = (solo: boolean): PauseItem[] => solo ? ['Carry on', 'Restart level', 'Leave', 'Sound', 'Music'] : ['Carry on', 'Leave', 'Sound', 'Music'];
+export const menuItems = (solo: boolean): PauseItem[] => solo ? ['Continue', 'Restart level', 'Leave', 'Sound', 'Music'] : ['Continue', 'Leave', 'Sound', 'Music'];
 /** The two volumes, as sound.ts words them (soundLabel, musicLabel). */
 export type Volumes = readonly [sound: string, music: string];
 const UNSAID: Volumes = ['Sound', 'Music'];
@@ -34,7 +34,7 @@ export function stepPause(cursor: number, a: Key, solo: boolean, sure = false): 
     case 'up': return { cursor: (cursor + n - 1) % n };
     case 'down': return { cursor: (cursor + 1) % n };
     case 'ok': return items[cursor] === 'Leave' && !sure ? { cursor, sure: true } : { cursor, pick: items[cursor]! };
-    case 'back': return { cursor, pick: 'Carry on' };
+    case 'back': return { cursor, pick: 'Continue' };
     default: return { cursor };
   }
 }
@@ -51,8 +51,8 @@ export function itemAt(items: readonly string[], x: number, y: number): number |
 export const pauseHit = (x: number, y: number, solo: boolean, sound = UNSAID) => itemAt(withSound(menuItems(solo), sound), x, y);
 
 /** What a screen reader hears. */
-export const describePause = (cursor: number, solo: boolean, sure = false, sound = UNSAID) => sure ? `${sureText()}. Escape to carry on.` :
-  `${solo ? 'Paused' : 'Menu; the game goes on'}. ${withSound(menuItems(solo), sound)[cursor]}, ${cursor + 1} of ${menuItems(solo).length}. Up and Down to move, Enter to choose, Escape to carry on.`;
+export const describePause = (cursor: number, solo: boolean, sure = false, sound = UNSAID) => sure ? `${sureText()}. Escape to continue.` :
+  `${solo ? 'Paused' : 'Menu; the game goes on'}. ${withSound(menuItems(solo), sound)[cursor]}, ${cursor + 1} of ${menuItems(solo).length}. Up and Down to move, Enter to choose, Escape to continue.`;
 
 const card = new Layer();
 /** `word`: the level's, or null in a race; `sound`: the volumes; `items`: as two pilots here see them. */

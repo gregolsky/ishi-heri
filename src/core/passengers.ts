@@ -5,7 +5,7 @@ import { approach, hash } from './geom';
 import { hooked } from './hook';
 import { breath, floatingFor, knock, recover, rescue, rescued, seatFree, swim, toucher, tumble } from './overboard';
 import { parkedAt } from './parking';
-import { tuningOf } from './upgrades';
+import { teamTuning, tuningOf } from './upgrades';
 import { inWater, waterNow } from './water';
 import { copterById, type Passenger, type System, type World } from './world';
 
@@ -196,7 +196,7 @@ export const passengers: System = w => {
     else onFoot(w, p);
     if (isLeaving(p) || p.state === 'emerging') continue; // patience starts on the pad
     const riding = p.state === 'riding';
-    if (riding || !calmed) p.value = Math.max(T.fare.min, p.value - T.fare.decayPerSecond * T.dt / (riding ? tuningOf(w, p.copter!).fare.ridePatience : 1));
+    if (riding || !calmed) p.value = Math.max(T.fare.min, p.value - T.fare.decayPerSecond * T.dt / (riding ? tuningOf(w, p.copter!).fare.ridePatience : teamTuning(w).fare.waitPatience));
     if (!riding) continue;
     const c = copterById(w, p.copter!);
     if (!c || !isAlive(c)) drop(w, p);

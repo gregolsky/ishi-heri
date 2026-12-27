@@ -47,7 +47,7 @@ describe('what two have to agree on', () => {
   });
   it('moving on withdraws the question; an item for one is chosen at once', () => { expect(stepShared({ cursor: 1, by: 0 }, 3, 'down', 1)).toEqual({ cursor: 2, by: null }); expect(stepShared({ cursor: 0, by: null }, 3, 'ok', 1, 0).pick).toBe(0); });
   it('the mouse asks and a key agrees', () => { const a = stepShared(s, 3, 'ok', MOUSE); expect(stepShared(a, 3, 'ok', MOUSE).pick).toBeUndefined(); expect(stepShared(a, 3, 'ok', 0).pick).toBe(1); });
-  it('says who is missing', () => { expect(missing(0, [[0], [1]])).toBe('Pilot 2: Enter'); expect(asked(['Carry on', 'Restart level'], { cursor: 1, by: 1 }, [[0], [1]])).toEqual(['Carry on', 'Restart? Pilot 1: Space']); });
+  it('says who is missing', () => { expect(missing(0, [[0], [1]])).toBe('Pilot 2: Enter'); expect(asked(['Continue', 'Restart level'], { cursor: 1, by: 1 }, [[0], [1]])).toEqual(['Continue', 'Restart? Pilot 1: Space']); });
 });
 
 describe('two players, one computer: the menu', () => {

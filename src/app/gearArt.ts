@@ -10,6 +10,12 @@ const LOG = ['.bbbbbbbbbbbbbb.', 'tbbBbbbbbBbbbbbt', 'kbbbbbBbbbbbBbbk', '.BBBBB
 export const FRUIT = ['..g.', '.rr.', 'rrrr', 'rrrR', '.RR.'];
 /** The HUD's mark for a leaf parachute left. */
 export const LEAFLET = ['.ggg..', 'gGggg.', 'ggGggb', '.ggg..'];
+/** The HUD's marks for one-time items at work in this level, by id. */
+export const SUPPLY_MARKS: Record<string, readonly string[]> = {
+  cake: ['.yy.', 'tttt', 'yyyy', 'tttt'],
+  drum: ['w..w', 'wwww', 'brbr', 'BBBB'],
+  feather: ['...y', '..rR', '.rR.', 'bw..'],
+};
 const SLING = ['t....t', '.t..t.', '.bbbb.', '..BB..'];
 const LEAF = ['..ggg.....', '.gggggg...', 'gggGggggg.', 'ggGGGGGGgb', 'gggGggggg.', '.gggggg...', '..ggg.....'];
 
@@ -28,6 +34,10 @@ export const ICONS: Record<string, readonly string[]> = {
   chute: ['....gggg....', '..gggGgggg..', '.ggggGgggGg.', 'gGgggGggGggg', 'ggGggGgGgggg', 'g..gGGGGg..g', '.t........t.', '..t......t..', '...t....t...', '....t..t....', '.....tt.....'],
   turbo: ['......yy..', '.....yyk..', '....yyk...', '...yyk....', '..yyyyyyy.', '..kkkyyyk.', '....yyk...', '...yyk....', '..yyk.....', '..yk......', '..k.......'],
   whistle: ['.......wwww', '.......wWWw', 'wwwwwwwwwww', 'wWnnWWwwwWw', 'wwwwwwwwWw.', '.WW.wwwwW..', '....WWWW...', '....b......', '...b.......', '..b........'],
+  cake: ['....yy....', '...yYYy...', '.tttttttt.', 'tyyyyyyyyt', 'tykyyykyyt', 'tttttttttt', 'tbttttbttt', 'tyyyyyyyyt', 'tttttttttt', '.BBBBBBBB.'],
+  drum: ['w........w', '.w......w.', '..wwwwww..', '.wWwwwwWw.', 'brbbrbbrbb', 'bbrbbrbbrb', 'brbbrbbrbb', 'bbrbbrbbrb', '.BBBBBBBB.'],
+  // red and gold, so it is not the light frame's white feather
+  feather: ['........yy', '.......yrr', '......yrRr', '.....yrRrr', '....yrRrr.', '...yrRrr..', '..yrRrr...', '..wRrr....', '.bw.......', 'b.........'],
   horn: ['..........ww', '.........www', 'ww......wwwW', 'wnw....wwwW.', 'wnnw.wwwwW..', 'wnnwwwwwW...', 'wnnwbwwW....', 'wnwwbWW.....', 'wwWW........', '.WW.........'],
 };
 

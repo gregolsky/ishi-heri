@@ -85,8 +85,15 @@ const BOARDS: Record<Screen['s'], [number, number, number]> = { title: [214, 484
 const WIDE: Partial<Record<Screen['s'], number>> = { title: 760, online: 760, start: 760, host: 716, race: 760, course: 936 };
 /** All boards of a screen: the title's, its own (wider for a long message), and the hint row's. */
 export function boards(sc: Screen, message: string, hint: string, copters: Copters = []): Rect[] {
-  const [top, low, narrow] = BOARDS[sc.s], bottom = swaps(sc, copters) ? 486 : sc.s === 'start' || sc.s === 'online' ? Math.max(...itemRects(sc).map(r => r.y + r.h)) + (message ? 40 : 16) : low, least = using.touch ? Math.max(narrow, WIDE[sc.s] ?? 0) : narrow, mid = (w: number, y: number, h: number): Rect => ({ x: W / 2 - w / 2, y, w, h });
+  const resumed = sc.s === 'title' && !!sc.resume, [top0, low, narrow] = BOARDS[sc.s], top = resumed ? 150 : top0;
+  const bottom = swaps(sc, copters) ? 486 : sc.s === 'start' || sc.s === 'online' || resumed ? Math.max(...itemRects(sc).map(r => r.y + r.h)) + (message ? 40 : 16) : low, least = using.touch ? Math.max(narrow, WIDE[sc.s] ?? 0) : narrow, mid = (w: number, y: number, h: number): Rect => ({ x: W / 2 - w / 2, y, w, h });
   return [mid(380, 20, 124), mid(Math.max(least, textWidth(message, 2) + 48), top, bottom - top), mid(Math.min(952, textWidth(hint, 2) + 40), 490, 34)];
+}
+/** A small line as it is, or in two at the space nearest its middle when it is wider than `max` (a tile half the width). */
+export function inTwo(text: string, max: number): string[] {
+  if (textWidth(text, 2) <= max) return [text];
+  const spaces = [...text.matchAll(/ /g)].map(m => m.index), at = spaces.sort((a, b) => Math.abs(a - text.length / 2) - Math.abs(b - text.length / 2))[0];
+  return at === undefined ? [text] : [text.slice(0, at), text.slice(at + 1)];
 }
 /** The mark of who has flown the whole game: the golden copter, beside the game's name. */
 const PRIZE: Rect = { x: 690, y: 34, w: 250, h: 96 };
@@ -225,12 +232,12 @@ export class TitleScene {
       if (!r.w) return;
       const on = i === cursor, first = lead && i === 0, plated = using.touch || first, sub = subs[i], mid = r.x + r.w / 2;
       const big = first && textWidth(labels[i]!, 4) <= r.w - 24 ? 4 : LAYOUT.px, px = using.touch && textWidth(labels[i]!, big) > r.w - 24 ? 2 : big;
-      const y = plated ? r.y + (r.h - textHeight(px) - (sub ? 26 : 0)) / 2 : r.y + LAYOUT.pad;
+      const said = sub ? inTwo(sub, r.w - 16) : [], y = plated ? r.y + (r.h - textHeight(px) - said.length * 26) / 2 : r.y + LAYOUT.pad;
       if (plated) plate(g, r, first && (on || using.touch));
       else if (on) { g.fillStyle = 'rgba(20, 12, 28, 0.55)'; g.fillRect(r.x - 40, r.y, r.w + 80, r.h); }
       if (on && !using.touch) drawText(g, '>', r.x - 22 + Math.round(Math.sin(t * 6) * 1.5) * 2, y, LAYOUT.px, STONE, 'left');
       drawText(g, labels[i]!, mid, y, px, on && !using.touch ? GOLD : PLAIN);
-      if (sub) drawText(g, sub, mid, y + textHeight(px) + 12, 2, plated ? PLAIN : DIM);
+      said.forEach((l, k) => drawText(g, l, mid, y + textHeight(px) + 12 + k * 20, 2, plated ? PLAIN : DIM));
     });
   }
 

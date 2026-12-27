@@ -1,6 +1,7 @@
 import { fareCount } from './passengers';
 import { lost } from './stats';
 import type { Tuning } from './tuning';
+import { teamTuning } from './upgrades';
 import type { System, World } from './world';
 
 /**
@@ -13,8 +14,9 @@ import type { System, World } from './world';
 export const needed = (total: number, T: Tuning) => Math.ceil(total * T.clearPercent / 100);
 
 /** `total` leaves out fares that never came out (a flooded cave), the world's `mayLose` (a pilot left) stays allowed whatever the total; `spare`: how many may still be lost, below 0 once it is too late. */
-export function tally(w: Pick<World, 'level' | 'copters' | 'nextFare' | 'done' | 'skipped' | 'mayLose' | 'stats' | 'T'>) {
-  const total = fareCount(w) - w.skipped, need = Math.max(0, Math.min(needed(total, w.T), total - Math.max(w.mayLose, w.level.mayLose ?? 0)));
+export function tally(w: Pick<World, 'level' | 'copters' | 'nextFare' | 'done' | 'skipped' | 'mayLose' | 'stats' | 'T' | 'gear'>) {
+  // a lucky feather allows one more on top, however many there are (session.ts keeps it out of a leaving pilot's allowance)
+  const total = fareCount(w) - w.skipped, need = Math.max(0, Math.min(needed(total, w.T), total - Math.max(w.mayLose, w.level.mayLose ?? 0)) - teamTuning(w).spareLoss);
   return { total, need, spare: total - need - lost(w.stats) };
 }
 

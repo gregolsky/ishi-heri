@@ -175,19 +175,19 @@ describe('the fares at the end', () => {
 });
 
 describe('the Esc menu', () => {
-  it('offers a restart only when alone; the arrows go round; Esc and Carry on close it', () => {
-    expect(menuItems(true)).toEqual(['Carry on', 'Restart level', 'Leave', 'Sound', 'Music']);
-    expect(menuItems(false)).toEqual(['Carry on', 'Leave', 'Sound', 'Music']);
+  it('offers a restart only when alone; the arrows go round; Esc and Continue close it', () => {
+    expect(menuItems(true)).toEqual(['Continue', 'Restart level', 'Leave', 'Sound', 'Music']);
+    expect(menuItems(false)).toEqual(['Continue', 'Leave', 'Sound', 'Music']);
     expect(stepPause(0, 'up', false)).toEqual({ cursor: 3 });
     expect(stepPause(1, 'down', true)).toEqual({ cursor: 2 });
-    expect(stepPause(1, 'back', true)).toEqual({ cursor: 1, pick: 'Carry on' });
+    expect(stepPause(1, 'back', true)).toEqual({ cursor: 1, pick: 'Continue' });
     expect(stepPause(1, 'ok', true)).toEqual({ cursor: 1, pick: 'Restart level' });
     expect(stepPause(1, 'ok', false, true)).toEqual({ cursor: 1, pick: 'Leave' });
   });
   it('Leave asks once more; moving on or Esc takes it back', () => {
     expect(stepPause(1, 'ok', false)).toEqual({ cursor: 1, sure: true });
     expect(stepPause(1, 'up', false, true)).toEqual({ cursor: 0 });
-    expect(stepPause(1, 'back', false, true)).toEqual({ cursor: 1, pick: 'Carry on' });
+    expect(stepPause(1, 'back', false, true)).toEqual({ cursor: 1, pick: 'Continue' });
     expect(stepPause(1, 'ok', true, true)).toEqual({ cursor: 1, pick: 'Restart level' });
   });
   it('restarting a solo level starts it afresh, card and all; a co-op host cannot', () => {

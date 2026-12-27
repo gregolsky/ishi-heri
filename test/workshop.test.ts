@@ -12,7 +12,7 @@ import { bars, BUTTONS, chosen, describeShop, onShelf, openFor, OPEN_SHOP, shopH
 import { testLevel } from '../src/core/level';
 import { newWorld } from '../src/core/world';
 import { newStats, pilotStats } from '../src/core/stats';
-import { activeOf, SHELVES, UPGRADES, type Purse } from '../src/core/upgrades';
+import { activeOf, ITEMS, SHELVES, UPGRADES, type Purse } from '../src/core/upgrades';
 import { PROTOCOL } from '../src/net/protocol';
 import { HostSession } from '../src/net/session';
 import { T } from './helpers';
@@ -26,7 +26,7 @@ describe('the workshop', () => {
     const seen = new Set<string>();
     for (let row = 0; row < SHELVES.length; row++) for (let col = 0; col < onShelf(row).length; col++)
       seen.add(chosen(walk(...Array<ShopAction>(row).fill('down'), ...Array<ShopAction>(col).fill('right'))).id);
-    expect(seen.size).toBe(UPGRADES.length);
+    expect(seen.size).toBe(ITEMS.length);
     const past = SHELVES.map((): ShopAction => 'down');
     expect(walk(...past)).toMatchObject({ flying: true });
     expect(walk(...past, 'up').flying).toBe(false);

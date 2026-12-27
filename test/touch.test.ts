@@ -123,7 +123,8 @@ describe('touch among the other ways to play', () => {
 });
 
 /** Every screen of the menu a finger can reach. */
-const SCREENS: Screen[] = [TITLE, { s: 'controls', cursor: 0 }, { s: 'sound', cursor: 0 }, { s: 'course', cursor: 0 }, { s: 'race', course: 0, cursor: 0 }, { s: 'pilot', mode: 'solo', cursor: 0 }, { s: 'host', pilot: 'hero-b', code: 'ABC234', cursor: 0 }, { s: 'online', cursor: 0 }, { s: 'start', mode: 'solo', cursor: 0, reached: 0 }, { s: 'start', mode: 'host', cursor: 0, reached: 34 }];
+const SCREENS: Screen[] = [TITLE, { s: 'controls', cursor: 0 }, { s: 'sound', cursor: 0 }, { s: 'course', cursor: 0 }, { s: 'race', course: 0, cursor: 0 }, { s: 'pilot', mode: 'solo', cursor: 0 }, { s: 'host', pilot: 'hero-b', code: 'ABC234', cursor: 0 }, { s: 'online', cursor: 0 }, { s: 'start', mode: 'solo', cursor: 0, reached: 0 }, { s: 'start', mode: 'host', cursor: 0, reached: 34 },
+  { s: 'title', cursor: 0, resume: { level: 12, pilot: 'hero-c' } }, { s: 'start', mode: 'solo', cursor: 0, reached: 20, last: 3 }];
 /** The smallest scale of the picture with the whole screen: 740x360. */
 const Z = 360 / 540;
 

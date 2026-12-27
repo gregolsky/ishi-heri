@@ -19,6 +19,9 @@ export const PILOT_NAMES = ['Kachi', 'Mogu', 'Fuwari', 'Piko'];
 export const pilotName = (pilot: string) => PILOT_NAMES[PILOTS.indexOf(pilot)] ?? pilot;
 
 export type Mode = 'solo' | 'host' | 'join';
+type StartGo = 'continue' | 'furthest' | 'new' | 'word';
+/** The level saved to continue at, and who flew it alone last: one press on the title goes on. */
+export interface Resume { level: number; pilot: string }
 export const TITLE_ITEMS: readonly { label: string; go: 'solo' | 'online' | 'pair' | 'race' | 'controls' }[] = [
   { label: 'Play alone', go: 'solo' }, { label: 'Online co-op', go: 'online' }, { label: 'Two players, one computer', go: 'pair' }, { label: 'Race', go: 'race' }, { label: 'Settings', go: 'controls' },
 ];
@@ -28,10 +31,12 @@ export const ONLINE_ITEMS: readonly { label: string; sub: string; go: 'host' | '
 /** Who can choose where to start: alone, as the host of a room, or two here. */
 export type Starter = 'solo' | 'host' | 'pair';
 export const levelLine = (level: number) => `Level ${level + 1}, ${LEVELS[level]!.name}`;
-/** Where to start; `reached`: the furthest level reached (from 0). */
-export const startItems = (reached: number): readonly { label: string; sub: string; go: 'continue' | 'new' | 'word' }[] => [
-  ...(reached > 0 ? [{ label: `Continue: level ${reached + 1}`, sub: LEVELS[reached]!.name, go: 'continue' as const }] : []),
-  { label: reached > 0 ? 'Start anew' : 'Start', sub: reached > 0 ? 'Level 1. Nuggets and gear stay yours' : levelLine(0), go: 'new' },
+/** Where to start; `reached`: the furthest level reached (from 0); `last`: the last one played, null for none (an older save: the furthest). */
+export const startItems = (reached: number, last: number | null = reached > 0 ? reached : null): readonly { label: string; sub: string; go: StartGo }[] => [
+  ...(last !== null ? [{ label: `Continue: level ${last + 1}`, sub: LEVELS[last]!.name, go: 'continue' as const }] : []),
+  // replaying an early level never hides how far they got
+  ...(last !== null && reached > last ? [{ label: `Furthest: level ${reached + 1}`, sub: LEVELS[reached]!.name, go: 'furthest' as const }] : []),
+  { label: last !== null ? 'Start anew' : 'Start', sub: last !== null ? 'Level 1. Nuggets and gear stay yours' : levelLine(0), go: 'new' },
   { label: 'Enter a level word', sub: 'Every cleared level gives one', go: 'word' },
 ];
 /** How to race: alone, as the host of a room, or two here. */
@@ -66,13 +71,14 @@ export const CREDIT_LINES = [...CREDITS.map(c => `'${c.title}' by ${c.author}, $
 export interface Flight { course?: number; level?: number; word?: true }
 export type Screen =
   /** `error`: why the chosen item cannot be used here. */
-  | { s: 'title'; cursor: number }
+  /** `resume`: there is a level to continue at, the first item. */
+  | { s: 'title'; cursor: number; resume?: Resume }
   | { s: 'controls'; cursor: number }
   | { s: 'sound'; cursor: number }
   /** Setting a gamepad up: each action is asked for once. */
   | { s: 'pad'; setup: Setup }
   | { s: 'online'; cursor: number; error?: string }
-  | { s: 'start'; mode: Starter; cursor: number; reached: number }
+  | { s: 'start'; mode: Starter; cursor: number; reached: number; last?: number | null }
   | { s: 'code'; mode: Starter; error: string | null }
   | { s: 'course'; cursor: number }
   | { s: 'race'; course: number; cursor: number; error?: string }
@@ -111,6 +117,12 @@ export type Effect =
 export interface Step { screen: Screen; effect?: Effect }
 
 export const TITLE: Screen = { s: 'title', cursor: 0 };
+/** The title, on its first item; with a level to continue at, that is Continue. */
+export const titleFor = (resume?: Resume): Screen => resume ? { s: 'title', cursor: 0, resume } : TITLE;
+type TitleGo = typeof TITLE_ITEMS[number]['go'] | 'resume';
+/** The title's items: Continue first when there is a level to continue at. */
+export const titleItems = (sc: { resume?: Resume }): readonly { label: string; go: TitleGo; sub?: string }[] =>
+  sc.resume ? [{ label: `Continue: level ${sc.resume.level + 1}`, sub: LEVELS[sc.resume.level]!.name, go: 'resume' }, ...TITLE_ITEMS] : TITLE_ITEMS;
 const wrap = (i: number, n: number) => ((i % n) + n) % n;
 
 /** Up/Down (W/S) move, Left/Right (A/D) pick, Enter/Space choose, Esc goes back, and the same on a gamepad; any other key is not the menu's. */
@@ -132,14 +144,15 @@ export function menuKey(code: string, inBox: boolean, repeat = false): Key | nul
 
 const chosen = ({ course, level, word }: Flight): Flight => ({ ...(course === undefined ? {} : { course }), ...(level === undefined ? {} : { level }), ...(word ? { word } : {}) });
 
-/** `secure`: the page may use the browser's crypto (https or localhost); co-op needs it. `reached`: the furthest level reached in this browser (from 0). */
-export function step(sc: Screen, a: Action, roomCode: () => string = newRoomCode, secure = true, reached = 0): Step {
+/** `secure`: the page may use the browser's crypto (https or localhost); co-op needs it. `reached`: the furthest level reached in this browser (from 0); `resume`: the level to continue at, if any. */
+export function step(sc: Screen, a: Action, roomCode: () => string = newRoomCode, secure = true, reached = 0, resume?: Resume): Step {
+  const last = resume ? { last: resume.level } : {}, titleAt = (go: TitleGo) => ({ ...titleFor(resume), cursor: Math.max(0, titleItems({ resume }).findIndex(i => i.go === go)) }) as Screen;
   if (a === 'pad') return { screen: { s: 'pad', setup: begin() } };
   if (typeof a === 'object') {
     // a click on an item chooses it, as moving the cursor there and pressing Enter would
-    if ('click' in a) return step('cursor' in sc ? { ...sc, cursor: a.click } : sc, 'ok', roomCode, secure, reached);
+    if ('click' in a) return step('cursor' in sc ? { ...sc, cursor: a.click } : sc, 'ok', roomCode, secure, reached, resume);
     if ('learnt' in a) return { screen: { s: 'pad', setup: a.learnt }, ...(isDone(a.learnt) ? { effect: { t: 'pad', id: a.learnt.id, map: a.learnt.got } } : {}) };
-    if ('by' in a) return sc.s === 'pair' ? both(sc, a.by, reached) : { screen: sc };
+    if ('by' in a) return sc.s === 'pair' ? both(sc, a.by, reached, resume) : { screen: sc };
     if ('shared' in a) return { screen: sc.s === 'host' && a.shared !== 'cancelled' ? { ...sc, shared: a.shared } : sc };
     if ('invite' in a) return (sc.s === 'host' && sc.code === a.invite) || (sc.s === 'join' && sc.connecting === a.invite) ? { screen: sc } : { // there already
        screen: secure ? { s: 'pilot', mode: 'join', cursor: 0, invited: a.invite } : { ...onlineAt('join'), error: NEEDS_HTTPS }, ...(sc.s === 'host' || (sc.s === 'join' && sc.connecting) ? { effect: { t: 'leave' } } : {}),
@@ -147,25 +160,29 @@ export function step(sc: Screen, a: Action, roomCode: () => string = newRoomCode
     return sc.s === 'join' ? submit(sc, a.submit) : sc.s === 'code' ? levelWord(sc, a.submit) : { screen: sc };
   }
   switch (sc.s) {
-    case 'title':
-      if (a === 'up' || a === 'down') return { screen: { s: 'title', cursor: wrap(sc.cursor + (a === 'up' ? -1 : 1), TITLE_ITEMS.length) } };
+    case 'title': {
+      const items = titleItems(sc);
+      if (a === 'up' || a === 'down') return { screen: { ...sc, cursor: wrap(sc.cursor + (a === 'up' ? -1 : 1), items.length) } };
       if (a === 'ok') {
-        const go = TITLE_ITEMS[sc.cursor]!.go;
-        return { screen: go === 'race' ? { s: 'course', cursor: 0 } : go === 'online' ? { s: 'online', cursor: 0 } : go === 'controls' ? { s: 'controls', cursor: 0 } : { s: 'start', mode: go, cursor: 0, reached } };
+        const go = items[sc.cursor]!.go;
+        // Continue is for one pilot alone, with the one who flew alone last: no pilot screen
+        if (go === 'resume') return { screen: sc, effect: { t: 'solo', pilot: sc.resume!.pilot, level: sc.resume!.level } };
+        return { screen: go === 'race' ? { s: 'course', cursor: 0 } : go === 'online' ? { s: 'online', cursor: 0 } : go === 'controls' ? { s: 'controls', cursor: 0 } : { s: 'start', mode: go, cursor: 0, reached, ...last } };
       }
       return { screen: sc };
+    }
     case 'online':
       if (a === 'up' || a === 'down') return { screen: { s: 'online', cursor: wrap(sc.cursor + (a === 'up' ? -1 : 1), ONLINE_ITEMS.length) } };
       if (a === 'ok' && !secure) return { screen: { ...sc, error: NEEDS_HTTPS } };
-      if (a === 'ok') return { screen: ONLINE_ITEMS[sc.cursor]!.go === 'join' ? { s: 'pilot', mode: 'join', cursor: 0 } : { s: 'start', mode: 'host', cursor: 0, reached } };
+      if (a === 'ok') return { screen: ONLINE_ITEMS[sc.cursor]!.go === 'join' ? { s: 'pilot', mode: 'join', cursor: 0 } : { s: 'start', mode: 'host', cursor: 0, reached, ...last } };
       return { screen: a === 'back' ? titleAt('online') : sc };
     case 'start': {
-      const items = startItems(sc.reached);
+      const items = startItems(sc.reached, sc.last);
       if (a === 'up' || a === 'down') return { screen: { ...sc, cursor: wrap(sc.cursor + (a === 'up' ? -1 : 1), items.length) } };
       if (a === 'back') return { screen: sc.mode === 'host' ? onlineAt('host') : titleAt(sc.mode) };
       if (a !== 'ok') return { screen: sc };
       const go = items[sc.cursor]!.go;
-      return { screen: go === 'word' ? { s: 'code', mode: sc.mode, error: null } : pilotsFor(sc.mode, { level: go === 'new' ? 0 : sc.reached }) };
+      return { screen: go === 'word' ? { s: 'code', mode: sc.mode, error: null } : pilotsFor(sc.mode, { level: go === 'new' ? 0 : go === 'furthest' ? sc.reached : startLevel(sc) }) };
     }
     case 'course':
       if (a === 'up' || a === 'down') return { screen: { ...sc, cursor: wrap(sc.cursor + (a === 'up' ? -1 : 1), RACES.length) } };
@@ -184,11 +201,11 @@ export function step(sc: Screen, a: Action, roomCode: () => string = newRoomCode
       if (a === 'back' || (a === 'ok' && sc.cursor === 0)) return { screen: { s: 'controls', cursor: 2 } };
       return { screen: sc, effect: { t: 'sound', step: a === 'ok' ? SOUND_STEPS[sc.cursor]! : { what: SOUND_STEPS[sc.cursor]!.what, by: a === 'right' ? 1 : -1 } } };
     case 'pad': // a set-up under way ignores ok: the pad's own presses are answers
-      if (isDone(sc.setup) && (a === 'ok' || a === 'back')) return { screen: TITLE };
+      if (isDone(sc.setup) && (a === 'ok' || a === 'back')) return { screen: titleFor(resume) };
       return { screen: a === 'back' ? { s: 'controls', cursor: 1 } : sc };
     case 'pilot': {
       if (a === 'left' || a === 'right') return { screen: { ...sc, cursor: wrap(sc.cursor + (a === 'left' ? -1 : 1), PILOTS.length) } };
-      if (a === 'back') return { screen: sc.invited ? TITLE : sc.mode === 'join' ? onlineAt('join') : before(sc.mode, sc, reached) };
+      if (a === 'back') return { screen: sc.invited ? titleFor(resume) : sc.mode === 'join' ? onlineAt('join') : before(sc.mode, sc, reached, resume) };
       if (a === 'up' || a === 'down') return { screen: sc, effect: { t: 'copter', who: 0 } };
       if (a !== 'ok') return { screen: sc };
       const pilot = PILOTS[sc.cursor]!;
@@ -206,22 +223,28 @@ export function step(sc: Screen, a: Action, roomCode: () => string = newRoomCode
       if (a !== 'back') return { screen: sc };
       return { screen: { ...pilotAt('join', sc.pilot), ...(sc.invited ? { invited: sc.invited } : {}) }, ...(sc.connecting ? { effect: { t: 'leave' } } : {}) };
     case 'code':
-      return { screen: a === 'back' ? startAt(sc.mode, 'word', reached) : sc };
+      return { screen: a === 'back' ? startAt(sc.mode, 'word', reached, resume) : sc };
   }
 }
 
 /** Where the pilots for this flight are chosen. */
 const pilotsFor = (mode: Starter, flight: Flight): Screen => mode === 'pair' ? { s: 'pair', seats: seatsFor([]), at: [0, 2], ready: [false, false], trying: false, ...flight } : { s: 'pilot', mode, cursor: 0, ...flight };
-const startAt = (mode: Starter, go: 'continue' | 'new' | 'word', reached: number): Screen => ({ s: 'start', mode, cursor: Math.max(0, startItems(reached).findIndex(i => i.go === go)), reached });
+/** The level Continue on the start screen goes to. */
+const startLevel = (sc: Extract<Screen, { s: 'start' }>) => sc.last === undefined ? sc.reached : sc.last ?? 0;
+const startAt = (mode: Starter, go: StartGo, reached: number, resume?: Resume): Screen => {
+  const sc = { s: 'start', mode, cursor: 0, reached, ...(resume ? { last: resume.level } : {}) } as const;
+  return { ...sc, cursor: Math.max(0, startItems(reached, sc.last).findIndex(i => i.go === go)) };
+};
 /** The screen before the pilots', on the item that led to them. */
-const before = (mode: Starter, { course, level, word }: Flight, reached: number): Screen =>
-  course !== undefined ? { s: 'race', course, cursor: RACE_ITEMS.findIndex(i => i.go === mode) } : word ? { s: 'code', mode, error: null } : startAt(mode, level ? 'continue' : 'new', reached);
+const before = (mode: Starter, { course, level, word }: Flight, reached: number, resume?: Resume): Screen =>
+  course !== undefined ? { s: 'race', course, cursor: RACE_ITEMS.findIndex(i => i.go === mode) } : word ? { s: 'code', mode, error: null }
+    : startAt(mode, !level ? 'new' : level === (resume?.level ?? reached) ? 'continue' : 'furthest', reached, resume);
 
 /** A key on the screen where two choose: each one's own keys move and choose for them; Esc, or a pad's menu button, goes back a step. */
-function both(sc: Extract<Screen, { s: 'pair' }>, code: string, reached: number): Step {
+function both(sc: Extract<Screen, { s: 'pair' }>, code: string, reached: number, resume?: Resume): Step {
   const seats = takeSeat(sc.seats, code), a = keyAction(code), who = whoPressed(seats, code);
   if (seats !== sc.seats) return { screen: { ...sc, seats, ready: [false, false], trying: false } }; // a pad's first press only takes its seat
-  if (a === 'back') return { screen: sc.trying ? { ...sc, ready: [false, false], trying: false } : before('pair', sc, reached) };
+  if (a === 'back') return { screen: sc.trying ? { ...sc, ready: [false, false], trying: false } : before('pair', sc, reached, resume) };
   if (who < 0) return { screen: sc };
   const set = <T>(of: readonly [T, T], v: T): [T, T] => who ? [of[0], v] : [v, of[1]];
   if ((a === 'left' || a === 'right') && !sc.trying && !sc.ready[who]) {
@@ -241,7 +264,6 @@ function levelWord(sc: Extract<Screen, { s: 'code' }>, text: string): Step {
   return { screen: level === null ? { ...sc, error: roomCodeFrom(text) ? LOOKS_LIKE_ROOM : NOT_A_WORD } : pilotsFor(sc.mode, { level, word: true }) };
 }
 
-const titleAt = (go: typeof TITLE_ITEMS[number]['go']): Screen => ({ s: 'title', cursor: TITLE_ITEMS.findIndex(i => i.go === go) });
 const onlineAt = (go: 'host' | 'join'): Extract<Screen, { s: 'online' }> => ({ s: 'online', cursor: ONLINE_ITEMS.findIndex(i => i.go === go) });
 const pilotAt = (mode: Mode, pilot: string): Extract<Screen, { s: 'pilot' }> => ({ s: 'pilot', mode, cursor: Math.max(0, PILOTS.indexOf(pilot)) });
 
@@ -279,9 +301,12 @@ export const goesBack = (sc: Screen) => using.touch && sc.s !== 'title' && !item
 function touchRects(sc: Screen, n: number): Rect[] {
   const none = { x: 0, y: 0, w: 0, h: 0 };
   switch (sc.s) {
-    case 'title': { const [solo, online, , ] = tiles(3, 1, { x: 112, y: 222, w: 736, h: 252 }), [race, more] = tiles(2, 2, { x: 112, y: 398, w: 736, h: 76 }); return [solo!, online!, none, race!, more!]; }
+    case 'title': {
+      if (sc.resume) { const [go, solo, online] = tiles(3, 1, { x: 112, y: 158, w: 736, h: 239 }), [race, more] = tiles(2, 2, { x: 112, y: 407, w: 736, h: 73 }); return [go!, solo!, online!, none, race!, more!]; }
+      const [solo, online, , ] = tiles(3, 1, { x: 112, y: 222, w: 736, h: 252 }), [race, more] = tiles(2, 2, { x: 112, y: 398, w: 736, h: 76 }); return [solo!, online!, none, race!, more!];
+    }
     case 'race': { const [clock, friend] = tiles(2, 1, { x: 112, y: 246, w: 736, h: 166 }); return [clock!, friend!, none]; }
-    case 'start': case 'online': return tiles(n, 1, { x: 112, y: 204, w: 736, h: n > 2 ? 270 : 190 });
+    case 'start': case 'online': return tiles(n, n > 3 ? 2 : 1, { x: 112, y: 204, w: 736, h: n > 2 ? 270 : 190 }); // four (Continue, Furthest, ...) in two columns
     case 'host': { const [share, , alone] = tiles(3, 3, { x: 142, y: 326, w: 676, h: 78 }); return [{ ...share!, w: alone!.x - share!.x - 10 }, alone!]; }
     case 'course': return tiles(n, 3, { x: 22, y: 250, w: 916, h: 190 });
     case 'controls': return tiles(n, 3, { x: 22, y: 396, w: 916, h: 84 });
@@ -292,9 +317,13 @@ function touchRects(sc: Screen, n: number): Rect[] {
 
 /** Screens whose first item is the usual choice have it on a plate, the largest thing there: its row and height, then the first row under it and the step, for keys and mouse. */
 const LEAD: Partial<Record<Screen['s'], readonly [y: number, h: number, rest: number, dy: number]>> = { title: [236, 54, 316, 44], online: [206, 80, 318, 0], start: [206, 80, 318, 66], race: [252, 54, 332, 44], host: [324, 54, 442, 0] };
+/** The title with Continue on top, and Play alone with Furthest too: the rest closer together. */
+const RESUMED = [168, 74, 260, 40] as const, FURTHEST = [202, 70, 290, 60] as const;
+const leadOf = (sc: Screen) => sc.s === 'title' && sc.resume ? RESUMED : sc.s === 'start' && startItems(sc.reached, sc.last).length > 3 ? FURTHEST : LEAD[sc.s];
 export const leads = (sc: Screen) => sc.s in LEAD;
 /** What the items of a screen say in small under their labels. */
-export const itemSubs = (sc: Screen): readonly string[] => sc.s === 'online' ? ONLINE_ITEMS.map(i => i.sub) : sc.s === 'start' ? startItems(sc.reached).map(i => i.sub) : [];
+export const itemSubs = (sc: Screen): readonly string[] => sc.s === 'online' ? ONLINE_ITEMS.map(i => i.sub) : sc.s === 'start' ? startItems(sc.reached, sc.last).map(i => i.sub)
+  : sc.s === 'title' ? titleItems(sc).map(i => i.sub ?? '') : [];
 
 const textRect = (label: string, y: number, x = 480): Rect => {
   const { px, pad } = LAYOUT, w = textWidth(label, px) + 2 * pad;
@@ -305,9 +334,9 @@ export const pilotX = (i: number) => 480 + (i - (PILOTS.length - 1) / 2) * LAYOU
 /** Labels of the items a screen offers, in order (the pilot screen's items are the pilots). */
 export function itemLabels(sc: Screen): string[] {
   switch (sc.s) {
-    case 'title': return TITLE_ITEMS.map(i => i.label);
+    case 'title': return titleItems(sc).map(i => i.label);
     case 'online': return ONLINE_ITEMS.map(i => i.label);
-    case 'start': return startItems(sc.reached).map(i => i.label);
+    case 'start': return startItems(sc.reached, sc.last).map(i => i.label);
     case 'course': return RACES.map(c => c.name);
     case 'race': return RACE_ITEMS.map(i => i.label);
     case 'pilot': return PILOTS;
@@ -322,13 +351,13 @@ export function itemRects(sc: Screen): Rect[] {
   const L = LAYOUT, labels = itemLabels(sc);
   if (sc.s === 'pilot') return labels.map((_, i) => ({ x: pilotX(i) - L.pilotW / 2, y: L.pilotFeet - L.pilotH, w: L.pilotW, h: L.pilotH + 40 }));
   if (using.touch && labels.length) return touchRects(sc, labels.length);
-  const lead = LEAD[sc.s];
+  const lead = leadOf(sc);
   if (lead) {
     const [y, h, rest, dy] = lead, subs = itemSubs(sc);
     return labels.map((l, i) => {
       if (!i) return { x: 250, y, w: 460, h };
       const r = textRect(l, rest + (i - 1) * dy), w = Math.max(r.w, textWidth(subs[i] ?? '', 2) + 2 * L.pad);
-      return { x: 480 - w / 2, y: r.y, w, h: r.h + (subs.length ? 22 : 0) };
+      return { x: 480 - w / 2, y: r.y, w, h: r.h + (subs[i] ? 22 : 0) };
     });
   }
   if (sc.s === 'controls') return labels.map((l, i) => textRect(l, L.backY + i * L.dy));
@@ -347,9 +376,9 @@ export const START_HEAD: Record<Starter, string> = { solo: 'Play alone', host: '
 export function describe(sc: Screen, copters: Copters = []): string {
   const paint = (i: number) => copters[i] == null ? '' : ` ${copterWord(copters[i]!)}. Up and Down to change it.`;
   switch (sc.s) {
-    case 'title': return `${TITLE_ITEMS[sc.cursor]!.label}, ${sc.cursor + 1} of ${TITLE_ITEMS.length}. Up and Down to move, Enter to choose.`;
+    case 'title': { const items = titleItems(sc), i = items[sc.cursor]!; return `${i.label}, ${i.sub ? `${i.sub}, ` : ''}${sc.cursor + 1} of ${items.length}. Up and Down to move, Enter to choose.`; }
     case 'online': return `${sc.error ? `${sc.error} ` : ''}Online co-op. ${ONLINE_ITEMS[sc.cursor]!.label}, ${sc.cursor + 1} of ${ONLINE_ITEMS.length}. ${ONLINE_ITEMS[sc.cursor]!.sub}. Up and Down to move, Enter to choose, Escape to go back.`;
-    case 'start': { const items = startItems(sc.reached), i = items[sc.cursor]!; return `${START_HEAD[sc.mode]}. ${i.label}, ${sc.cursor + 1} of ${items.length}. ${i.sub}. Up and Down to move, Enter to choose, Escape to go back.`; }
+    case 'start': { const items = startItems(sc.reached, sc.last), i = items[sc.cursor]!; return `${START_HEAD[sc.mode]}. ${i.label}, ${sc.cursor + 1} of ${items.length}. ${i.sub}. Up and Down to move, Enter to choose, Escape to go back.`; }
     case 'course': return `Race course: ${RACES[sc.cursor]!.name}, ${sc.cursor + 1} of ${RACES.length}. Up and Down to move, Enter to choose, Escape to go back.`;
     case 'race': return `${sc.error ? `${sc.error} ` : ''}${RACES[sc.course]!.name}. ${RACE_ITEMS[sc.cursor]!.label}, ${sc.cursor + 1} of ${RACE_ITEMS.length}. Up and Down to move, Enter to choose, Escape to go back.`;
     case 'pilot': return `${sc.mode === 'join' ? 'Join a friend. ' : ''}${sc.level ? `${levelLine(sc.level)}. ` : ''}Pilot ${PILOT_NAMES[sc.cursor]}, ${sc.cursor + 1} of ${PILOTS.length}. Left and Right to choose, Enter to fly, Escape to go back.${paint(0)}`;

@@ -262,13 +262,13 @@ describe('mouse', () => {
     expect(run({ s: 'controls', cursor: 1 }, { click: 0 }).screen).toEqual(on('controls'));
   });
   it('finds the item under the pointer on every screen, and none off the items', () => {
-    const screens: Screen[] = [TITLE, { s: 'pilot', mode: 'solo', cursor: 0 }, { s: 'host', pilot: 'hero-b', code: CODE, cursor: 0 }, { s: 'controls', cursor: 0 }, { s: 'online', cursor: 0 }, { s: 'start', mode: 'solo', cursor: 0, reached: 3 }, { s: 'race', course: 0, cursor: 0 }];
+    const screens: Screen[] = [TITLE, { s: 'title', cursor: 0, resume: { level: 12, pilot: 'hero-c' } }, { s: 'start', mode: 'solo', cursor: 0, reached: 20, last: 3 }, { s: 'pilot', mode: 'solo', cursor: 0 }, { s: 'host', pilot: 'hero-b', code: CODE, cursor: 0 }, { s: 'controls', cursor: 0 }, { s: 'online', cursor: 0 }, { s: 'start', mode: 'solo', cursor: 0, reached: 3 }, { s: 'race', course: 0, cursor: 0 }];
     for (const sc of screens) itemRects(sc).forEach((_, i) => expect(hitItem(sc, ...centre(sc, i))).toBe(i));
     expect(hitItem(TITLE, 5, 5)).toBeNull();
     expect(itemRects({ s: 'join', pilot: 'hero-b', error: null })).toEqual([]);
   });
   it('items do not overlap', () => {
-    for (const sc of [TITLE, { s: 'online', cursor: 0 }, { s: 'start', mode: 'solo', cursor: 0, reached: 3 }, { s: 'race', course: 0, cursor: 0 }, { s: 'host', pilot: 'hero-b', code: CODE, cursor: 0 }] as Screen[]) {
+    for (const sc of [TITLE, { s: 'title', cursor: 0, resume: { level: 12, pilot: 'hero-c' } }, { s: 'start', mode: 'solo', cursor: 0, reached: 20, last: 3 }, { s: 'online', cursor: 0 }, { s: 'start', mode: 'solo', cursor: 0, reached: 3 }, { s: 'race', course: 0, cursor: 0 }, { s: 'host', pilot: 'hero-b', code: CODE, cursor: 0 }] as Screen[]) {
       const r = itemRects(sc); for (let i = 1; i < r.length; i++) expect(r[i]!.y, sc.s).toBeGreaterThanOrEqual(r[i - 1]!.y + r[i - 1]!.h);
     }
   });

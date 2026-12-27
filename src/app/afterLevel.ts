@@ -1,7 +1,7 @@
 import { LEVEL_CODES } from '../level/codes';
 import type { CareerStore } from './career';
 import type { Ending } from './ending';
-import { fitted, type Purse } from '../core/upgrades';
+import { fitted, usedUp, type Purse } from '../core/upgrades';
 import { isFailed } from '../core/goal';
 import { fareCount } from '../core/passengers';
 import { pilotStats } from '../core/stats';
@@ -104,7 +104,7 @@ export class AfterLevel {
     const again = this.paid.has(this.session.levelIndex);
     const pay = (purse: PurseStore, id: number, career = this.finale?.careers[0]) => {
       const p = purse.get(), earned = again ? 0 : this.earned(id);
-      purse.set({ ...p, nuggets: p.nuggets + earned });
+      purse.set({ ...usedUp(p, this.session.world.gear[id]), nuggets: p.nuggets + earned });
       if (!again) career?.add(this.session.world.stats, id, earned, this.session.levelIndex + 1, this.last);
       return `earned ${earned} nuggets and have ${purse.get().nuggets}`;
     };

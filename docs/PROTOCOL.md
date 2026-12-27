@@ -160,7 +160,7 @@ stateDiagram-v2
   Connecting --> [*]: Esc
 ```
 
-Esc during a level opens a menu. In co-op the game goes on behind it, and only Leave is offered besides Carry on.
+Esc during a level opens a menu. In co-op the game goes on behind it, and only Leave is offered besides Continue.
 
 ## Who sees what
 

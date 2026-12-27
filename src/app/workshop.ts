@@ -1,4 +1,4 @@
-import { buy, equip, isActive, levelOf, priceOf, sell, SHELVES, tune, UPGRADES, type Gear, type Purse, type Upgrade } from '../core/upgrades';
+import { buy, equip, isActive, isSupply, ITEMS, levelOf, priceOf, sell, SHELVES, tune, type Gear, type Purse, type Shelf, type Upgrade } from '../core/upgrades';
 import type { Tuning } from '../core/tuning';
 import { keyAction, type Key, type Rect } from './menu';
 import { using, within } from './using';
@@ -18,7 +18,7 @@ export function openFor(purse: Purse): Shop {
 export type ShopAction = Key | 'sell' | { item: number } | { button: Button };
 export type Button = 'buy' | 'sell' | 'fly';
 
-export const onShelf = (row: number): Upgrade[] => UPGRADES.filter(u => u.shelf === SHELVES[row]);
+export const onShelf = (row: number): Upgrade[] => ITEMS.filter(u => u.shelf === SHELVES[row]);
 export const chosen = (s: Shop): Upgrade => onShelf(s.row)[s.col]!;
 
 /** The menu's keys, plus X (or Delete, or a gamepad's gear button) to sell. */
@@ -29,7 +29,7 @@ export interface ShopStep { shop: Shop; purse: Purse; leave?: boolean }
 export function stepShop(s: Shop, a: ShopAction, purse: Purse): ShopStep {
   const stay = (over: Partial<Shop>): ShopStep => ({ shop: { ...s, note: '', ...over }, purse });
   if (typeof a === 'object') {
-    if ('item' in a) { const u = UPGRADES[a.item]!, row = SHELVES.indexOf(u.shelf); return stay({ row, col: onShelf(row).indexOf(u), flying: false }); }
+    if ('item' in a) { const u = ITEMS[a.item]!, row = SHELVES.indexOf(u.shelf); return stay({ row, col: onShelf(row).indexOf(u), flying: false }); }
     return stepShop({ ...s, flying: a.button === 'fly' }, a.button === 'sell' ? 'sell' : 'ok', purse);
   }
   const u = chosen(s), slots = onShelf(s.row).length;
@@ -44,12 +44,13 @@ export function stepShop(s: Shop, a: ShopAction, purse: Purse): ShopStep {
     case 'left': case 'right': return s.flying ? stay({}) : stay({ col: (s.col + (a === 'left' ? -1 : 1) + slots) % slots });
     case 'sell': {
       const p = s.flying ? null : sell(purse, u);
-      return p ? { shop: { ...s, note: `Sold for ${p.nuggets - purse.nuggets}.` }, purse: p } : stay({ note: s.flying ? '' : 'Nothing to sell.' });
+      return p ? { shop: { ...s, note: `${isSupply(u.id) ? 'Returned' : 'Sold'} for ${p.nuggets - purse.nuggets}.` }, purse: p } : stay({ note: s.flying ? '' : isSupply(u.id) ? 'Nothing to return.' : 'Nothing to sell.' });
     }
     case 'ok': {
       if (s.flying) return { ...stay({}), leave: true };
       const chosen = equip(purse, u), p = chosen ?? buy(purse, u);
-      return p ? { shop: { ...s, note: chosen || isActive(u.id) ? `On the gear ${using.touch ? 'button' : 'key'}!` : 'Fitted!' }, purse: p } : stay({ note: priceOf(purse.gear, u) === null ? 'Nothing better to buy.' : 'Not enough nuggets.' });
+      return p ? { shop: { ...s, note: chosen || isActive(u.id) ? `On the gear ${using.touch ? 'button' : 'key'}!` : isSupply(u.id) ? 'Packed!' : 'Fitted!' }, purse: p }
+        : stay({ note: priceOf(purse.gear, u) === null ? (isSupply(u.id) ? 'One is enough.' : 'Nothing better to buy.') : 'Not enough nuggets.' });
     }
   }
 }
@@ -62,7 +63,14 @@ export function bars(T: Tuning, gear: Gear, u: Upgrade): { now: number; next: nu
 
 // ---------- where things are (960×540), shared by the drawing and the mouse ----------
 
-export const slotRect = (row: number, col: number): Rect => ({ x: 530 + col * 82, y: 54 + row * 80, w: 80, h: 56 });
+/** Where each shelf's first slot is, and its plank's width: the lasting upgrades in a column on the right, the next level's items up on the left. */
+const SHELF_AT: Record<Shelf, { x: number; y: number; w: number }> = {
+  Copter: { x: 530, y: 54, w: 418 }, Cabin: { x: 530, y: 134, w: 418 }, Rescue: { x: 530, y: 214, w: 418 }, Gear: { x: 530, y: 294, w: 418 },
+  'For the next level': { x: 30, y: 54, w: 254 },
+};
+export const slotRect = (row: number, col: number): Rect => { const at = SHELF_AT[SHELVES[row]!]; return { x: at.x + col * 82, y: at.y, w: 80, h: 56 }; };
+/** The plank a shelf's slots stand on, wide enough for its name. */
+export const plankRect = (row: number): Rect => { const r = slotRect(row, 0); return { x: r.x - 4, y: r.y + r.h, w: SHELF_AT[SHELVES[row]!].w, h: 20 }; };
 export const BUTTONS: Record<Button, Rect> = {
   buy: { x: 716, y: 398, w: 216, h: 34 }, sell: { x: 716, y: 440, w: 216, h: 34 }, fly: { x: 716, y: 482, w: 216, h: 38 },
 };
@@ -75,7 +83,7 @@ export const SHOP_WAIT: Rect = { x: 700, y: 388, w: 244, h: 140 };
 
 /** What a click at a point in canvas pixels means, or null. */
 export function shopHit(x: number, y: number): ShopAction | null {
-  const item = UPGRADES.findIndex(u => { const row = SHELVES.indexOf(u.shelf), r = slotRect(row, onShelf(row).indexOf(u)); return within(using.touch ? { ...r, w: 82, h: 80 } : r, x, y); }); // a finger may mean the shelf under it
+  const item = ITEMS.findIndex(u => { const row = SHELVES.indexOf(u.shelf), r = slotRect(row, onShelf(row).indexOf(u)); return within(using.touch ? { ...r, w: 82, h: 80 } : r, x, y); }); // a finger may mean the shelf under it
   if (item >= 0) return { item };
   const button = (Object.keys(BUTTONS) as Button[]).find(b => within(buttons()[b], x, y));
   return button ? { button } : null;
@@ -86,6 +94,7 @@ export function describeShop(s: Shop, purse: Purse): string {
   const money = `${purse.nuggets} nuggets.`;
   if (s.flying) return `Fly on. ${money} Enter to leave the workshop, Up to go back to the shelves.`;
   const u = chosen(s), n = levelOf(purse.gear, u.id), price = priceOf(purse.gear, u);
+  if (isSupply(u.id)) return `${s.note} For the next level: ${u.name}: ${u.line} ${n ? 'Packed, used up when the level is cleared. X to return it for its price.' : `Price ${price}, Enter to buy.`} ${money}`.trim();
   const swap = equip(purse, u) ? 'Owned, not in use. Enter to put it on the gear key.' : 'Fully upgraded.';
   return `${s.note} ${u.name}: ${u.line} Level ${n} of ${u.prices.length}. ${price === null ? swap : `Price ${price}, Enter to buy.`} ${n ? 'X to sell.' : ''} ${money}`.trim();
 }

@@ -3,7 +3,7 @@ import NAMES from '../art/NAMES.md?raw';
 import LICENSES from '../art/sfx/LICENSES.md?raw';
 import { AfterLevel, DEAF } from '../src/app/afterLevel';
 import { afterRun, CareerStore, CAREER_2, parseCareer, sinceWords, titleOf, type Career } from '../src/app/career';
-import { creditWords, PAGES, PASSENGER_NAMES, rolled } from '../src/app/credits';
+import { creditWords, makerRows, PAGES, PASSENGER_NAMES, rolled, SOUND_MAKERS } from '../src/app/credits';
 import { Ending, PRIZE, totalRows, WAIT, type EndingParts } from '../src/app/ending';
 import { flownAt, folk, greeting, LANDS, LEGS, shotsOf, THE_END, viewAt } from '../src/app/flightHome';
 import { castOf, CAST, PILOT_SPRITES } from '../src/app/look';
@@ -204,5 +204,22 @@ describe('gold', () => {
     expect(swaps(pilot, [null, null])).toBe(false); expect(say(pilot, [null])).toBe(say(pilot)); expect(hintOf(pilot, '', [null])).not.toContain('copter');
     expect(swaps(pilot, [false])).toBe(true); expect(say(pilot, [false])).toContain('Wooden copter'); expect(say(two, [null, true])).toMatch(/Fuwari.*Golden copter/); expect(hintOf(pilot, '', [true])).toContain('Up/Down: copter');
     for (const sc of [pilot, two]) { const hint = hintOf(sc, '', [true, true]); expect(textWidth(hint, 2)).toBeLessThan(930); expect(boards(sc, '', hint, [true, true])[1]!.y + boards(sc, '', hint, [true, true])[1]!.h).toBeLessThan(490); }
+  });
+});
+
+// user, 2026-12-27: a page thanking the makers of the free sounds, kept in step with art/sfx/LICENSES.md
+describe('the thanks for the sounds', () => {
+  it('names everyone whose sound ships, as LICENSES.md spells it, and nobody else; read out too', () => {
+    const rows = LICENSES.split('## In the game')[1]!.split('\n').filter(l => /^\| [a-z-]+ \|/.test(l)).map(l => l.split('|').map(x => x.trim()));
+    const shipped = new Set(rows.filter(r => r[4] !== 'ours').map(r => r[3]!.replace(' (account deleted)', '')));
+    expect(shipped.size).toBeGreaterThan(10);
+    expect([...shipped].sort()).toEqual([...SOUND_MAKERS].sort());
+    for (const who of ['Deathstardude', 'jppi_Stu', 'alanmckinney']) expect(SOUND_MAKERS).toContain(who);
+    for (const who of SOUND_MAKERS) { expect(creditWords()).toContain(who); expect(makerRows().join(' · ').split(' · ')).toContain(who); }
+  });
+  it('fits the screen in the game\'s letters, big enough for a phone', () => {
+    const rows = makerRows();
+    for (const r of rows) { expect(textWidth(r, 3), r).toBeLessThanOrEqual(880); for (const ch of r.toUpperCase()) expect(FONT[ch], ch).toBeDefined(); }
+    expect(170 + rows.length * 44).toBeLessThan(540 - 40); // clear of the hint row
   });
 });

@@ -15,6 +15,13 @@ const run = (w: World, s: number) => { for (let i = 0; i < seconds(s); i++) step
 const park = (w: World, cave: number) => Object.assign(w.copters[0]!, padCentre(caveByNumber(w.level, cave), H), { ground: true, vx: 0, vy: 0 });
 
 describe('the upgrade table', () => {
+  // user, 2026-12-27: "we need to lower the prices in workshop by another 20%" (each 80 % of the table before, to the nugget)
+  it('every price is 80 % of the one before 2026-12-27, everything together 1180', () => {
+    const before: Record<string, number[]> = { pillows: [90], plates: [55, 105], frame: [25, 55, 95], rudder: [30, 70], pontoons: [40], seat: [175], cushions: [40, 80],
+      pouch: [65], hook: [135], snorkel: [15, 40], sling: [30], chute: [50, 95], turbo: [80], whistle: [65], horn: [40] };
+    expect(Object.fromEntries(UPGRADES.map(u => [u.id, u.prices]))).toEqual(Object.fromEntries(Object.entries(before).map(([id, ps]) => [id, ps.map(p => Math.max(1, Math.round(p * 0.8)))])));
+    expect(UPGRADES.flatMap(u => u.prices).reduce((a, b) => a + b, 0)).toBe(1180);
+  });
   it('every level of every upgrade moves its bar up and off the plain copter\'s, within the bar, and has an icon and dearer levels', () => {
     for (const u of UPGRADES) {
       let last = u.bar.of(T);

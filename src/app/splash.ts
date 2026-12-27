@@ -52,7 +52,7 @@ export function place(kind: Upright, page: Page, canFull: boolean): Places {
   const tile = canFull ? { x: Math.round((w - TILE.w) / 2), y: y - TILE.h, w: TILE.w, h: TILE.h } : null;
   if (tile) y -= TILE.h + (poster(kind) ? 16 : 28);
   if (poster(kind)) line('call', `Turn your ${device} to play`, 3, 10);
-  else { line('call2', 'to carry on', 3, 9); line('call', `Turn your ${device}`, 3, 10); }
+  else { line('call2', 'to continue', 3, 9); line('call', `Turn your ${device}`, 3, 10); }
   const phone = { x: w / 2 - 56, y: y - 92, w: 112, h: 92 };
   y -= 92 + (poster(kind) ? 12 : 28);
   if (!poster(kind)) { line('head', HEAD[kind], kind === 'paused' ? 8 : 4, 0); return { w, h, lines, phone, tile, scene: null }; }

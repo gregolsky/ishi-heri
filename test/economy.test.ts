@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { UPGRADES } from '../src/core/upgrades';
+import { SUPPLIES, UPGRADES } from '../src/core/upgrades';
 import { LEVELS } from '../src/level/levels';
 import { earn } from './earnings';
 
@@ -11,4 +11,17 @@ it('prices fit real earnings: over the game a normal pilot can buy most of the w
   expect(whole(false) / shop).toBeGreaterThan(0.8);
   expect(whole(false) / shop).toBeLessThan(1.5);
   expect(earn(LEVELS[0]!, true).nuggets, 'something is affordable after the first level').toBeGreaterThanOrEqual(Math.min(...UPGRADES.map(u => u.prices[0]!)));
+}, 60_000);
+
+// user, 2026-12-27: the one-time items are cheap; a normal pilot who buys all three every level still gets on with the workshop
+it('a normal pilot buying all three one-time items every level still earns over 40 % of the workshop in one run, and they never decide a clear', () => {
+  const sample = LEVELS.filter((_, i) => i % 5 === 1), shop = UPGRADES.flatMap(u => u.prices).reduce((a, b) => a + b, 0);
+  const kit = Object.fromEntries(SUPPLIES.map(u => [u.id, 1])), cost = SUPPLIES.reduce((n, u) => n + u.prices[0]!, 0);
+  const runs = sample.map(l => [earn(l, true), earn(l, true, kit)] as const);
+  for (const [without] of runs) expect(without.done, 'no level needs them').toBe(true);
+  const left = runs.reduce((n, [, w]) => n + w.nuggets - cost, 0) / sample.length * LEVELS.length;
+  expect(left / shop).toBeGreaterThan(0.4);
+  const gain = runs.reduce((n, [a, b]) => n + b.nuggets - a.nuggets, 0) / sample.length;
+  expect(gain, 'noticeable, but they do not pay for themselves').toBeGreaterThan(1);
+  expect(gain).toBeLessThan(cost);
 }, 60_000);
