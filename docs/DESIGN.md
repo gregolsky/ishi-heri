@@ -79,6 +79,14 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   a leaf landing) stops beside a copter with no seat for them that is parked over the spot or lifting off it, at the nearest place
   clear of every such copter, walking and facing that way, and walks on once it is gone; a spot the copter does not touch is kept; under it, its take-off
   knocked them off however gently it rose (two autopilots on 06b and 18, 2026-12-25).
+- **Straight in** (user, 2026-12-27): someone still on the way to their waiting spot (out of the door, walking back, or home on
+  foot) boards a copter parked at their cave (the usual 0.5 s hold) with a seat for them and nobody getting in or out, without
+  going to the spot first, by the usual boarding steps (walk to its near edge, hop in). Someone already waiting goes first; with
+  two parked (free seat, nobody getting in or out), the nearer one fetches them, waiting or on the way, whichever docked first;
+  an exact tie goes by the passenger, so neither pilot always wins it. Not while its body touches them short of its edge (they hop in from the edge, never walk in under it,
+  and a lift-off right beside them knocks nobody: they are only boarding when clear of it or at its edge); they board at the next
+  hold check once clear or at the edge. It leaves first: they walk back to the spot as now. Patience starts once boarding; a lost
+  passenger walking home is fetched before the end of the walk. Same states as before (protocol unchanged).
 - **Starts.** A copter just set down within 1 px of a passenger's floor, no faster than a parked one, knocks nobody; it used to on the first tick.
 - Host-run and synced like every passenger state. Stats: pushed off, fell, rescued from water, drowned.
 - Art for now: a swimmer is their still cut at the water line, bobbing 1–2 px, with ripple pixels; the pose asks for a
@@ -160,8 +168,11 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   from the rumble until it stops.
 - Water over a pad sweeps its waiting passenger in: a swimmer with the usual 12 s. Swimmers under a roof the water is
   closing on swim out to where a copter fits above the surface.
-- A cave whose doorway is under water sends nobody out: its fares are skipped; fares and riders bound for it go to the
-  nearest dry cave (defaults), so the level stays winnable.
+- A cave whose doorway is under water sends nobody out: its fares come out of the nearest dry cave instead; fares and riders
+  bound for it go to the nearest dry cave (defaults), so the level stays winnable. A fare is skipped only with no such cave left.
+- Fair warning (2026-12-27): the same holds for a door the water will reach within `fare.floodNotice` (30 s, about a careful
+  flight across a rising-water level and back): nobody comes out of it or is booked to it, so nobody drowns because they were
+  sent out too late to be fetched. Who is already out still has to be fetched before the water comes: the pressure stays.
 - validateLevel: riseTo must be above the surface, still held by rock, and leave a reachable open surface for a floating
   copter; and the water may never seal off air a copter could fly in at the start (sampled as it rises). With that, no
   runtime fallback for trapped copters is needed.
@@ -204,8 +215,8 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   in whole numbers: up to 6 passengers all of them, 7 need 6, 8 need 7, 12 need 11. Levels 1 to 3, where new players
   learn to land, allow one lost passenger (map property `mayLose`, user 2026-12-24): the larger of the two counts, so two
   players, with 8 or 10 passengers, may lose one there as before. Delivered after a rescue counts. The drowned and the
-  fallen are lost; a rider dropped in a crash walks home and can still be delivered. Defaults: fares that never came out of a
-  flooded cave leave the total; once 85 % is out of reach the level ends 2.5 s later, with no nuggets, no level code and
+  fallen are lost; a rider dropped in a crash walks home and can still be delivered. Defaults: fares that never came out (no
+  dry cave left to stand in) leave the total; once 85 % is out of reach the level ends 2.5 s later, with no nuggets, no level code and
   no workshop; "Level failed" shows delivered, total and needed, with Try again and Leave. The HUD says how many may still be lost.
   Co-op: the same share of the doubled passengers, the host decides, and a retry waits for both. When a guest leaves, their
   passengers still to come leave the total, but the losses allowed until then stay allowed: leaving never fails the level.

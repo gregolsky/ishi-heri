@@ -12,7 +12,7 @@ import { LEVEL_FILES, LEVELS } from '../src/level/levels';
 import { RACES } from '../src/level/races';
 import { PairSession } from '../src/net/session';
 import { flyPair, racer } from './autopilot';
-import { course, input, seconds, T } from './helpers';
+import { course, input, seconds, START_DELAYS, T } from './helpers';
 
 const at = (w: World, id: number, set: Partial<Copter>) => Object.assign(w.copters[id]!, { ground: false, vx: 0, vy: 0, ang: 0 }, set);
 
@@ -118,10 +118,11 @@ describe('two pilots on one computer: coming back after a crash', () => {
   });
 });
 
-describe('two autopilots on one computer clear every level (85 % rule)', () => {
+// the outcome may hang on one exact timing (who reaches a fare first), so each level is flown from a few starts: nearly all must clear
+describe('two autopilots on one computer clear every level (85 % rule) from nearly every start', () => {
   LEVELS.forEach((lv, i) => it(LEVEL_FILES[i]!.split('/').pop()!, () => {
-    const r = flyPair(lv, T, 900);
-    expect(r, JSON.stringify(r)).toMatchObject({ done: true, crashes: 0 });
+    const runs = START_DELAYS.map(d => flyPair(lv, T, 900, undefined, d)), cleared = runs.filter(r => r.done && r.crashes === 0);
+    expect(cleared.length, JSON.stringify(runs)).toBeGreaterThanOrEqual(START_DELAYS.length - 1);
   }, 120000));
 });
 

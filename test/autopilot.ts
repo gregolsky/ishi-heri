@@ -10,7 +10,7 @@ import { newWorld, stepWorld, type Passenger, type World } from '../src/core/wor
 import { hostSystems } from '../src/core/game';
 import { apart, pairSystems } from '../src/core/pair';
 import { isFailed } from '../src/core/goal';
-import { waterNow } from '../src/core/water';
+import { inWater, waterNow } from '../src/core/water';
 import { gateAt } from '../src/core/race';
 import { windNow } from '../src/core/weather';
 
@@ -311,6 +311,10 @@ const onPad = (c: Copter, cave: Cave, T: Tuning) =>
 const rescues = new WeakMap<Passenger, Cave | undefined>();
 /** Where this copter should go now: its rider's cave, a swimmer's nearest rescue spot, or the cave of a passenger who is waiting. */
 /** `taken`: passengers another copter is already flying to. */
+/** Seconds ahead the autopilot looks for rising water reaching someone waiting: about two careful crossings. */
+const URGENT = 60;
+/** Someone out of their cave, not aboard, whom the rising water reaches within URGENT s. */
+export const floodsSoon = (w: World, p: Passenger) => inWater({ x: p.x, y: p.y - 1 }, waterNow(w.level, w.t + URGENT));
 export function fareCave(w: World, c: Copter, taken?: Set<Passenger>): Cave | undefined {
   const mine = w.passengers.find(p => (p.state === 'riding' || p.state === 'boarding' || p.state === 'hopIn') && p.copter === c.id);
   if (mine) return caveByNumber(w.level, mine.state === 'riding' ? mine.to : mine.from);
@@ -320,9 +324,10 @@ export function fareCave(w: World, c: Copter, taken?: Set<Passenger>): Cave | un
     const spot = rescues.get(swimmer);
     if (spot) return spot;
   }
-  // the nearest passenger out waiting (or knocked about) that nobody is picking up
+  // the nearest passenger out waiting (or knocked about) that nobody is picking up; first whoever the rising water reaches soon
   const cave = (p: Passenger) => caveByNumber(w.level, p.from), far = (p: Passenger) => Math.hypot(cave(p).x + cave(p).w / 2 - c.x, cave(p).floor - c.y);
-  const free = w.passengers.filter(p => p.state !== 'riding' && p.copter === null && !isLeaving(p) && !taken?.has(p)).sort((a, b) => far(a) - far(b));
+  const soon = (p: Passenger) => floodsSoon(w, p) ? 0 : 1;
+  const free = w.passengers.filter(p => p.state !== 'riding' && p.copter === null && !isLeaving(p) && !taken?.has(p)).sort((a, b) => soon(a) - soon(b) || far(a) - far(b));
   if (free[0]) taken?.add(free[0]);
   return free[0] && cave(free[0]);
 }
@@ -355,9 +360,9 @@ export function flyLevel(level: Level, T: Tuning, limit: number, t0 = 0, fruit =
 /**
  * A level flown by two pilots sharing one computer (core/pair.ts), who talk to each other: neither goes for the other's
  * passenger. `crashes` leaves out those within 2 s of a pterodactyl's hit (`birdCrashes`).
- * `watch` sees the world after each tick.
+ * `watch` sees the world after each tick; both sit still for the first `delay` s.
  */
-export function flyPair(level: Level, T: Tuning, limit: number, watch?: (w: World) => void) {
+export function flyPair(level: Level, T: Tuning, limit: number, watch?: (w: World) => void, delay = 0) {
   const w = newWorld(apart(level, T), ['hero-b', 'heroine-c'], T), systems = pairSystems(level);
   let gap = 0, crashes = 0, birdCrashes = 0;
   const hitAt: Record<number, number> = {};
@@ -365,7 +370,7 @@ export function flyPair(level: Level, T: Tuning, limit: number, watch?: (w: Worl
     const [a, b] = w.copters as [Copter, Copter], taken = new Set<Passenger>();
     const goals = [a, b].map(c => fareCave(w, c, taken));
     gap = Math.max(gap, Math.abs(a.y - b.y));
-    stepWorld(w, Object.fromEntries([a, b].map((c, k) => [c.id, goals[k] ? autopilot(w, c, goals[k], !!level.ptero) : IDLE])), systems);
+    stepWorld(w, Object.fromEntries([a, b].map((c, k) => [c.id, goals[k] && w.t >= delay ? autopilot(w, c, goals[k], !!level.ptero) : IDLE])), systems);
     for (const e of w.events) if (e.type === 'pteroHit') hitAt[e.copter] = w.t;
     for (const e of w.events) if (e.type === 'crash') { if (w.t - (hitAt[e.copter] ?? -9) < 2) birdCrashes++; else crashes++; }
     watch?.(w);

@@ -19,6 +19,8 @@ export function fly(set: Partial<Copter>, inp: Partial<PilotInput>, n: number, l
 }
 
 export const seconds = (s: number) => Math.round(s / T.dt);
+/** Start delays (s) for flights whose outcome may hang on one exact timing: nearly all of them must clear. */
+export const START_DELAYS = [0, 0.3, 0.6, 0.9, 1.2];
 
 /** A race course: three gates 1200 px apart across a wide hall, the starts one above the other. */
 export const course = (over: Partial<Level> = {}, laps = 2): Level => testLevel({

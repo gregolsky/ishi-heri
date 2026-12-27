@@ -1,9 +1,9 @@
 import { isAlive, using, type Copter } from './copter';
 import { caveByNumber, type Cave } from './level';
 import { offend, payment } from './fare';
-import { approach, hash } from './geom';
+import { approach, hash, overlaps } from './geom';
 import { hooked } from './hook';
-import { breath, floatingFor, knock, recover, rescue, rescued, seatFree, swim, toucher, tumble } from './overboard';
+import { bodyOf, breath, copterReach, floatingFor, knock, recover, rescue, rescued, seatFree, swim, toucher, tumble } from './overboard';
 import { parkedAt } from './parking';
 import { tuningOf } from './upgrades';
 import { inWater, waterNow } from './water';
@@ -59,10 +59,12 @@ export const maxWaiting = (w: World) => (w.level.maxWaiting ?? w.T.fare.schedule
 /** A cave whose doorway is under water (rising water): nobody comes out of it or is taken to it. */
 export const flooded = (w: World, n: number) => inWater(doorAt(caveByNumber(w.level, n)), waterNow(w.level, w.t));
 /** Instead of a flooded cave: the dry cave nearest to it, other than `not` (default). */
-const dryCave = (w: World, near: number, not: number) => {
+const dryCave = (w: World, near: number, not: number, within = 0) => {
   const x = doorX(caveByNumber(w.level, near));
-  return w.level.caves.filter(c => c.n !== not && !flooded(w, c.n)).sort((a, b) => Math.abs(doorX(a) - x) - Math.abs(doorX(b) - x))[0]?.n;
+  return w.level.caves.filter(c => c.n !== not && !floodsWithin(w, c.n, within)).sort((a, b) => Math.abs(doorX(a) - x) - Math.abs(doorX(b) - x))[0]?.n;
 };
+/** A cave whose doorway is under water now, or will be within `s` seconds (rising water). */
+export const floodsWithin = (w: World, n: number, s: number) => inWater(doorAt(caveByNumber(w.level, n)), waterNow(w.level, w.t + s));
 /** On foot outside, or sinking under a leaf: water rising over them sweeps them in (default: they swim, with the usual breath). */
 const FLOODABLE: readonly Passenger['state'][] = ['emerging', 'waiting', 'boarding', 'stunned', 'walkingBack', 'floating', 'landed'];
 
@@ -78,15 +80,17 @@ const copterIdle = (w: World) =>
 function openFares(w: World) {
   const fares = w.level.fares, takeoff = w.t <= w.T.dt;
   while (w.nextFare < fareCount(w) && (dueAt(w, w.nextFare) <= w.t || copterIdle(w))) {
-    const f = fares[w.nextFare % fares.length]!;
-    const initial = takeoff && dueAt(w, w.nextFare) === 0, cave = caveByNumber(w.level, f.from);
-    // a flooded cave sends nobody out, and nobody is taken to one: skipped or sent to a dry cave, so the level stays winnable
-    const to = flooded(w, f.to) ? dryCave(w, f.to, f.from) : f.to;
-    if (flooded(w, f.from) || to === undefined) { w.nextFare++; w.skipped++; continue; }
+    const f = fares[w.nextFare % fares.length]!, notice = w.T.fare.floodNotice, initial = takeoff && dueAt(w, w.nextFare) === 0;
+    // nobody comes out of a cave flooded or flooding too soon to be fetched, nor is taken to one: they come from, or go to, the
+    // nearest cave that stays dry long enough, so the level keeps its fares (skipped only with no such cave left)
+    const from = floodsWithin(w, f.from, notice) ? dryCave(w, f.from, f.to, notice) : f.from;
+    const to = from === undefined ? undefined : floodsWithin(w, f.to, notice) || f.to === from ? dryCave(w, f.to, from, notice) : f.to;
+    if (from === undefined || to === undefined) { w.nextFare++; w.skipped++; continue; }
+    const cave = caveByNumber(w.level, from);
     // one at a time: a full level holds the next passenger until a slot frees, a busy pad until its spot clears
     if (w.passengers.filter(p => OUT_THERE.includes(p.state)).length >= maxWaiting(w)) break;
-    if (!initial && w.passengers.some(p => p.from === f.from && ['emerging', 'waiting', 'boarding', 'hopIn'].includes(p.state))) break;
-    w.passengers.push({ id: w.nextId++, from: f.from, to, weight: f.weight, state: initial ? 'waiting' : 'emerging', copter: null,
+    if (!initial && w.passengers.some(p => p.from === from && ['emerging', 'waiting', 'boarding', 'hopIn'].includes(p.state))) break;
+    w.passengers.push({ id: w.nextId++, from, to, weight: f.weight, state: initial ? 'waiting' : 'emerging', copter: null,
       x: initial ? waitX(w, f.from) : doorX(cave), y: cave.floor, vx: 0, vy: 0, air: 0, value: w.T.fare.start, back: 0 });
     w.nextFare++;
   }
@@ -116,9 +120,24 @@ function dock(w: World, copter: number, cave: number) {
     return;
   }
   if (!seatFree(w, copter)) return;
-  const waiting = w.passengers.find(p => p.state === 'waiting' && p.from === cave);
-  if (waiting) { waiting.state = 'boarding'; waiting.copter = copter; }
+  const c = copterById(w, copter)!, ours = (p: Passenger) => p.from === cave && !nearerCopter(w, p, c, cave);
+  const next = w.passengers.find(p => p.state === 'waiting' && ours(p)) ?? w.passengers.find(p => ON_THE_WAY.includes(p.state) && ours(p) && mayBoard(w, p, c));
+  if (next) { next.state = 'boarding'; next.copter = copter; }
 }
+
+/** Still on their way to the waiting spot (out of the door, back from a stumble, home on foot): a copter parked here fetches them there. */
+const ON_THE_WAY: readonly Passenger['state'][] = ['emerging', 'walkingBack', 'walking'];
+/** Clear of its reach, or already at its edge (they hop in at once): never boarding while it could knock them on lifting off beside them. */
+const mayBoard = (w: World, p: Passenger, c: Copter) => Math.abs(p.x - c.x) <= w.T.walk.reach || !overlaps(copterReach(c, w.T), bodyOf(p, w.T));
+/**
+ * Another copter parked at the cave with a free seat and nobody getting in or out, nearer to them (so nobody walks past one to
+ * reach another, whichever docks first). An exact tie (both parked at takeoff) goes by the passenger, so no pilot is always first.
+ */
+const nearerCopter = (w: World, p: Passenger, c: Copter, cave: number) => w.copters.some(k => {
+  const dk = Math.abs(k.x - p.x), dc = Math.abs(c.x - p.x);
+  return k !== c && (dk < dc || (dk === dc && (p.id + k.id) % 2 < (p.id + c.id) % 2))
+    && parkedAt(k, w.level, w.T)?.n === cave && seatFree(w, k.id) && !w.passengers.some(q => q.copter === k.id && q.state !== 'riding');
+});
 
 /** How far left of where they will stand someone lost comes walking home from (never off their pad's left end). */
 export const WALK_IN = 160;

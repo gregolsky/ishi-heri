@@ -209,10 +209,16 @@ function seated(id) {
   const buf = P.load(`${ART}/pieces/seated/${id}-seated.png`), row = seatedJson[id].seat_row;
   return { buf, hip: [hipX(buf, row), row] };
 }
+/**
+ * Columns mended onto the right of a picture after its anchor was set (dinoman-b's fist and basket had been cut off):
+ * the feet stay where they stood, so the centre is taken without them.
+ */
+const MENDED = { 'dinoman-b': { idle: 4, P1: 3, P6: 2 } };
+const feetOf = (id, k) => r => feet({ ...r, w: r.w - (MENDED[id]?.[k] ?? 0) });
 /** Front view, breathing: the waiting idle for the cast, the pilot-select pose for pilots. */
 function breathing(id) {
   const br = breathJson[id];
-  return anim(strip(`${ART}/codixel/breathing/${id}-breath-strip.png`, br.frameW), feet, br.holdsMs, true);
+  return anim(strip(`${ART}/codixel/breathing/${id}-breath-strip.png`, br.frameW), feetOf(id, 'idle'), br.holdsMs, true);
 }
 function person(id) {
   const idle = breathing(id), standH = idle.frames[0].buf.h;
@@ -253,7 +259,7 @@ function moods(id) {
     const yw = id === 'youngwoman-a' && k !== 'P2' && `${ART}/pieces/b1/yw-${k}-strip-fixed.png`;
     const file = r ? `${D}/${r.file}` : yw;
     if (!file || !existsSync(file)) { notes.push(`${id}: no ${k}`); continue; }
-    out[k] = anim(strip(file, r ? r.frameW : 92), feet, r ? r.delayMs : ms, r ? r.loop : k !== 'P6');
+    out[k] = anim(strip(file, r ? r.frameW : 92), feetOf(id, k), r ? r.delayMs : ms, r ? r.loop : k !== 'P6');
   }
   return out;
 }

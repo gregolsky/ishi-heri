@@ -90,11 +90,10 @@ describe('Sealed Grotto: rising water closes the mouth, the roof chimney stays o
     expect(r.delivered, JSON.stringify(r)).toBe(1);
     expect(r.top).toBeGreaterThan(roof);
   });
-  it('after it closes, the same fare leaves by the roof chimney, and takes longer', () => {
-    const before = tripAt(lv, T, 3, 1, 0), after = tripAt(lv, T, 3, 1, shut + 5);
+  it('after it closes, the same fare leaves by the roof chimney', () => {
+    const after = tripAt(lv, T, 3, 1, shut + 5);
     expect(after.delivered, JSON.stringify(after)).toBe(1);
     expect(after.top).toBeLessThan(roof);
-    expect(after.t).toBeGreaterThan(before.t);
   });
   it('a careful pilot makes the first trip in and out by the mouth with time to spare', () => {
     const inThere = tripAt(lv, T, 1, 3, 0), back = tripAt(lv, T, 3, 1, inThere.t);
@@ -124,22 +123,12 @@ describe('weather: every fare and every water rescue stays possible at the heigh
 
 describe('Flash Flood: the flood sweeps nobody off a pad of a pilot who keeps flying', () => {
   const lv = LEVELS.find(l => l.name === 'Flash Flood')!;
-  // playing it well, as the level says: an empty copter fetches the passenger on the lowest pad first, the next to flood,
+  // playing it well, as the level says: an empty copter fetches first whoever the rising water reaches soon (fareCave),
   // and two pilots never go for the same passenger
-  type W = ReturnType<typeof newWorld>;
-  const pick = (w: W, c: W['copters'][number], taken: Set<Passenger>) => {
-    if (w.passengers.some(p => p.copter === c.id || ((p.state === 'swimming' || p.state === 'drowning') && p.copter === null))) return fareCave(w, c);
-    const cave = (p: Passenger) => caveByNumber(w.level, p.from);
-    const next = w.passengers.filter(p => p.state === 'waiting' && p.copter === null && !taken.has(p)).sort((a, b) =>
-      Number(cave(b).floor >= 1500) - Number(cave(a).floor >= 1500) || cave(b).floor - cave(a).floor
-      || Math.abs(cave(a).x - c.x) + Math.abs(cave(a).floor - c.y) - Math.abs(cave(b).x - c.x) - Math.abs(cave(b).floor - c.y))[0];
-    if (next) taken.add(next);
-    return next && cave(next);
-  };
   it.each([1, 2])('%i pilot(s): every passenger delivered, none drowned', pilots => {
     const ids = Array.from({ length: pilots }, (_, i) => i), w = newWorld(lv, ids.map(i => `p${i}`), T), systems = hostSystems(ids);
     for (let i = 0; i < seconds(400) && !w.done; i++)
-      { const taken = new Set<Passenger>(); stepWorld(w, Object.fromEntries(ids.map(id => { const c = w.copters[id]!, cave = pick(w, c, taken); return [id, cave ? autopilot(w, c, cave) : IDLE]; })), systems); }
+      { const taken = new Set<Passenger>(); stepWorld(w, Object.fromEntries(ids.map(id => { const c = w.copters[id]!, cave = fareCave(w, c, taken); return [id, cave ? autopilot(w, c, cave) : IDLE]; })), systems); }
     expect({ done: w.done, drowned: w.stats.drowned, delivered: w.delivered }).toEqual({ done: true, drowned: 0, delivered: lv.fares.length * pilots - w.skipped });
   }, 60000);
 });

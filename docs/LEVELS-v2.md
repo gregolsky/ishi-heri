@@ -195,6 +195,20 @@ roots stand on rock (2026-12-26): 09, 20, 24, 27.
   - **Sea Stacks:** path now starts at 600, not 200; it covered pad 4.
   - **Caldera:** path now starts at 640, not 400; it grazed pad 3.
   - The same moves make Sea Stacks easier (14.3 to 11.3) and Caldera slightly easier (17.6 to 16.3).
+- **Pterodactyl paths moved off waiting spots** (2026-12-27): a bird circling just over a pad shoves copters coming in to
+  land into the passenger waiting there (often off a stack). Moved sideways onto routes pilots fly, so it still meets them
+  in flight (33 runs each, careful / quick / two pilots; hits, then passengers pushed by a shoved copter):
+  - **Sea Stacks:** 1250–1960 at 500 (over pad 2) to 600–1150 at 320, high over the water between stacks 1 and 2 and
+    clear of the tree's crown (at 450 it caught the copter bringing the stone to the tree). Clears 24/33/33 to 33/33/33;
+    hits 254/125/275 to 24/19/114; pushed 29/0/0 to 0/0/0.
+  - **Dune Sea:** 500–1900 at 760 (over pad 3) to 500–1300 at 560. Clears 33/33/27 to 33/33/31; hits 108/116/353 to
+    37/85/305; pushed 21/31/28 to 0/0/7.
+  - **Caldera:** 840–1800 at 560 (over the spire's pad 5) to a climb from 900,300 to 1390,560, over the spire towards the
+    right gap. Clears 33/33/33 either way; hits 360/255/616 to 22/41/245; pushed 10/21/60 to 0/0/12.
+  - Not moved (pushed per 33 runs, careful / quick / two pilots): Pterodactyl Gorge 10/0/25, Canopy 11/0/6, Ice Cavern
+    0/10/3, Sunken Village 0/3/9, Stormy Ridge 1/1/0, The Tower, The Big Valley 0. No simple validator rule fits: how
+    high the path runs over a waiting spot does not predict the pushes (The Big Valley 189 px over one: none; Ice Cavern
+    306 px: some).
 
 **Still off the curve:**
 - **The Updraft** (−1.4): fares to cave 2 after the top pad strand the autopilot in the updraft, so no 6th fare could be
@@ -237,7 +251,7 @@ maps (`src/level/codes.ts`); the new levels have THUNDER, MONSOON, DUSTER, FROST
 
 - 10 The Chimney: the floor pool rises 100 px at 2 px/s after 30 s, stopping under cave 1: you float closer to the pads.
 - 18 Flash Flood: the canyon fills from 2040 to 1380 at 6 px/s after 30 s. Caves 1 (1900) and 2 (1500) flood at about 52 s and 105 s;
-  their fares come first, and later fares to them go to the nearest dry cave. The flood starts early so that cave 1 is
+  their fares come first; fares from or to them later than 30 s before their flood (fare.floodNotice) use the nearest dry cave. The flood starts early so that cave 1 is
   under water before the second round of fares (two pilots) would send anyone out onto it: a pilot who fetches the low
   caves first loses nobody, with one pilot or two (test/flyable.test.ts).
 - 23 Meltwater Shaft: the shaft fills from 2400 to 1560 at 5 px/s after 40 s, drowning caves 1 and 2 and shortening the climb to 3–5.

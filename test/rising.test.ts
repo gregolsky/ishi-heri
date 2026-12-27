@@ -27,7 +27,9 @@ const basin = (over: Partial<Level> = {}): Level => testLevel({
 });
 /** The basin with a low roof over its right part, its underside at 480: the risen water leaves 20 px under it. */
 const roofed = (): Level => { const lv = basin(); lv.solids.push({ x: 1100, y: 440, w: 300, h: 40 }); return lv; };
-const world = (lv: Level) => newWorld(lv, ['hero-b'], T);
+const world = (lv: Level, t = T) => newWorld(lv, ['hero-b'], t);
+/** No notice: passengers come out of, and go to, any cave not yet under water (to watch the flood itself). */
+const LATE = { ...T, fare: { ...T.fare, floodNotice: 0 } };
 const run = (w: World, ticks: number, each?: () => void) => {
   const seen: string[] = [];
   for (let i = 0; i < ticks; i++) { each?.(); stepWorld(w, {}, hostSystems([0])); seen.push(...w.events.map(e => e.type)); }
@@ -75,7 +77,7 @@ describe('rising water', () => {
   });
 
   it('a flooded pad turns its waiting passenger into a swimmer, who can be rescued', () => {
-    const w = world(basin({ fares: [{ from: 1, to: 2, weight: 'normal' }] }));
+    const w = world(basin({ fares: [{ from: 1, to: 2, weight: 'normal' }] }), LATE);
     run(w, seconds(4.5), park(w));
     const p = w.passengers[0]!;
     expect(p.state).toBe('swimming');
@@ -85,14 +87,36 @@ describe('rising water', () => {
     expect(seen).toContain('passengerRescued');
   });
 
-  it('a flooded cave sends nobody out: fares from it are skipped, fares to it go to the nearest dry cave, and the level ends', () => {
+  it('a flooded cave sends nobody out and nobody is taken to it: the nearest dry cave stands in, so no fare is lost', () => {
     const fares = [{ from: 2, to: 3, weight: 'normal' as const, at: 0 }, { from: 1, to: 3, weight: 'normal' as const, at: 6 }, { from: 3, to: 1, weight: 'normal' as const, at: 6 }];
-    const w = world(basin({ fares, beats: [0.1, 0.1, 0.1], maxWaiting: 3 }));
+    const w = world(basin({ fares, beats: [0.1, 0.1, 0.1], maxWaiting: 3 }), LATE);
+    run(w, 1);
+    Object.assign(w.passengers[0]!, { state: 'riding', copter: 0 }); // the copter is busy, and cave 2's pad free
     run(w, seconds(6.5), park(w));
     expect(w.nextFare).toBe(3);
+    expect(w.skipped).toBe(0);
     expect(w.passengers.some(p => p.from === 1)).toBe(false);
-    const fromThree = w.passengers.find(p => p.from === 3)!;
-    expect(fromThree.to).toBe(2); // cave 1 is under water
+    expect(w.passengers.filter(p => p.from === 3).map(p => p.to)).toEqual([2]); // cave 1 is under water
+    expect(w.passengers.filter(p => p.from === 2).map(p => p.to)).toEqual([3, 3]); // out of the nearest dry cave to cave 1, on to cave 3 as booked
+  });
+
+  describe('fair warning: rising water reaches a door sooner than fare.floodNotice', () => {
+    it('nobody comes out of it: the nearest cave that stays dry sends them instead', () => {
+      const w = world(basin({ fares: [{ from: 1, to: 3, weight: 'normal' }] })); // cave 1 floods 4 s in, well within the notice
+      run(w, 1);
+      expect(w.passengers.map(p => [p.from, p.to])).toEqual([[2, 3]]);
+      expect(w.skipped).toBe(0);
+    });
+    it('nobody is booked to it either', () => {
+      const w = world(basin({ fares: [{ from: 3, to: 1, weight: 'normal' }] }));
+      run(w, 1);
+      expect(w.passengers.map(p => [p.from, p.to])).toEqual([[3, 2]]);
+    });
+    it('a door the water reaches later than the notice is used as booked', () => {
+      const w = world(basin({ fares: [{ from: 1, to: 3, weight: 'normal' }] }), { ...T, fare: { ...T.fare, floodNotice: 3 } });
+      run(w, 1);
+      expect(w.passengers.map(p => [p.from, p.to])).toEqual([[1, 3]]);
+    });
   });
 
   it('a rider bound for a cave that floods is taken to the nearest dry cave instead', () => {

@@ -38,7 +38,7 @@ export const UPGRADES: readonly Upgrade[] = [
     apply: T => { T.water.buoyancy = 2.8; T.water.drag = 1.5; } },
   { id: 'seat', name: 'Second seat', line: 'Carry two passengers at once.', prices: [140],
     apply: T => { T.seats = 2; } },
-  { id: 'cushions', name: 'Fur cushions', line: 'Riders stay patient longer, so they pay more.', prices: [32, 64],
+  { id: 'cushions', name: 'Fur cushions', line: 'Passengers stay patient longer, so they pay more.', prices: [32, 64],
     apply: (T, n) => { T.fare.ridePatience = 1 + n; } },
   { id: 'pouch', name: 'Fruit pouch', line: 'Packed with a fruit, eaten when you run out of breath.', prices: [52],
     apply: T => { T.pouch = 1; } },

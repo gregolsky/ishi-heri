@@ -60,8 +60,10 @@ export const TUNING = {
   /**
    * A passenger's goodwill, `start` to `min`, and the nuggets it is worth: one per `nugget` points, plus a `tip` for a
    * perfect landing after a ride with no mishap. `ridePatience`: how many times slower goodwill drains on board, `waitPatience` off it.
+   * `floodNotice`: rising water: nobody comes out of, or is taken to, a cave whose door floods within this many seconds (about a
+   * careful flight across a rising-water level and back): another, dry cave stands in.
    */
-  fare: { nugget: 10, tip: 2, ridePatience: 1, waitPatience: 1, start: 100, min: 20, decayPerSecond: 2, hardLandingCost: 10, respawnDelay: 3, schedule: { gap: [8, 12] as const, coopLag: 3, maxWaiting: 2 } },
+  fare: { nugget: 10, tip: 2, ridePatience: 1, waitPatience: 1, start: 100, min: 20, decayPerSecond: 2, hardLandingCost: 10, respawnDelay: 3, floodNotice: 30, schedule: { gap: [8, 12] as const, coopLag: 3, maxWaiting: 2 } },
   /**
    * Passengers on foot: walking speed (px/s), where they wait (right of the cave door), the thanks, the fade into the door,
    * how far from the copter's centre they climb in and out (the drawn copter's half width, wider than its body box),

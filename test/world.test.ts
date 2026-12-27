@@ -145,8 +145,8 @@ describe('passengers and fares', () => {
       expect(xs[1]).toBeGreaterThan(0); // came from between them: stays between
     });
     it('rising water still reaches one who stopped beside it', () => {
-      const level = testLevel({ water: [{ x: 0, y: 900, w: 700, h: 100, rise: { to: 700, speed: 200, delay: 2 } }] });
-      const w = setUp(1, 2, level);
+      const w = setUp(1, 2); // the water comes after they are out (fare.floodNotice would keep them in)
+      w.level = { ...w.level, water: [{ x: 0, y: 900, w: 700, h: 100, rise: { to: 700, speed: 200, delay: 2 } }] };
       run(w, seconds(5));
       expect(['swimming', 'drowning', 'entering']).toContain(w.passengers[0]!.state);
     });
@@ -225,14 +225,14 @@ describe('passengers and fares', () => {
       expect(w.passengers.map(p => p.from)).toEqual([1, 3]);
     });
     it('patience starts on the pad: the fare does not drop while they walk out', () => {
-      const w = world(three()); run(w, seconds(5) + 1);
+      const w = world(three()); w.copters[0]!.x = 1300; run(w, seconds(5) + 1); // off cave 3's pad: there it would take them at once
       const p = w.passengers.find(q => q.from === 3)!;
       run(w, seconds(1));
       expect(p.state).toBe('emerging');
       expect(p.value).toBe(T.fare.start);
     });
     it('an empty copter flies to a waiting passenger and boards them', () => {
-      const w = world(three()); run(w, seconds(8)); // 1-2 waiting since takeoff, 3-1 out at 5 s; the copter never moved
+      const w = world(three()); w.copters[0]!.x = 1300; run(w, seconds(8)); // 1-2 waiting since takeoff, 3-1 out at 5 s; the copter beside cave 3 never moved
       expect(w.copters[0]!.load).toBe(0);
       parkAt(w, 3); run(w, seconds(3.5));
       expect(w.passengers.find(p => p.from === 3)).toMatchObject({ state: 'riding', copter: 0 });
@@ -276,7 +276,8 @@ describe('passengers and fares', () => {
       const w = world(hall()); pickUp(w, 1); parkAt(w, 2); run(w, seconds(69) - Math.round(w.t / T.dt));
       expect(out(w)).toEqual([3]); // due at 60 s, out long before
       run(w, seconds(1.5));
-      expect(out(w)).toEqual([3, 2]); // due at 70 s, out at 70 s
+      expect(out(w)).toEqual([3]); // 2-3 due at 70 s, out at 70 s, and straight into the copter waiting there
+      expect(w.passengers.find(p => p.from === 2)).toMatchObject({ copter: 0 });
     });
     it('a crashed copter calls nobody out', () => {
       const w = world(hall()); pickUp(w, 1); parkAt(w, 2); until(w, 'delivered');
@@ -494,5 +495,88 @@ describe('the pterodactyl', () => {
     const w = world(level); w.ptero!.out = 10;
     Object.assign(w.copters[0]!, pteroAt(path, T.dt, T));
     expect(run(w, 1)).not.toContain('pteroHit');
+  });
+});
+
+describe('straight into a copter already parked at their cave', () => {
+  const cave = (w: World) => caveByNumber(w.level, 1);
+  /** Cave 1's passenger just out of the door (or in `state` at `x`), and copter `id` parked on the pad at `cx`. */
+  const setUp = (cx: number, state: Passenger['state'] = 'emerging', x?: number, players = 1) => {
+    const w = world(undefined, players); run(w, 1); w.passengers.splice(1);
+    Object.assign(w.passengers[0]!, { state, x: x ?? doorX(cave(w)), back: T.fare.respawnDelay });
+    for (const c of w.copters) Object.assign(c, { x: 1000, y: 300, ground: false }); // the others away
+    Object.assign(w.copters[0]!, padCentre(cave(w), H), { x: cx, ground: true, vx: 0, vy: 0 });
+    return w;
+  };
+  const states = (w: World, ticks: number) => { const seen = new Set<string>(), ev: string[] = []; for (let i = 0; i < ticks; i++) { ev.push(...run(w, 1)); seen.add(w.passengers[0]?.state ?? 'gone'); } return { seen, ev }; };
+  it.each(['emerging', 'walkingBack', 'walking'] as const)('one %s on the pad walks to it and hops in, never stopping at the waiting spot', state => {
+    const w = setUp(180, state, 400), { seen, ev } = states(w, seconds(10));
+    expect(seen.has('waiting')).toBe(false);
+    expect([...seen].slice(0, 3)).toEqual([state, 'boarding', 'hopIn']);
+    expect(ev).toContain('boarded');
+    expect(w.passengers[0]).toMatchObject({ state: 'riding', copter: 0, x: 180 + T.walk.reach }); // in at its near edge
+  });
+  it('out of the door right under one parked over it: in at once at the near edge, never walking under it, and nobody knocked', () => {
+    const w = setUp(doorX(caveByNumber(world().level, 1))), x0 = w.passengers[0]!.x, { ev } = states(w, seconds(T.park.holdTime + T.walk.hop) + 3);
+    expect(ev).toContain('boarded'); expect(ev).not.toContain('passengerKnocked');
+    expect(Math.abs(w.passengers[0]!.x - x0)).toBeLessThanOrEqual(T.walk.speed * T.park.holdTime + 1);
+  });
+  it('it lands while they are on the way: they turn to it', () => {
+    const w = setUp(180); Object.assign(w.copters[0]!, { x: 1000, y: 300, ground: false });
+    run(w, seconds(1)); expect(w.passengers[0]!.state).toBe('emerging');
+    Object.assign(w.copters[0]!, padCentre(cave(w), H), { x: 180, ground: true, vx: 0, vy: 0 });
+    const { seen, ev } = states(w, seconds(10));
+    expect(seen.has('waiting')).toBe(false); expect(ev).toContain('boarded');
+  });
+  it('it leaves first: they carry on to the waiting spot as before', () => {
+    const w = setUp(130, 'emerging', 400);
+    run(w, seconds(T.park.holdTime) + 2); expect(w.passengers[0]!.state).toBe('boarding');
+    Object.assign(w.copters[0]!, { y: 300, ground: false, x: 1000 });
+    run(w, seconds(10));
+    expect(w.passengers[0]).toMatchObject({ state: 'waiting', x: waitX(w, 1) });
+  });
+  it('touching it but not yet at its edge: they go on walking (nobody boarding is knocked by a lift-off right beside the door)', () => {
+    const w = setUp(200, 'emerging', 200 + T.walk.reach + 1); // still in its reach when it has stood long enough
+    run(w, seconds(T.park.holdTime) + 1);
+    expect(w.passengers[0]!.state).toBe('emerging');
+    Object.assign(w.copters[0]!, { ground: false, vy: -40, y: w.copters[0]!.y - 3 });
+    expect(run(w, seconds(0.5))).not.toContain('passengerKnocked');
+  });
+  it('someone already waiting at the spot goes first', () => {
+    const w = setUp(180, 'walking', 300);
+    w.passengers.push({ ...w.passengers[0]!, id: 77, state: 'waiting', x: waitX(w, 1) });
+    run(w, seconds(T.park.holdTime) + 1);
+    expect(w.passengers.map(p => [p.id, p.state])).toEqual([[w.passengers[0]!.id, 'walking'], [77, 'boarding']]);
+  });
+  it('two parked: the nearer with a free seat takes them', () => {
+    const w = setUp(380, 'emerging', 150, 2);
+    Object.assign(w.copters[1]!, padCentre(cave(w), H), { x: 140, ground: true, vx: 0, vy: 0 });
+    run(w, seconds(T.park.holdTime) + 1);
+    expect(w.passengers[0]).toMatchObject({ state: 'boarding', copter: 1 });
+  });
+  it('one with no free seat is passed by, as before', () => {
+    const w = setUp(180, 'emerging', 400);
+    w.passengers.push({ ...w.passengers[0]!, id: 99, from: 2, to: 2, state: 'riding', copter: 0 });
+    run(w, seconds(T.park.holdTime) + 1);
+    expect(w.passengers[0]!.state).not.toBe('boarding');
+  });
+});
+
+describe('two copters parked at someone waiting', () => {
+  const cave = (w: World) => caveByNumber(w.level, 1);
+  const setUp = (xs: [number, number], id = 0) => {
+    const w = world(undefined, 2); run(w, 1); w.passengers.splice(1);
+    Object.assign(w.passengers[0]!, { id, state: 'waiting', x: waitX(w, 1) });
+    w.copters.forEach((c, i) => Object.assign(c, padCentre(cave(w), H), { x: xs[i], ground: true, vx: 0, vy: 0 }));
+    run(w, seconds(T.park.holdTime) + 1);
+    return w.passengers[0]!;
+  };
+  it('the nearer takes them, whichever docks first', () => {
+    expect(setUp([140, 300])).toMatchObject({ state: 'boarding', copter: 1 });
+    expect(setUp([300, 140])).toMatchObject({ state: 'boarding', copter: 0 });
+  });
+  it('an exact tie (both parked at takeoff) favours neither pilot', () => {
+    const x = waitX(world(), 1), a = setUp([x - 200, x - 200], 0).copter, b = setUp([x - 200, x - 200], 1).copter;
+    expect(new Set([a, b])).toEqual(new Set([0, 1]));
   });
 });
