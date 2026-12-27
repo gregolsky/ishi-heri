@@ -2,7 +2,6 @@ import type { Level } from '../core/level';
 import { TUNING as T } from '../core/tuning';
 import { newWorld, type World } from '../core/world';
 import { flownAt, folk, greeting, LANDS, viewAt, type Shot } from './flightHome';
-import { drawGlyph } from './glyphs';
 import { castOf, CODE_BOW } from './look';
 import { drawKept, PLAIN, STONE, textWidth } from './pixelFont';
 import type { SpriteRenderer } from './spriteRender';
@@ -50,8 +49,10 @@ export class EndingScene {
     if (sprites) sprites.panels = false;
     this.land.layers(g, w.level, view, t, dt, () => {
       sprites?.update(w, cheer ? [{ type: 'levelClear' }] : [], dt);
+      // the cheering half of the crowd thinks a note, by turns; the clouds are placed clear of faces and of each other
+      if (sprites) sprites.thinks = p => greeting(p.id, t, down).bow === null && !CODE_BOW.includes(castOf(p)) && (p.id + Math.floor(t)) % 2 === 1;
       sprites?.draw(g, w, view);
-      for (const p of w.passengers) if (greeting(p.id, t, down).bow === null && !CODE_BOW.includes(castOf(p)) && (p.id + Math.floor(t)) % 2) drawGlyph(g, 'cheer', p.x + 20 - view.x, p.y - 74 - view.y);
+      if (sprites) sprites.thinks = null;
     });
     const light = g.createLinearGradient(0, 0, 0, H); // the last of the day
     light.addColorStop(0, 'rgba(70, 30, 90, 0.30)'); light.addColorStop(0.55, 'rgba(255, 130, 60, 0.14)'); light.addColorStop(1, 'rgba(90, 30, 60, 0.22)');

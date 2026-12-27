@@ -1,17 +1,23 @@
 import { TUNING } from '../core/tuning';
 import type { Copter } from '../core/copter';
 import type { GameEvent } from '../core/events';
+import { payment } from '../core/fare';
 import { caveByNumber, type Weight } from '../core/level';
 import { doorX, standX, waitX, WALK_IN } from '../core/passengers';
 import type { Passenger, World } from '../core/world';
 import type { BubbleKind } from './bubble';
-import type { Glyph } from './glyphs';
+import type { Badge, Glyph } from './glyphs';
 import { toRoman } from './roman';
 import type { Pt } from './sprites';
 
 /** What the art shows, worked out from the game state. Pure: no drawing, no sprites, no clock. */
 
-export type Reaction = 'bonk' | 'scared' | 'cheer' | 'panting';
+/** bonk: a bump, crash or hard landing; scared: too fast; cheer: a delivery; heart: one that earned the perfect tip; panting: nearly out of stamina. */
+export type Reaction = 'bonk' | 'scared' | 'cheer' | 'heart' | 'panting';
+/** The symbol in the pilot's cloud for each reaction. */
+export const REACTION_GLYPH: Record<Reaction, Glyph> = { bonk: 'embarrassed', scared: 'bang', cheer: 'note', heart: 'heart', panting: 'panting' };
+/** Lasting states (as opposed to events): their cloud shows only for a moment. */
+const LASTING: readonly Reaction[] = ['scared', 'panting'];
 
 export const LOOK = {
   /** Facing follows even a small lean; travel sets it only when the copter is level in flight. */
@@ -33,6 +39,11 @@ export const LOOK = {
   /** The drawn lean: the physics lean scaled to at most this many degrees, in steps (the v4 pitch frames: ±12 by 3). */
   drawnTiltMax: 13, tiltStep: 3,
 };
+/**
+ * The pilot's cloud: a symbol stays at least `min` s (no flicker as reactions change quickly); a lasting state (panting,
+ * too fast) shows for `lasting` s from its start and then the pilot keeps calm, until it has been over for `rest` s.
+ */
+export const THOUGHT = { min: 0.6, lasting: 1.6, rest: 3 };
 
 /** Wing angles of one beat (compose-v4.cjs): 2 frames climbing, 3 hovering, 4 descending. */
 export const FLAP = { climb: [60, -40], hover: [60, 20, -40], descend: [60, 20, -20, 20] };
@@ -91,10 +102,15 @@ export interface CopterLook {
   /** Seconds left on an event reaction; 0 while the reaction (if any) is a lasting condition. */
   held: number;
   vx: number;
+  /** The pilot's cloud: its symbol and how long it has shown; how long the lasting state has run and been over (THOUGHT). */
+  thought: Glyph | null;
+  thoughtT: number;
+  onFor: number;
+  quiet: number;
 }
 
 export const newLook = (): CopterLook =>
-  ({ facing: 1, turnT: LOOK.turnTime, spin: LOOK.idleSpin, rotor: 0, flap: 0, reaction: null, reactT: 0, held: 0, vx: 0 });
+  ({ facing: 1, turnT: LOOK.turnTime, spin: LOOK.idleSpin, rotor: 0, flap: 0, reaction: null, reactT: 0, held: 0, vx: 0, thought: null, thoughtT: 0, onFor: 0, quiet: THOUGHT.rest });
 
 /** The way a copter wants to face: where the pilot leans, else where it travels, else unchanged. */
 export function facingOf(c: Copter, now: 1 | -1): 1 | -1 {
@@ -108,7 +124,9 @@ export function facingOf(c: Copter, now: 1 | -1): 1 | -1 {
 export function eventReaction(events: readonly GameEvent[], id: number): Reaction | null {
   const mine = (e: GameEvent) => 'copter' in e && e.copter === id;
   if (events.some(e => mine(e) && (e.type === 'crash' || e.type === 'hardLanding' || e.type === 'pteroHit'))) return 'bonk';
-  if (events.some(e => (mine(e) && e.type === 'delivered') || e.type === 'levelClear')) return 'cheer';
+  const done = events.find(e => mine(e) && e.type === 'delivered');
+  if (done?.type === 'delivered' && done.pay.tip > 0) return 'heart';
+  if (done || events.some(e => e.type === 'levelClear')) return 'cheer';
   return null;
 }
 
@@ -139,6 +157,16 @@ export function stepLook(l: CopterLook, c: Copter, events: readonly GameEvent[],
     n.reactT = r === l.reaction && l.held <= 0 ? l.reactT + dt : 0;
     n.reaction = r;
   }
+  return stepThought(n, l, dt);
+}
+
+/** The pilot's cloud after a look step (THOUGHT): events for their hold (a new one at once), a lasting state for a moment, nothing else shorter than `min`. */
+function stepThought(n: CopterLook, l: CopterLook, dt: number): CopterLook {
+  const lasting = n.held <= 0 && n.reaction !== null && LASTING.includes(n.reaction);
+  if (lasting) { n.onFor = l.quiet >= THOUGHT.rest ? 0 : l.onFor + dt; n.quiet = 0; } else { n.onFor = l.onFor + dt; n.quiet = l.quiet + dt; }
+  const want = !n.reaction ? null : !lasting ? REACTION_GLYPH[n.reaction] : n.onFor < THOUGHT.lasting ? REACTION_GLYPH[n.reaction] : null;
+  const fresh = n.held > 0 && n.reactT === 0; // a new bump or delivery speaks up at once
+  if (want !== l.thought && (fresh || !(l.thought && l.thoughtT < THOUGHT.min))) { n.thought = want; n.thoughtT = 0; } else n.thoughtT = l.thoughtT + dt;
   return n;
 }
 
@@ -156,12 +184,12 @@ export interface CopterPose {
   wing: number;
   /** Pilot anim: a reaction (or its variant, PILOT_VARIANTS), or 'seated' on the off beats. */
   pilot: string;
-  /** Symbol over the pilot's head. */
-  glyph: Reaction | null;
+  /** The symbol in the pilot's cloud (THOUGHT). */
+  glyph: Glyph | null;
 }
 
 /** Reactions drawn in more than one take, used in turn for variety: cheer, seated, cheer2, seated, cheer, ... */
-export const PILOT_VARIANTS: Partial<Record<Reaction, string[]>> = { cheer: ['cheer', 'cheer2'] };
+export const PILOT_VARIANTS: Partial<Record<Reaction, string[]>> = { cheer: ['cheer', 'cheer2'], heart: ['cheer', 'cheer2'] };
 /** The pilot's anim on this beat of a reaction: the reaction's takes in turn, with 'seated' on the off beats. */
 export function pilotBeat(r: Reaction | null, reactT: number): string {
   const k = Math.floor(reactT / LOOK.blink);
@@ -188,7 +216,7 @@ export function poseOf(l: CopterLook, c: Copter, maxTilt: number): CopterPose {
     crank: Math.floor(l.flap * 8) % 8,
     wing: c.ground ? 0 : pat[Math.floor(l.flap * pat.length) % pat.length]!,
     pilot: pilotBeat(l.reaction, l.reactT),
-    glyph: l.reaction,
+    glyph: l.thought,
   };
 }
 
@@ -207,7 +235,7 @@ export const CAST: Record<Weight, string[]> = {
 export const castOf = (p: Pick<Passenger, 'id' | 'weight'>) => CAST[p.weight][p.id % CAST[p.weight].length]!;
 
 export interface PassengerPose {
-  sprite: string; anim: string; x: number; y: number; flip: boolean; copter: number | null; t: number; alpha: number; glyph?: Glyph;
+  sprite: string; anim: string; x: number; y: number; flip: boolean; copter: number | null; t: number; alpha: number;
   /** A code bow: how many px the still dips at the head (feet stay put). */
   bow?: number;
   /** In the water: the swim/drown strip anchored on its waterline `drop` px under the surface `line`, cut at the line. */
@@ -218,7 +246,7 @@ export interface PassengerPose {
   leaf?: number;
 }
 
-/** Passengers whose P6 thank-you take is unusable: they bow in code instead (codeBow), with a ♪. */
+/** Passengers whose P6 thank-you take is unusable: they bow in code instead (codeBow). */
 export const CODE_BOW = ['youngwoman-d', 'pigman-a', 'youngwoman-a'];
 /** The code bow: the front still dips `depth` px and comes back over `frames` frames of `ms`, then stands. */
 export const BOW = { depth: 6, frames: 8, ms: 140 };
@@ -245,16 +273,16 @@ export function moodOf(p: Pick<Passenger, 'value'>, fare: { start: number; decay
 /** The waiting anim for a mood: calm breathes, bored is P1, impatient is P2. (Thanks on delivery is P6.) */
 export const MOOD_ANIM: Record<Mood, string> = { calm: 'idle', bored: 'P1', impatient: 'P2' };
 export const THANKS_ANIM = 'P6';
-/** The glyph over a waiting passenger's head for a mood: the … bubble while bored. */
-export const MOOD_GLYPH: Partial<Record<Mood, Glyph>> = { bored: 'bored' };
+/** The badge on a waiting passenger's stop number for a mood: a bit impatient, then very (the cloud shakes too). */
+export const MOOD_BADGE: Partial<Record<Mood, Badge>> = { bored: 'hourglass', impatient: 'anger' };
 /** Where a dropped passenger starts walking back from, left of the waiting spot (which is at the pad's right end). */
 export const WALK_FROM = WALK_IN;
 
 /** Swim and drown strips anchor on their own waterline (their bob is in the art); drowning sinks them up to `sink` px. */
 export const SWIM = { sink: 40 };
-/** Warnings over a swimmer as their breath runs out: sweat, then !, then the anger mark. */
-export function drownGlyph(air: number, drown: number): Glyph {
-  return air > drown * 2 / 3 ? 'panting' : air > drown / 3 ? 'scared' : 'bonk';
+/** Warnings over a swimmer as their breath runs out: a sweat drop, then "!", then a flashing "!!". */
+export function drownGlyph(air: number, drown: number): 'sweat' | 'bang' | 'bang2' {
+  return air > drown * 2 / 3 ? 'sweat' : air > drown / 3 ? 'bang' : 'bang2';
 }
 
 /**
@@ -267,13 +295,18 @@ export function drownGlyph(air: number, drown: number): Glyph {
  */
 /** Waiting for a copter, or riding: they think of their stop. */
 const THINKING: readonly Passenger['state'][] = ['emerging', 'waiting', 'boarding', 'walkingBack', 'stunned', 'riding'];
+/** A passenger's thought cloud: their stop (`text`) with a mood `badge`, or a symbol alone; `flash`: it blinks (unless still). */
+export interface Thought { kind: BubbleKind; text?: string; glyph?: Glyph; badge?: Badge; flash?: boolean }
 /**
- * The comic bubble a passenger shows: their stop as a Roman numeral in a thought cloud, shaking once they are impatient.
- * The anime marks (the pose's glyph) show beside it, unchanged. Swimmers and the delivered show none.
+ * The cloud a passenger shows (user, 2026-12-27): their stop as a Roman numeral, with an hourglass once a bit impatient
+ * and the anger mark, shaking, once very; a swimmer's warning; the delivered's thanks, a heart for the perfect tip.
  */
-export function bubbleOf(p: Passenger, w: World): { kind: BubbleKind; text: string } | undefined {
+export function bubbleOf(p: Passenger, w: World): Thought | undefined {
+  if (p.state === 'swimming' || p.state === 'drowning') { const glyph = drownGlyph(p.air, w.T.overboard.drown); return { kind: 'cloud', glyph, flash: glyph === 'bang2' }; }
+  if (p.state === 'thanking') return { kind: 'cloud', glyph: payment(p, w.T).tip > 0 ? 'heart' : 'note' };
   if (!THINKING.includes(p.state)) return undefined;
-  return { kind: p.state === 'waiting' && moodOf(p, w.T.fare) === 'impatient' ? 'shaky' : 'cloud', text: toRoman(p.to) };
+  const mood = p.state === 'waiting' ? moodOf(p, w.T.fare) : 'calm', badge = MOOD_BADGE[mood];
+  return { kind: mood === 'impatient' ? 'shaky' : 'cloud', text: toRoman(p.to), ...(badge ? { badge } : {}) };
 }
 
 export function passengerPose(p: Passenger, w: World): PassengerPose {
@@ -289,9 +322,9 @@ export function passengerPose(p: Passenger, w: World): PassengerPose {
     case 'swimming': case 'drowning': {
       const sink = p.air < T.overboard.warn ? (T.overboard.warn - p.air) / T.overboard.warn * SWIM.sink : 0;
       const stroke = p.state === 'swimming' && p.vx !== 0;
-      return { ...at, anim: stroke ? 'swim' : 'drown', flip: stroke && p.vx < 0, swim: { line: p.y, drop: Math.round(sink) }, glyph: drownGlyph(p.air, T.overboard.drown) };
+      return { ...at, anim: stroke ? 'swim' : 'drown', flip: stroke && p.vx < 0, swim: { line: p.y, drop: Math.round(sink) } };
     }
-    case 'stunned': return { ...at, anim: 'idle', t: 0, glyph: 'bonk' };
+    case 'stunned': return { ...at, anim: 'idle', t: 0 };
     case 'walkingBack': case 'emerging': return { ...at, anim: 'walk', flip: towards(standX(w, p)) };
     case 'boarding': return { ...at, anim: 'walk', flip: towards(w.copters.find(c => c.id === p.copter)?.x ?? p.x) };
     case 'hopIn': return { ...at, anim: 'walk', t: 0, flip: towards(w.copters.find(c => c.id === p.copter)?.x ?? p.x), hop: { copter: p.copter!, u: 1 - Math.max(0, p.back) / T.walk.hop } };
@@ -299,13 +332,13 @@ export function passengerPose(p: Passenger, w: World): PassengerPose {
     case 'leaving': return { ...at, anim: 'walk', flip: towards(doorX(caveByNumber(w.level, p.to))) };
     case 'thanking': {
       const t = T.walk.thanks - p.back;
-      return CODE_BOW.includes(sprite) ? { ...at, anim: 'idle', t: 0, bow: codeBow(t), glyph: 'cheer' } : { ...at, anim: THANKS_ANIM, t };
+      return CODE_BOW.includes(sprite) ? { ...at, anim: 'idle', t: 0, bow: codeBow(t) } : { ...at, anim: THANKS_ANIM, t };
     }
     case 'entering': return { ...at, anim: 'walk', alpha: Math.max(0, p.back / T.walk.enter) };
     case 'waiting': {
       const to = standX(w, p); // stepping aside for a full copter over their spot, or back to it once it is gone
       if (to !== p.x) return { ...at, anim: 'walk', flip: towards(to) };
-      const mood = moodOf(p, T.fare); return { ...at, anim: MOOD_ANIM[mood], glyph: MOOD_GLYPH[mood] };
+      return { ...at, anim: MOOD_ANIM[moodOf(p, T.fare)] };
     }
   }
 }

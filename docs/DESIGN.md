@@ -66,11 +66,11 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **Knocked off.** A copter whose drawn body (224 px wide, centred on the mast) touches a waiting or boarding passenger's
   sprite (40 px) while flying, landing or sliding knocks them off in a short arc away from it. One standing still on the ground does not (default).
 - **Water.** Knocked into water, they tread water at the surface and drown after 12 s (default, `overboard.drown`; raised from 8 on 2026-12-22: autopilot rescues took up to 7.6 s), with
-  warnings over them: sweat, then !, then the anger mark; the last 2 s they sink (drowning). Drowned: the fare is lost,
+  warnings in a cloud over them: a sweat drop, then "!", then a flashing "!!" (steady with prefers-reduced-motion); the last 2 s they sink (drowning). Drowned: the fare is lost,
   counted on the stats screen, and the next fare opens. A copter floating on the same water: they swim to it
   (40 px/s, default) and climb in, paying 50 % of the fare (default).
 - **Ground.** On their own ledge (default: ground at their pad's height that joins it, with no gap or wall between) they are
-  stunned for 1.5 s (default, bonk glyph), walk back and wait again, 20 off their fare (default; so more impatient). Anywhere
+  stunned for 1.5 s (default), walk back and wait again, 20 off their fare (default; so more impatient). Anywhere
   else, the bottom of the level included, the fall is fatal (user, 2026-12-24): lost like the drowned. Nobody walks over air.
 - **Ghost** (`app/ghost.ts`): from the impact a ghost made of their own still, pale blue and see-through with a wisp for legs,
   rises 120 px, swaying, and fades out in 2 s (`overboard.ghost`). A drawing only. If they fell out of the picture, it rises whole from the picture's nearest
@@ -123,13 +123,26 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   (dinoman-b) sits 5 px and the hat man (oldman-b) 3 px higher, so eyes, nose and chin clear it.
 - Passenger signals, 2026-12-22 (comic thought clouds, stop numbers in Roman numerals, anime marks stay): a
   puffy cloud with the stop's numeral (22 px tall, 2 px strokes, about 60% of the cloud) and three shrinking dots to
-  the head, popping in over 0.18 s; shaky (±1 px) when
-  the passenger waits impatiently. Shown while emerging, waiting, boarding, walking back, stunned and riding; none in the
-  water or once delivered. Placed above the head, else higher, else beside it, inside the view, clear of other clouds,
-  the anime mark, the face, the HUD text and the minimap. A passenger off the screen has theirs at its edge, on the
+  the head, popping in over 0.18 s. Shown while emerging, waiting, boarding, walking back, stunned and riding.
+  Placed above the head, else higher, else beside it, inside the view, clear of other clouds,
+  the face, the copters' cabins and rotors, the flags, the HUD text, the minimap and the touch buttons. A passenger off the screen has theirs at its edge, on the
   side they are. A rider's cloud goes above the copter, clear of the riders, pilot and rotor hub, the
   dots leading down to the rider's head; a second rider's cloud stacks clear of the first. Caves, minimap and HUD use
   the same numerals.
+- Feelings, 2026-12-27 (user: one look for passengers and pilots, thought clouds with our own pixel symbols, each in
+  its own colour, anime anger mark kept): drawn in code (src/app/glyphs.ts, made by art/emotes), no emoji font.
+  - Waiting: calm, the stop alone; a bit impatient (after 8 s), the stop with an hourglass (golden sand running) on a
+    cream puff at the cloud's top-right corner; very impatient, the stop with the crimson anger mark, the cloud shaking.
+    The badges (about 20 px) never touch the numeral.
+  - Swimming: a blue sweat drop, then an orange "!", then a red "!!" that flashes; the cloud sits just above the head.
+  - Delivered: a red, beating heart when the ride earned the perfect tip (a perfect landing, no rough handling, not
+    pulled from the water), else a violet note. A guest's screen knows it from the passenger's own fields: no new message.
+  - The pilot, in a smaller cloud ahead of them (it flips with the copter), clear of the cabin, mast, rotor, flags and
+    display: a bump, crash or hard landing, embarrassed (a face with blushing cheeks and a sweat drop); a delivery, the
+    note or the heart; too fast, "!"; nearly out of stamina, panting (a face, mouth open, tongue out, breath lines).
+    A symbol stays at least 0.6 s, so quick changes do not flicker; a lasting state (too fast, panting) shows for 1.6 s
+    and then the pilot keeps calm until it has been over for 3 s (`THOUGHT`).
+  - The ending's crowd: the cheering half think a note, by turns, placed clear of faces and of each other.
 - Tilt and turn, 2026-12-24 (user: "pillows dont move with the copter; moving rotors stay horizontal even if theres
   tilt"): each pitch view's body is fitted at build to the level one turned by its pitch (`tilt` in the view); the
   blades and the blur's ghost blades are turned with it column by column (clean pixels) about the hub on the mast top.

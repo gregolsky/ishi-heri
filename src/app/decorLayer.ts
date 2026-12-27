@@ -298,7 +298,7 @@ export class DecorLayer {
   }
 
   private img(name: string) { return files.picture(decorFile(name)); }
-  /** The box of what piece() draws for d, where that is one picture: its SpriteCook still or its code-drawn art (null: drawn its own way). */
+  /** The box of what piece() draws for d, where that is one picture: its still or its code-drawn art (null: drawn its own way). */
   private box(d: Decor, level: Level): Box | null {
     if (MOVERS.has(d.kind) || d.kind === 'devil' || d.kind === 'sand' || d.kind === 'tumble') return null;
     if (IMAGES[d.kind]) {

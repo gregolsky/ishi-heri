@@ -1,7 +1,7 @@
 import { BIOMES, type Level } from '../core/level';
 import { TRACKS, type Track } from './musicData';
 
-/** The music: which track goes with which level (docs/MUSIC.md), and the player. Like sound.ts, whatever goes wrong here is silence. */
+/** The music: which track goes with which level, and the player. Like sound.ts, whatever goes wrong here is silence. */
 
 /** Played by the B track of their biome: the stormy, the closed in, the last. */
 const B: readonly string[] = ['Stalactites', 'Thunderhead', 'The Chimney', 'Vine Tunnels', 'Monsoon', 'Cistern', 'Stormy Ridge', 'Haboob', 'Meltwater Shaft', 'Ice Cavern', 'Whiteout', 'Sealed Grotto', 'Ashfall', 'Caldera',

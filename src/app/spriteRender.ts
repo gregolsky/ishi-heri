@@ -5,11 +5,11 @@ import type { View } from './camera';
 import { enterView, pairPanels, pinned } from './debugRender';
 import { DecorLayer } from './decorLayer';
 import { bodyPose, drawGear, drawLeaf, drawUse, HOOK_HANG } from './gearArt';
-import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box } from './bubble';
+import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box, type Content } from './bubble';
 import { placeBubbles } from './bubblePlace';
 import { Ghosts } from './ghost';
-import { drawGlyph, GLYPHS, type Glyph } from './glyphs';
-import { bubbleOf, copterLayers, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
+import { artSize, BADGES, drawArt, GLYPHS, type Art } from './glyphs';
+import { bubbleOf, copterLayers, type Thought, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
 import { clothOf, drawFlag, Flags, redToBlue, repainted, SHOWN_2, woodToGold, type Flag } from './pilotMarks';
 import { toRoman } from './roman';
 import { ACTOR_LAYERS, breath, GLIDE_AFTER, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
@@ -23,8 +23,10 @@ const PEEK_AFTER = 3;
 
 /** Composite canvas for one copter, with the copter's anchor (the ground point under the mast) at (AX, AY). */
 const CW = 280, CH = 200, AX = 140, AY = 180;
-/** The glyph floats this far above the pilot's cushion. */
-const GLYPH_UP = 62;
+/** A "!!" flashes: on for this share of each `FLASH` s (steady with prefers-reduced-motion). */
+const FLASH = 0.5, FLASH_ON = 0.65;
+/** A pilot's cloud's key among the passengers' (their ids are small). */
+const PILOT_KEY = 1e6;
 /** Below this size of the view the stop numbers cut into the signs get too small to read, and are drawn again at screen size. */
 const SIGNS = 0.8;
 /** A pilot's flag flies from the top of the mast, this far above the ground under it. */
@@ -36,11 +38,18 @@ export function riderHead(cop: Sprite, rider: Sprite, view: string, flip: boolea
   const x = sx - 22 * k;
   return [flip ? -x : x, (v.riders === 'front' ? sy - seated.h : sy - seated.ay) - 6 * k];
 }
-/** The copter's cabin up to the rotor hub, from its anchor: riders, pilot and hub, which a rider's cloud keeps clear of. */
+/** The copter's cabin up to the rotor, from its anchor: riders, pilot, mast and blades, which the clouds keep clear of. */
 export function copterBox(cop: Sprite, view: string, flip: boolean): Box {
   const name = cop.anims[`body:${view}`] ? view : 'p0', b = cop.anims[`body:${name}`]!.frames[0]!, r = cop.anims[`rotor:${name}`]?.frames[0];
-  const top = Math.min(-b.ay, r ? -r.ay : 0);
-  return { x: flip ? b.ax - b.w : -b.ax, y: top, w: b.w, h: b.h - b.ay - top };
+  const top = Math.min(-b.ay, r ? -r.ay : 0), x0 = Math.min(-b.ax, r ? -r.ax : 0), x1 = Math.max(b.w - b.ax, r ? r.w - r.ax : 0);
+  return { x: flip ? -x1 : x0, y: top, w: x1 - x0, h: b.h - b.ay - top };
+}
+
+/** What a thought cloud holds, at `t`: the stop number and its badge, or a symbol; a flashing one off on its off beats. */
+export function contentOf(th: Pick<Thought, 'text' | 'glyph' | 'badge' | 'flash'>, t: number, still: boolean, small = false): Content {
+  const pic = (a: Art, on = true) => ({ ...artSize(a), draw: (g: CanvasRenderingContext2D, x: number, y: number) => { if (on) drawArt(g, a, x, y, still ? 0 : t); } });
+  const on = !th.flash || still || (t % FLASH) / FLASH < FLASH_ON;
+  return { ...(th.text !== undefined ? { text: th.text } : {}), ...(th.glyph ? { pic: pic(GLYPHS[th.glyph], on) } : {}), ...(th.badge ? { badge: pic(BADGES[th.badge]) } : {}), small };
 }
 
 /** A cave's number board, painted once: letter by letter it is hundreds of fills. As the baked one (tools/terrain/surface.mjs). */
@@ -97,7 +106,7 @@ export class SpriteRenderer {
    */
   draw(g: CanvasRenderingContext2D, w: World, view: View, hud: readonly Box[] = [], over = g) {
     g.imageSmoothingEnabled = (view.s ?? 1) < 1;
-    this.view = view; this.later = [];
+    this.view = view;
     enterView(g, view);
     for (const layer of ACTOR_LAYERS) switch (layer) {
       case 'back': this.decor.draw(g, w, view, false); this.drawBack(g, w); this.drawSigns(g, w); break;
@@ -115,54 +124,68 @@ export class SpriteRenderer {
     this.ghosts.draw(g, this.s, view);
     if (over !== g) { const z = view.z ?? 1; g.restore(); enterView(over, { ...view, x: view.x * z, y: view.y * z }); }
     if (this.marked) this.placeFlags(w, view);
-    for (const draw of this.later) draw(over);
     if (this.thoughts) this.drawBubbles(over, w, view, hud); // over everything, foreground plants included
     over.restore();
   }
 
-  private later: ((over: CanvasRenderingContext2D) => void)[] = [];
-  /** Draws at a point of the world at screen size: at once at full size, else later on, on the canvas over the picture. */
-  private pin(g: CanvasRenderingContext2D, x: number, y: number, draw: (g: CanvasRenderingContext2D, x: number, y: number) => void) {
-    const z = this.view.z ?? 1;
-    if (z === 1) draw(g, x, y); else this.later.push(over => draw(over, x * z, y * z));
-  }
-
   /** Do passengers think of their stops? Not behind the title menu. */
   thoughts = true;
+  /** Which passengers show their cloud (the ending's crowd: the cheering ones); null: all. */
+  thinks: ((p: World['passengers'][number]) => boolean) | null = null;
   /** Where the clouds are on the screen, as last drawn. */
   clouds: Box[] = [];
   /** When each passenger's bubble appeared, and what it said (a new or changed one pops). */
   private bubbles = new Map<number, { text: string; at: number }>();
-  /** Thought clouds with the stops: riders' first (where to fly), then the waiting; placed together so none overlap. */
+  /** prefers-reduced-motion: a flashing symbol stays steady, animated ones hold their first frame. */
+  still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /**
+   * Thought clouds: riders' first (where to fly), then the pilots' feelings, then the waiting, swimming and thanking;
+   * placed together so none overlap, clear of the copters' cabins and rotors, the flags and `hud` (displays, touch buttons).
+   */
   private drawBubbles(g: CanvasRenderingContext2D, w: World, shown: View, hud: readonly Box[]) {
     // at screen size: the world's places times z
     const z = shown.z ?? 1, view = { x: shown.x * z, y: shown.y * z, w: shown.w * z, h: shown.h * z };
-    const items: { p: (typeof w.passengers)[number]; kind: 'cloud' | 'shaky'; text: string; ax: number; ay: number; w: number; h: number }[] = [], avoid: Box[] = hud.map(b => ({ ...b, x: b.x + view.x, y: b.y + view.y }));
-    for (const p of [...w.passengers].sort((a, b) => Number(b.state === 'riding') - Number(a.state === 'riding') || a.id - b.id)) {
-      const b = bubbleOf(p, w), pose = passengerPose(p, w);
-      if (pose.glyph) { const gl = GLYPHS[pose.glyph], px = pose.glyph === 'bored' ? 1 : 2, gw = gl.rows[0]!.length * px, gh = gl.rows.length * px; avoid.push({ x: (pose.x + 20) * z - gw / 2, y: (pose.y - 74) * z - gh, w: gw, h: gh }); }
-      if (!b) continue;
-      let ax = pose.x, ay = pose.y - 84;
-      if (p.state === 'riding') { // above the copter, clear of the riders, pilot and hub, the puffs down to the head
-        const c = w.copters.find(k => k.id === p.copter); if (!c) continue;
-        const cop = this.sprite(this.s.m.copter), cp = poseOf(this.looks.get(c.id) ?? newLook(), c, w.T.maxTilt), oy = c.y + w.T.copter.h / 2;
-        const [hx, hy] = riderHead(cop, this.sprite(pose.sprite), cp.view, cp.flip, ridersOf(w, c.id).indexOf(p)), box = copterBox(cop, cp.view, cp.flip);
-        [ax, ay] = [c.x + hx, oy + hy + 2];
-        avoid.push({ x: (c.x + box.x) * z, y: (oy + box.y) * z, w: box.w * z, h: box.h * z });
-      }
-      else { const a = this.sprite(pose.sprite).anims[pose.anim] ?? this.sprite(pose.sprite).anims.idle!; ay = pose.y - frameAt(a, pose.t).ay + 2; }
-      items.push({ p, ...b, ax: ax * z, ay: ay * z, ...bubbleSize(b.text) });
+    const items: { key: number; th: Thought; content: Content; ax: number; ay: number; w: number; h: number; side?: -1 | 1; rank: number }[] = [], avoid: Box[] = hud.map(b => ({ ...b, x: b.x + view.x, y: b.y + view.y }));
+    const cop = this.sprite(this.s.m.copter), push = (key: number, th: Thought, ax: number, ay: number, rank: number, side?: -1 | 1, small = false) => {
+      const content = contentOf(th, w.t, this.still, small);
+      items.push({ key, th, content, ax: ax * z, ay: ay * z, ...bubbleSize(content), rank, ...(side ? { side } : {}) });
+    };
+    for (const c of w.copters) {
+      if (c.dead > 0) continue;
+      const cp = poseOf(this.looks.get(c.id) ?? newLook(), c, w.T.maxTilt), oy = c.y + w.T.copter.h / 2, box = copterBox(cop, cp.view, cp.flip);
+      avoid.push({ x: (c.x + box.x) * z, y: (oy + box.y) * z, w: box.w * z, h: box.h * z });
+      if (!cp.glyph) continue;
+      // the pilot's cloud: ahead of them, the side the copter faces, its puffs down to the head
+      const v = cop.views![cp.view] ?? cop.views!.p0!, seated = this.sprite(pilotSprite(c.pilot)).anims.seated!.frames[0]!, [sx, sy] = v.seats.pilot;
+      push(PILOT_KEY + c.id, { kind: 'cloud', glyph: cp.glyph }, c.x + (cp.flip ? -sx : sx), oy + sy - seated.ay + 2, 1, cp.flip ? -1 : 1, true);
     }
+    for (const p of w.passengers) {
+      const th = bubbleOf(p, w), pose = passengerPose(p, w);
+      if (!th || (this.thinks && !this.thinks(p))) continue;
+      let ax = pose.x, ay = pose.y - 84;
+      if (p.state === 'riding') { // above the copter, behind the pilot, the puffs down to the head
+        const c = w.copters.find(k => k.id === p.copter); if (!c) continue;
+        const cp = poseOf(this.looks.get(c.id) ?? newLook(), c, w.T.maxTilt), oy = c.y + w.T.copter.h / 2;
+        const [hx, hy] = riderHead(cop, this.sprite(pose.sprite), cp.view, cp.flip, ridersOf(w, c.id).indexOf(p));
+        push(p.id, th, c.x + hx, oy + hy + 2, 0, cp.flip ? 1 : -1);
+        continue;
+      }
+      // just above the head, a swimmer's too (on their waterline, sunk by `drop`)
+      const a = this.sprite(pose.sprite).anims[pose.anim] ?? this.sprite(pose.sprite).anims.idle!;
+      ay = (pose.swim ? pose.swim.line + pose.swim.drop : pose.y) - frameAt(a, pose.t).ay + 2;
+      push(p.id, th, ax, ay, 2);
+    }
+    items.sort((a, b) => a.rank - b.rank || a.key - b.key);
     for (const f of this.flags) { const b = clothOf(f); avoid.push({ x: b.x + view.x, y: b.y + view.y, w: b.w, h: Math.max(b.h, f.y - f.top) }); }
     const boxes = placeBubbles(items, view, avoid);
     this.clouds = boxes.map(b => ({ ...b, x: b.x - view.x, y: b.y - view.y }));
     const seen = new Set<number>();
     // back to front in reverse placement: the nearest cloud, placed first, covers the farther ones' tail puffs
     items.map((it, i) => [it, i] as const).reverse().forEach(([it, i]) => {
-      const was = this.bubbles.get(it.p.id);
-      if (!was || was.text !== it.text) this.bubbles.set(it.p.id, { text: it.text, at: w.t });
-      seen.add(it.p.id);
-      drawBubble(g, it.kind, it.text, boxes[i]!, it.ax, it.ay, it.p.id, w.t, w.t - this.bubbles.get(it.p.id)!.at);
+      const was = this.bubbles.get(it.key), said = `${it.th.text ?? ''}/${it.th.glyph ?? ''}/${it.th.badge ?? ''}`;
+      if (!was || was.text !== said) this.bubbles.set(it.key, { text: said, at: w.t });
+      seen.add(it.key);
+      drawBubble(g, it.th.kind, it.content, boxes[i]!, it.ax, it.ay, it.key, w.t, w.t - this.bubbles.get(it.key)!.at);
     });
     for (const id of this.bubbles.keys()) if (!seen.has(id)) this.bubbles.delete(id);
   }
@@ -190,7 +213,6 @@ export class SpriteRenderer {
         drawFrame(g, this.s, a, f, 0, 0, pose.flip); g.restore();
       } else drawFrame(g, this.s, a, f, x, y, pose.flip);
       g.globalAlpha = 1;
-      if (pose.glyph) { const gl: Glyph = pose.glyph; this.pin(g, pose.x + 20, pose.y - 74, (o, x, y) => drawGlyph(o, gl, x, y, gl === 'bored' ? 1 : 2)); } // beside the head
     }
   }
 
@@ -306,10 +328,7 @@ export class SpriteRenderer {
     drawGear(g, gear, c.plates, c.ground ? 0 : HOOK_HANG + (reeled ? Math.max(0, reeled.y - w.T.overboard.body.h - feet) * reeled.back / w.T.walk.hop : 0), body);
     g.restore();
     drawUse(g, tuningOf(w, c.id).active, c.wait);
-    const [px, py] = [pose.flip ? -v.seats.pilot[0] : v.seats.pilot[0], v.seats.pilot[1] - GLYPH_UP], z = this.view.z ?? 1;
-    if (pose.glyph && z === 1) drawGlyph(g, pose.glyph, px, py);
     g.restore();
-    if (pose.glyph && z !== 1) { const gl: Glyph = pose.glyph; this.pin(g, c.x + px, c.y + w.T.copter.h / 2 + py, (o, x, y) => drawGlyph(o, gl, x, y, 2)); }
   }
 
   /** Layers back to front as copterLayers lists them (compose-v4.cjs); riders are clipped at the view's cut row. */

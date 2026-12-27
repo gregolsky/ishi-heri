@@ -69,7 +69,7 @@ describe('knocked off a pad', () => {
     Object.assign(w.copters[0]!, { x: home - 46, y: 900 - H / 2 - 10, vx: 0, vy: 30, ground: false }); run(w, 1); w.copters[0]!.y = 100;
     runUntil(w, () => p.state !== 'knocked');
     expect(p.state).toBe('stunned');
-    expect(passengerPose(p, w).glyph).toBe('bonk');
+    expect(passengerPose(p, w)).toMatchObject({ anim: 'idle', t: 0 });
     runUntil(w, () => p.state === 'waiting');
     expect(p).toMatchObject({ state: 'waiting', x: home, y: 900 });
     expect(p.value).toBeLessThan(fare - T.overboard.knockCost + 1);
@@ -118,11 +118,11 @@ describe('in the water', () => {
   it('drawn cut at the water line with escalating warnings, sinking while drowning', () => {
     const { w, p } = swimmer();
     const pose = passengerPose(p, w);
-    expect(pose).toMatchObject({ anim: 'drown', glyph: 'panting', swim: { line: 800, drop: 0 } }); // treading water: front view
+    expect(pose).toMatchObject({ anim: 'drown', swim: { line: 800, drop: 0 } }); // treading water: front view
     p.state = 'drowning'; p.air = T.overboard.warn / 2;
     expect(passengerPose(p, w).swim!.drop).toBeGreaterThan(pose.swim!.drop + SWIM.sink / 3);
     const D = T.overboard.drown;
-    expect([D, D * 0.6, D * 0.2].map(a => drownGlyph(a, D))).toEqual(['panting', 'scared', 'bonk']);
+    expect([D, D * 0.6, D * 0.2].map(a => drownGlyph(a, D))).toEqual(['sweat', 'bang', 'bang2']);
   });
   it('swimming over to a floating copter plays the side-view swim, facing the way they swim; drowning flails', () => {
     const { w, p } = swimmer();

@@ -420,7 +420,7 @@ export function validateLevel(level: Level, T: Tuning): string[] {
   for (const [name, p] of [['stone', level.stone], ['tree', level.tree]] as const) {
     if (p && !sitsOn({ x: p.x, w: 0, y: p.y }, solids)) out.push(`${name} does not stand on rock`);
   }
-  // the sleeping dino that blows a sideways wind lies at the level edge, body off the level (art/spritecook/world)
+  // the sleeping dino that blows a sideways wind lies at the level edge, body off the level (art/pieces/world)
   for (const w of level.wind) if (Math.abs(w.ax) > Math.abs(w.ay) && !(w.ax > 0 ? w.area.x <= 0 : w.area.x + w.area.w >= level.width))
     out.push(`wind at ${w.area.x},${w.area.y}: a sideways wind must start at the level edge it blows from (${w.ax > 0 ? 'left' : 'right'})`);
   for (const p of level.ptero?.points ?? []) if (p.x < 0 || p.y < 0 || p.x > level.width || p.y > level.height) out.push(`pterodactyl path leaves the level at ${p.x},${p.y}`);

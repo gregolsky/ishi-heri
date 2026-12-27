@@ -81,10 +81,10 @@ describe('which bubble a passenger shows', () => {
   const p = (over: Partial<Passenger>): Passenger => ({ id: 1, from: 1, to: 2, weight: 'normal', state: 'waiting', copter: null, x: 400, y: 900, vx: 0, vy: 0, air: 0, value: T.fare.start, back: 0, ...over });
   it('waiting, walking up or riding: their stop in a calm cloud; impatient: the same cloud shaking', () => {
     for (const state of ['emerging', 'waiting', 'boarding', 'walkingBack', 'stunned', 'riding'] as const) expect(bubbleOf(p({ state, to: 4 }), w), state).toEqual({ kind: 'cloud', text: 'IV' });
-    expect(bubbleOf(p({ value: T.fare.start - T.fare.decayPerSecond * (MOOD.impatientAfter + 1) }), w)).toEqual({ kind: 'shaky', text: 'II' });
+    expect(bubbleOf(p({ value: T.fare.start - T.fare.decayPerSecond * (MOOD.impatientAfter + 1) }), w)).toEqual({ kind: 'shaky', text: 'II', badge: 'anger' });
   });
-  it('in the water or delivered: no bubble (their anime marks still show)', () => {
-    for (const state of ['swimming', 'drowning', 'knocked', 'hopOut', 'leaving', 'thanking', 'entering'] as const) expect(bubbleOf(p({ state }), w), state).toBeUndefined();
+  it('knocked, hopping out, leaving or going in: no bubble (swimmers and the delivered: thoughts.test.ts)', () => {
+    for (const state of ['knocked', 'hopOut', 'leaving', 'entering'] as const) expect(bubbleOf(p({ state }), w), state).toBeUndefined();
   });
 });
 

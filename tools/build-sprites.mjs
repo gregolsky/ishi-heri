@@ -15,7 +15,7 @@ const CAST = ['oldman-a', 'oldman-b', 'midman-a-v2', 'midman-b-v2', 'mother-a', 
   'youngwoman-d', 'dinoman-a', 'dinoman-b', 'pigman-a'];
 const PILOTS = ['hero-b-3h', 'hero-c-3h', 'heroine-b-3h', 'heroine-c-3h'];
 const REACTIONS = ['bonk', 'scared', 'cheer', 'cheer2', 'panting'];
-const PEDAL_JSON = `${ART}/spritecook/pedal/pedal.json`;
+const PEDAL_JSON = `${ART}/pieces/pedal/pedal.json`;
 
 /** Frames of one anim cut to their shared opaque bounds; `anchor` is in source-frame px. */
 function anim(bufs, anchor, ms, loop) {
@@ -183,11 +183,11 @@ function copterV3b() {
 }
 
 // ---------- cast and pilots ----------
-const seatedJson = Object.fromEntries(json(`${ART}/spritecook/seated/seated.json`).map(s => [s.id, s]));
+const seatedJson = Object.fromEntries(json(`${ART}/pieces/seated/seated.json`).map(s => [s.id, s]));
 const breathJson = Object.fromEntries(json(`${ART}/codixel/breathing/breathing.json`).map(s => [s.id, s]));
-const walkJson = Object.fromEntries(json(`${ART}/spritecook/walks/final/walks.json`).map(s => [s.id, s]));
-// swimming and drowning: the SpriteCook strips (swim-sc/), else the code rigs (swim/)
-const SWIM_DIRS = ['swim-sc', 'swim'].map(d => ({ dir: `${ART}/spritecook/${d}`, json: json(`${ART}/spritecook/${d}/swim.json`).passengers }));
+const walkJson = Object.fromEntries(json(`${ART}/pieces/walks/final/walks.json`).map(s => [s.id, s]));
+// swimming and drowning: the drawn strips (swim-sc/), else the code rigs (swim/)
+const SWIM_DIRS = ['swim-sc', 'swim'].map(d => ({ dir: `${ART}/pieces/${d}`, json: json(`${ART}/pieces/${d}/swim.json`).passengers }));
 /** Drown waterlines raised to the chest (frame px) where the height rule left them waist-deep. */
 const CHEST = { 'youngwoman-b': 40, 'youngwoman-d': 36 };
 /** Short loops play back and forth, which reads smoother than jumping from the last frame to the first. */
@@ -206,7 +206,7 @@ const median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 const notes = [];
 
 function seated(id) {
-  const buf = P.load(`${ART}/spritecook/seated/${id}-seated.png`), row = seatedJson[id].seat_row;
+  const buf = P.load(`${ART}/pieces/seated/${id}-seated.png`), row = seatedJson[id].seat_row;
   return { buf, hip: [hipX(buf, row), row] };
 }
 /** Front view, breathing: the waiting idle for the cast, the pilot-select pose for pilots. */
@@ -216,7 +216,7 @@ function breathing(id) {
 }
 function person(id) {
   const idle = breathing(id), standH = idle.frames[0].buf.h;
-  const wk = walkJson[id] && { ...walkJson[id], file: `${ART}/spritecook/walks/final/${id}-walk.png` };
+  const wk = walkJson[id] && { ...walkJson[id], file: `${ART}/pieces/walks/final/${id}-walk.png` };
   if (!wk) notes.push(`${id}: no walk cycle, walking uses the breathing idle`);
   const s = seated(id);
   const src = SWIM_DIRS.find(d => d.json[id]), wet = src.json[id];
@@ -245,12 +245,12 @@ function person(id) {
     },
   };
 }
-/** Waiting moods and thanks (art/spritecook/passengers/): P1 bored, P2 impatient (loops), P6 thanks (one-shot). youngwoman-a's P1/P6 are the b1 takes. */
+/** Waiting moods and thanks (art/pieces/passengers/): P1 bored, P2 impatient (loops), P6 thanks (one-shot). youngwoman-a's P1/P6 are the b1 takes. */
 function moods(id) {
-  const D = `${ART}/spritecook/passengers`, rows = json(`${D}/passengers.json`).animations, out = {};
+  const D = `${ART}/pieces/passengers`, rows = json(`${D}/passengers.json`).animations, out = {};
   for (const k of ['P1', 'P2', 'P6']) {
     const r = rows.find(a => a.id === id && a.anim === k), ms = { P1: 125, P2: 110, P6: 140 }[k];
-    const yw = id === 'youngwoman-a' && k !== 'P2' && `${ART}/spritecook/b1/yw-${k}-strip-fixed.png`;
+    const yw = id === 'youngwoman-a' && k !== 'P2' && `${ART}/pieces/b1/yw-${k}-strip-fixed.png`;
     const file = r ? `${D}/${r.file}` : yw;
     if (!file || !existsSync(file)) { notes.push(`${id}: no ${k}`); continue; }
     out[k] = anim(strip(file, r ? r.frameW : 92), feet, r ? r.delayMs : ms, r ? r.loop : k !== 'P6');
@@ -264,19 +264,19 @@ function front(id) {
 }
 function pilot(id) {
   const s = seated(id), anims = { seated: anim([s.buf], s.hip, 0, false), idle: breathing(id), front: front(id) };
-  // pedalling legs (art/spritecook/pedal/): 8 crank steps, hip-anchored; used in side views while seated
-  const pd = existsSync(PEDAL_JSON) && json(PEDAL_JSON).pilots[id], ps = `${ART}/spritecook/pedal/${id}-pedal-strip.png`;
+  // pedalling legs (art/pieces/pedal/): 8 crank steps, hip-anchored; used in side views while seated
+  const pd = existsSync(PEDAL_JSON) && json(PEDAL_JSON).pilots[id], ps = `${ART}/pieces/pedal/${id}-pedal-strip.png`;
   // anchored on the crank axle (fitted to crank-v4), so the copter can put it on its drawn axle and the feet meet the pedals
   if (pd && existsSync(ps)) anims.pedal = anim(strip(ps, pd.frame.w), pd.crank.axle_in_frame ?? pd.hip, pd.frame_ms, true);
   // the same frames in layers, so the crank goes between the far leg (and body) and the near leg
   if (anims.pedal) for (const k of ['far', 'body', 'near']) {
-    const f = `${ART}/spritecook/pedal/${id}-pedal-${k}.png`;
+    const f = `${ART}/pieces/pedal/${id}-pedal-${k}.png`;
     if (existsSync(f)) anims[`pedal-${k}`] = anim(strip(f, pd.frame.w), pd.crank.axle_in_frame ?? pd.hip, pd.frame_ms, true);
   }
   else notes.push(`${id}: no pedal strip, seated legs`);
-  const offs = json(`${ART}/spritecook/reactions/reactions.json`);
+  const offs = json(`${ART}/pieces/reactions/reactions.json`);
   for (const r of REACTIONS) {
-    const o = offs.find(d => d.id === id && d.reaction === r), f = `${ART}/spritecook/reactions/${id}-${r}.png`;
+    const o = offs.find(d => d.id === id && d.reaction === r), f = `${ART}/pieces/reactions/${id}-${r}.png`;
     if (!o || !existsSync(f)) { notes.push(`${id}: no ${r}, the game shows seated`); continue; }
     // the reaction still sits at offset (dx, dy) from the seated still's top-left, so the hip stays put
     anims[r] = anim([P.load(f)], [s.hip[0] - o.offset[0], s.hip[1] - o.offset[1]], 0, false);
@@ -320,9 +320,9 @@ function leafOver(buf, spots) {
   return o;
 }
 
-// ---------- world objects (art/spritecook/world/final/world.json; all face right) ----------
+// ---------- world objects (art/pieces/world/final/world.json; all face right) ----------
 function world() {
-  const W = `${ART}/spritecook/world/final`, o = json(`${W}/world.json`).objects, out = {};
+  const W = `${ART}/pieces/world/final`, o = json(`${W}/world.json`).objects, out = {};
   const centre = r => [Math.round(r.x + r.w / 2), Math.round(r.y + r.h / 2)];
   const frames = (id) => strip(`${W}/${o[id].strip}`, o[id].frameW);
   /** Two anims cut together, so they share one crop and anchor; the second's frames come from `file` if it is there. */
@@ -349,7 +349,7 @@ function world() {
   out['tree-a'] = { anims: { idle }, fruit: fruitAt, ...planted(idle, ROOTS, SINK) };
   if (wf.length) { const snow = { ...both, frames: both.frames.slice(seq.length) }; out['tree-a-winter'] = { anims: { idle: snow }, fruit: fruitAt, ...planted(idle, ROOTS, SINK) }; } // the summer tree's foot line: bare, its widest row is no longer the crown
   out.fruit = { anims: { still: anim([P.load(`${W}/${o.fruit.still}`)], centre, 0, false) } };
-  const stone = anim([P.load(`${ART}/spritecook/world/stone2/stone-e.png`)], feet, 0, false);
+  const stone = anim([P.load(`${ART}/pieces/world/stone2/stone-e.png`)], feet, 0, false);
   out.stone = { anims: { still: stone }, ...planted(stone) }; // sits on its bottom
   // the dino's anchor is the ground under its snout tip (x 606, y 205 per world.json); `mouth` is that tip from the anchor
   const d = o['dino-a'], MOUTH = [606, 205];
@@ -361,9 +361,9 @@ function world() {
   assert.ok(breath.frames.every(f => f.ax === MOUTH[0]), 'dino: the frames must not be cropped on the left (neck columns)');
   const rest = frames('dino-a')[0], eye = existsSync(naps) ? strip(naps, d.frameW).map(f => { const p = new P.Buf(f.w, f.h); f.px.forEach((c, i) => { if (c !== rest.px[i]) p.px[i] = c; }); return p; }) : [];
   out['dino-a'] = { anims: { breath, ...(eye.length && { idle: anim(eye, [MOUTH[0], d.frameH], d.ms, false) }) }, mouth: [0, MOUTH[1] - d.frameH], neck: [105, 50], ...planted(breath) };
-  // the small dino (decor runner): run, look, peck on one 112x64 canvas (spritecook/decor/anim/compso.cjs), anchored at the
-  // still's bottom centre (48, 64), the point the still (art/spritecook/decor/compsognathus-pilot.png) is drawn from
-  const C = `${ART}/spritecook/decor/anim`, cs = n => strip(`${C}/compsognathus-${n}-strip.png`, 112);
+  // the small dino (decor runner): run, look, peck on one 112x64 canvas (pieces/decor/anim/compso.cjs), anchored at the
+  // still's bottom centre (48, 64), the point the still (art/pieces/decor/compsognathus-pilot.png) is drawn from
+  const C = `${ART}/pieces/decor/anim`, cs = n => strip(`${C}/compsognathus-${n}-strip.png`, 112);
   if (existsSync(`${C}/compsognathus-run-strip.png`)) out.compsognathus = { anims: {
     run: anim(cs('run'), [48, 64], 90, true),
     look: anim(cs('look'), [48, 64], [400, 140, 140, 500, 140, 140, 500, 140, 300], false),

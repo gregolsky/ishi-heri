@@ -1,4 +1,4 @@
-/** Written by art/music/build.py, along with public/music: do not edit. */
+/** Written along with public/music by a local script: do not edit. */
 
 /** Seconds: each track plays from its beginning to `end`, then goes on from `start` for ever. */
 export const TRACKS = {

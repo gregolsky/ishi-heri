@@ -93,8 +93,7 @@ Three sounds are used under CC BY ([3.0](https://creativecommons.org/licenses/by
 
 The other sounds are CC0 or made for this game. All sources and licences: `art/sfx/LICENSES.md`.
 
-The music was made with Suno from the prompts in `docs/MUSIC.md`; `python3 art/music/build.py` cuts it into loops (needs the takes,
-which are not in the repository).
+The music's source takes are not in the repository; `public/music` holds the finished loops.
 
 ## Folders
 

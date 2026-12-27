@@ -1,6 +1,6 @@
 import { doorX, waitX } from '../src/core/passengers';
 import { describe, expect, it } from 'vitest';
-import { GLYPHS } from '../src/app/glyphs';
+import { GLYPHS, PALETTE } from '../src/app/glyphs';
 import {
   CAST, castOf, copterLayers, MOOD, MOOD_ANIM, moodOf, THANKS_ANIM, drawnTilt, eventReaction, facingOf, FLAP, flapPattern, LOOK, nearest, newLook, pitchView, riderAnim, TURN_VIEWS, passengerPose, hopPath, HOP_ARC, CODE_BOW, codeBow, BOW, pilotBeat, PILOT_SPRITES, pilotSprite, poseOf, stepLook, WALK_FROM,
   type CopterLook,
@@ -177,7 +177,7 @@ describe('water animations', () => {
     for (const id of Object.values(CAST).flat()) {
       const { swim, drown } = (manifest.sprites as unknown as Record<string, { anims: Record<string, Anim> }>)[id]!.anims;
       for (const [k, a] of [['swimming', swim!], ['drowning', drown!]] as const) {
-        expect(a.frames.length, `${id} ${k}`).toBeGreaterThanOrEqual(4); // SpriteCook strips run 4 to 8 frames (short ones ping-pong)
+        expect(a.frames.length, `${id} ${k}`).toBeGreaterThanOrEqual(4); // the strips run 4 to 8 frames (short ones ping-pong)
         expect(a.frames.every(f => f.ay >= 0 && f.ay < f.h), `${id} ${k}: waterline inside the frame`).toBe(true);
         // one waterline for the whole anim, so the body never jumps between frames
         expect(new Set(a.frames.map(f => `${f.ax},${f.ay}`)).size, `${id} ${k}: steady anchor`).toBe(1);
@@ -204,7 +204,7 @@ describe('pilot reactions', () => {
     expect(poseOf(run(c, 1 / 60, ev), c, MT).pilot).toBe('bonk');
     const flipped = poseOf(run(c, LOOK.blink + 2 / 60, ev), c, MT);
     expect(flipped.pilot).toBe('seated');
-    expect(flipped.glyph).toBe('bonk');
+    expect(flipped.glyph).toBe('embarrassed');
     expect(run(c, 0.7, ev).reaction).toBe('bonk');
     expect(run(c, 1, ev).reaction).toBeNull();
   });
@@ -350,12 +350,10 @@ describe('characters', () => {
       }
     }, 60000);
   });
-  it('waiting and bored: P1 with the … bubble over their head; calm and impatient have none', () => {
+  it('waiting and bored: P1; impatient: P2 (their clouds: thoughts.test.ts)', () => {
     const bored = T.fare.start - (MOOD.boredAfter + 1) * T.fare.decayPerSecond, impatient = T.fare.start - (MOOD.impatientAfter + 1) * T.fare.decayPerSecond;
-    expect(passengerPose(p({ value: bored }), w)).toMatchObject({ anim: 'P1', glyph: 'bored' });
-    expect(passengerPose(p({}), w).glyph).toBeUndefined();
-    expect(passengerPose(p({ value: impatient }), w).glyph).toBeUndefined();
-    expect(GLYPHS.bored.rows.slice(0, 12).every(r => r.length === 18)).toBe(true); // 18×12 bubble, readable at 1×
+    expect(passengerPose(p({ value: bored }), w)).toMatchObject({ anim: 'P1' });
+    expect(passengerPose(p({ value: impatient }), w)).toMatchObject({ anim: 'P2' });
   });
   it('riding: seated in the copter', () => {
     expect(passengerPose(p({ state: 'riding', copter: 0 }), w)).toMatchObject({ anim: 'seated', copter: 0 });
@@ -364,12 +362,12 @@ describe('characters', () => {
     w.copters[0]!.x = cave.x + 20;
     expect(passengerPose(p({ state: 'boarding', copter: 0 }), w)).toMatchObject({ anim: 'walk', x: waitX(w, 1), flip: true, alpha: 1 });
   });
-  it('the code bow: youngwoman-d, pigman-a and youngwoman-a bow their still with a ♪ instead of their P6', () => {
+  it('the code bow: youngwoman-d, pigman-a and youngwoman-a bow their still instead of their P6', () => {
     expect(CODE_BOW).toEqual(['youngwoman-d', 'pigman-a', 'youngwoman-a']);
     const all = (['light', 'normal', 'heavy'] as const).flatMap(weight => [0, 1, 2, 3, 4, 5].map(id => p({ id, weight, state: 'thanking', back: T.walk.thanks })));
     const bowers = all.filter(q => CODE_BOW.includes(castOf(q)));
     expect(new Set(bowers.map(castOf))).toEqual(new Set(CODE_BOW)); // all three are in the cast
-    for (const q of bowers) expect(passengerPose(q, w)).toMatchObject({ anim: 'idle', bow: 0, glyph: 'cheer' });
+    for (const q of bowers) expect(passengerPose(q, w)).toMatchObject({ anim: 'idle', bow: 0 });
     const other = all.find(q => !CODE_BOW.includes(castOf(q)))!;
     expect(passengerPose(other, w)).toMatchObject({ anim: THANKS_ANIM });
     expect(passengerPose(other, w).bow).toBeUndefined();
@@ -425,8 +423,8 @@ describe('sprite frames', () => {
     expect(frameNo(a, 3)).toBe(a.frames[1]);
     expect(frameNo(a, -1)).toBe(a.frames[1]);
   });
-  it('glyphs are rectangles of ink, outline and blank', () => {
-    for (const g of Object.values(GLYPHS)) for (const r of g.rows) { expect(r.length).toBe(g.rows[0]!.length); expect(r).toMatch(/^[#o.]+$/); }
+  it('glyphs are rectangles of palette letters and blank, every frame of a symbol one size', () => {
+    for (const g of Object.values(GLYPHS)) for (const f of g.frames) { expect(f.length).toBe(g.frames[0]!.length); for (const r of f) { expect(r.length).toBe(g.frames[0]![0]!.length); for (const ch of r) expect(ch === '.' || ch in PALETTE, ch).toBe(true); } }
   });
 });
 

@@ -157,7 +157,7 @@ describe('decoration images', () => {
     const shipped = Object.keys(import.meta.glob('../public/sprites/decor-*.png')).map(f => f.replace(/.*decor-|\.png$/g, ''));
     expect(new Set(shipped)).toEqual(files);
   });
-  it('the SpriteCook pieces turn up in their biomes, and The Tower shows its frozen mammoth', () => {
+  it('the large pieces turn up in their biomes, and The Tower shows its frozen mammoth', () => {
     const want: Record<string, string[]> = { plains: ['fallentree'], desert: ['skeleton', 'tumble', 'devil'], winter: ['deadtree', 'iceform', 'mammoth'], volcano: ['basalt', 'chartree', 'lavaflow'] };
     for (const [biome, kinds] of Object.entries(want)) {
       const seen = new Set(LEVELS.filter(l => l.biome === biome).flatMap(l => decorFor(l).map(d => d.kind)));

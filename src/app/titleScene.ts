@@ -8,7 +8,7 @@ import { drawWorld } from './debugRender';
 import { terrainFiles } from './terrain/key';
 import { TerrainImages } from './terrain/terrainImages';
 import { WaterPainter } from './terrain/water';
-import { drawGlyph } from './glyphs';
+import { artSize, drawArt, GLYPHS } from './glyphs';
 import { pilotSprite } from './look';
 import { PAD_ACTIONS, type Setup } from './gamepad';
 import { plate, using } from './using';
@@ -252,7 +252,7 @@ export class TitleScene {
         g.save(); g.translate(x, y); g.scale(L.pilotScale, L.pilotScale);
         drawFrame(g, this.set, a, f, 0, 0);
         g.restore();
-        if (on) drawGlyph(g, 'cheer', x + 40, y - f.h * L.pilotScale + 10);
+        if (on) { const n = GLYPHS.note, { w, h } = artSize(n); g.save(); g.translate(x + 40 - w, y - f.h * L.pilotScale + 10 - 2 * h); g.scale(2, 2); drawArt(g, n, 0, 0, t); g.restore(); } // a happy note
       }
       drawText(g, PILOT_NAMES[i]!, x, L.pilotFeet + 22, 2, on ? GOLD : DIM);
     });

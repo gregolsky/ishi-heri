@@ -19,7 +19,7 @@ export type DecorKind =
   | 'kelp' | 'shell' | 'crust' | 'algae'                                       // under water: beds and submerged faces
   | 'lily' | 'reed' | 'floe' | 'driftwood' | 'scum'                           // on the water, riding its surface
   | 'ribcage' | 'cactus' | 'mound' | 'pine' | 'spikes'                         // large pieces (code-drawn)
-  | 'fallentree' | 'skeleton' | 'deadtree' | 'iceform' | 'basalt' | 'chartree' | 'lavaflow' // large pieces (SpriteCook stills)
+  | 'fallentree' | 'skeleton' | 'deadtree' | 'iceform' | 'basalt' | 'chartree' | 'lavaflow' // large pieces (stills)
   | 'fossil' | 'painting' | 'crystal' | 'ember' | 'mammoth'                     // set into rock faces (low contrast)
   | 'trilobite' | 'leafprint' | 'footprint' | 'skull' | 'amber' | 'tooth'        // more fossils (fossil itself: the spiral or the fish bones)
   | 'hollow'                                                                    // a small recess in the rock: mushrooms, a nest, or eyes
@@ -133,7 +133,7 @@ const SMALL: Record<Level['biome'], DecorKind> = { plains: 'grass', jungle: 'flo
 /** Roughly how wide each floor piece is (px), so neighbours do not overlap much. */
 const WIDTH: Partial<Record<DecorKind, number>> = { fallentree: 97, skeleton: 111, deadtree: 98, iceform: 100, basalt: 77, chartree: 86, lavaflow: 141, ribcage: 120, cactus: 44, mound: 44, pine: 54, spikes: 64, leaves: 80 };
 /** A few large pieces per level, per biome. */
-const BIG: Record<Level['biome'], DecorKind[]> = { plains: ['ribcage', 'bush'], jungle: ['leaves', 'leaves'], desert: ['cactus', 'mound', 'cactus'], winter: ['pine', 'pine', 'drift'], volcano: ['spikes', 'spikes', 'lump'] }; // the SpriteCook showpieces come from SHOW, a few per level
+const BIG: Record<Level['biome'], DecorKind[]> = { plains: ['ribcage', 'bush'], jungle: ['leaves', 'leaves'], desert: ['cactus', 'mound', 'cactus'], winter: ['pine', 'pine', 'drift'], volcano: ['spikes', 'spikes', 'lump'] }; // the showpieces come from SHOW, a few per level
 /** How far pieces keep from a pad's ends along its floor (px): low pieces, and tall ones (over ~40 px). */
 export const LOW_CLEAR = 40, PAD_CLEAR = 100;
 /** On a pad: keep off the sign (left end, to c.x+66), the door (middle ± this) and the waiting spot (right end, minus this). */
@@ -149,7 +149,7 @@ const FILLER: ReadonlySet<DecorKind> = new Set(['grass', 'flowers', 'fern', 'scr
 const LANDMARK: Record<Level['biome'], DecorKind> = { plains: 'ribcage', jungle: 'ribcage', desert: 'ribcage', winter: 'mammoth', volcano: 'ember' }; // winter: a mammoth frozen in the ice
 const MOVING: ReadonlySet<DecorKind> = new Set(['sand', 'tumble', 'devil']);
 const KEEP: ReadonlySet<DecorKind> = new Set(['bones', 'fire', 'campfire', 'runner', 'fallentree', 'skeleton', 'deadtree', 'iceform', 'basalt', 'chartree', 'lavaflow']);
-/** The SpriteCook showpieces per biome: large stills, a few per level (the mammoth is winter's LANDMARK, set into rock). */
+/** The showpieces per biome: large stills, a few per level (the mammoth is winter's LANDMARK, set into rock). */
 const SHOW: Record<Level['biome'], DecorKind[]> = { plains: ['fallentree'], jungle: ['fallentree'], desert: ['skeleton'], winter: ['deadtree', 'iceform'], volcano: ['basalt', 'chartree', 'lavaflow'] };
 /** Set into the rock besides the fossils, per biome, and how many a level gets. */
 const INSIDE: Record<Level['biome'], [DecorKind, number]> = { plains: ['painting', 2], jungle: ['painting', 2], desert: ['painting', 3], winter: ['crystal', 5], volcano: ['ember', 8] };
@@ -410,7 +410,7 @@ export function decorFor(level: Level): Decor[] {
     if (spot) spot.kind = 'campfire';
   }
 
-  // the biome's showpieces (SpriteCook stills; after the runner, which keeps its stretch), a few per level where a floor has room for one; the small pieces under it make way
+  // the biome's showpieces (stills; after the runner, which keeps its stretch), a few per level where a floor has room for one; the small pieces under it make way
   const spans = floors(level), show = SHOW[level.biome], nShow = level.biome === 'plains' || level.biome === 'jungle' ? 1 : 1 + Math.floor(level.width * level.height / 1.5e6); // green levels keep their steps for the running dinosaur
   let si = seed % show.length;
   for (const d of [...out]) {
