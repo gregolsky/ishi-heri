@@ -197,7 +197,7 @@ export class Ears {
 export function menuSound(was: Screen, next: Step, a: Action): Sound | null {
   const now = next.screen;
   if ('error' in now && now.error && now !== was) return 'shop-denied';
-  if (typeof a === 'object' && 'learnt' in a || next.effect?.t === 'sound') return null; // changing the volume is heard by itself
+  if (typeof a === 'object' && 'learnt' in a || next.effect?.t === 'sound' || next.effect?.t === 'copter') return null; // heard by themselves
   if (was.s === 'pair' && now.s === 'pair' && !next.effect) return was.at.join() !== now.at.join() ? 'menu-move' : JSON.stringify(was) !== JSON.stringify(now) ? 'menu-confirm' : null;
   if (now.s === was.s && !next.effect) return 'cursor' in now && 'cursor' in was && now.cursor !== was.cursor ? 'menu-move' : null;
   return a === 'back' || (typeof a === 'object' && 'by' in a && a.by === 'Escape') ? 'menu-move' : 'menu-confirm';

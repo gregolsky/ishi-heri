@@ -34,14 +34,14 @@ pick a course, then Against a friend: two copters through the gates of a long co
 
 ## Checklist (one hosts, one joins)
 
-1. Host: Host co-op, pick a pilot, read the room code out. Guest: Join a friend, pick another pilot, type the code. Both see two copters.
+1. Host: Online co-op, Invite a friend, Start, pick a pilot, Share link. Guest: open the link, pick another pilot. Both see two copters. Then once with the code: Online co-op, Join with a code.
 2. Fly both: each sees the other move smoothly, in the same place.
 3. Carry a few passengers each; the fares and nuggets add up on both screens.
-4. Water: host types the level word EMBER first (level 3). Knock a passenger into the water, then land on it to rescue them; let another drown.
+4. Water: host picks Enter a level word: EMBER (level 3). Knock a passenger into the water, then land on it to rescue them; let another drown.
 5. Weather: level word THUNDER (level 7). Rain, wind and lightning look the same on both and push both copters.
 6. Throw the stone and hit the other copter. Make a hard landing; it counts once.
 7. Finish a level: the results show both pilots; buy something in the workshop on each side; the next level starts when both press Fly on.
-8. Guest reloads the page mid-level and joins again with the same code: back in the same level, with the upgrades bought.
+8. Guest reloads the page mid-level and joins again with the same link or code: back in the same level, with the upgrades bought.
 9. Fail a level on purpose (deliver too few): both see how many were needed; it starts again once both pick Try again.
 10. Escape on each side: the menu opens there only, and the game goes on behind it.
 11. Race: host picks Race, a course, Against a friend and reads the code out; the guest joins with it. Fly the laps;

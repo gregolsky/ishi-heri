@@ -248,7 +248,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   the workshop for a normal pilot (53 % at the old prices), replays pay the rest; a good one can buy all of it (106 %, was 82 %) in the last levels.
 - **Saving** (default): nuggets, upgrades and the active item in use (optional, so older saves load) in localStorage, versioned. Invalid nuggets count as 0, an upgrade the game no longer has is
   dropped (a level it no longer has becomes the highest), the rest is kept; another version is a fresh start. The save is
-  read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The level reached is not saved: the level word does that.
+  read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The furthest level reached is saved too (`progress.ts`, `ugh2.progress`; two pilots at one computer share it): the next level once one is cleared, never lower, and the last one stays after Caldera.
 - **Replays pay**: replaying a finished level in a later visit (by its level word) pays its nuggets again, on purpose.
 - **Co-op** (default): each pilot has their own purse and upgrades. Both visit the workshop at once; the next level starts when
   both are ready, or when the guest leaves. If the host leaves, the guest is told and goes back to the title. A peer's upgrades
@@ -283,5 +283,28 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   up to the leader; then the other one's is. Added seconds show as "+3 s" beside the racer and in the results.
 - Races: docs/RACE.md.
 
+## The ending (src/app/ending.ts)
+- After the last level's results: the flight home (`flightHome.ts` where and when, `endingScene.ts` drawing), the totals, the credits
+  (`credits.ts`), the title. One key or tap moves on, not in a part's first 0.5 s (`Deaf`); either of two pilots may press it. Races have none of it.
+- **Flight**: 5 s through one level of each land, then 13 s home to the first level, to its music. The next land's pictures load while
+  this one shows; one that does not come within 6 s is left out. Without motion (prefers-reduced-motion) each shot is a still.
+- **Totals** (`career.ts`, `ugh2.career` and `ugh2.career2`): cleared levels only, added with the pay and under its guard; failed or
+  restarted flights count for nothing. Rescued, drowned and fell are counted for the level, so for each of its pilots. The screen
+  says from which day and level they count.
+- **Golden copter** for clearing the last level, however it was reached: looks only (`woodToGold`; red and blue stay the pilots').
+  Up/Down or a tap where the pilot is chosen changes it for the wooden one. Online each player sees only their own.
+
+## The menu (src/app/menu.ts: a state machine; titleScene.ts draws, main.ts carries out)
+- Title: Play alone · Online co-op (Invite a friend, Join with a code) · Two players, one computer (not on touch) · Race · Settings.
+  One item on a screen is the usual choice: a plate, the largest there. Esc goes one step back, to the item that led there.
+- **Where to start** is one screen (`start`) for alone, host and two here: Continue (only with progress, and chosen already), Start anew,
+  Enter a level word. The level travels with the screens (`Flight`) to the game. `?level=N` offers level N as Continue.
+- **Invite** (`invite.ts`): the page's own address + `#join=CODE`. Only a code `roomCodeFrom` accepts is read from it, and it leaves the
+  address at once, so a reload does not knock at an old room. An open page takes it by `hashchange`; a running game only says so.
+  Share: `navigator.share` on touch, else the clipboard, else the link in a box to copy. It needs a real tap or key press.
+- A page back after 5 s or more out of sight calls the introduction servers anew (`onReturn` in trystero.ts): a phone lets their
+  lines die without telling. A friend who came in meanwhile reads "No word from the other pilot..." and starts with the host.
+- A level word typed as a room code, or the other way round, is told where it belongs.
+
 ## Not now
-Sound, saving the level reached. The title menu shows the most scenic level (debug geometry) panning slowly over dusk sky bands; public/sprites/title-bg.png, if present, replaces the bands (rerun npm run build:sprites).
+The title menu shows the most scenic level panning slowly over dusk sky bands; public/sprites/title-bg.png, if present, replaces the bands (rerun npm run build:sprites).

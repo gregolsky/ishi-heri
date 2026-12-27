@@ -1,4 +1,6 @@
 import { LEVEL_CODES } from '../level/codes';
+import type { CareerStore } from './career';
+import type { Ending } from './ending';
 import { fitted, type Purse } from '../core/upgrades';
 import { isFailed } from '../core/goal';
 import { fareCount } from '../core/passengers';
@@ -41,6 +43,9 @@ export class Deaf {
   }
 }
 
+/** What the last level leads to: `careers`: the pilots' here, in the order of their purses; `open`: starts the ending (ending.ts); `cleared`: keeps how far they are. */
+export interface Finale { careers: readonly CareerStore[]; open: () => Ending; cleared?: (level: number) => void }
+
 /**
  * After a cleared level: the pay goes into the purse, then the results, the workshop, and on to the next level.
  * After a failed one: no pay, and try again or leave.
@@ -68,20 +73,24 @@ export class AfterLevel {
   private scene = new WorkshopScene();
 
   /** `say`: tells a screen reader; `quit`: back to the title; `crew`: two pilots here, with the second one's purse; `play`: makes a sound. */
-  constructor(private session: Session, private purse: PurseStore, private levels: number, private say: (text: string) => void, private quit: () => void, private crew?: Crew & { purse: PurseStore }, private play: (sound: Sound) => void = () => {}) {}
+  constructor(private session: Session, private purse: PurseStore, private levels: number, private say: (text: string) => void, private quit: () => void, private crew?: Crew & { purse: PurseStore }, private play: (sound: Sound) => void = () => {}, private finale?: Finale) {}
+
+  /** Once the last level's results have been seen, it has the screen and the keys. */
+  ending: Ending | null = null;
 
   /** The last picture of the game, kept behind the results. */
   private behind = new Layer();
   private kept: World | null = null;
 
   /** True once these screens draw everything themselves, so the game behind them need not be drawn. */
-  get covers() { return this.on && this.kept === this.session.world; }
+  get covers() { return !!this.ending || (this.on && this.kept === this.session.world); }
 
   /** True while this screen, not the flight, has the keys. */
-  get on() { return this.session.world.done; }
+  get on() { return !!this.ending || this.session.world.done; }
 
   update(dt: number) {
     const w = this.session.world;
+    if (this.ending) return this.ending.update(dt);
     if (!w.done) return;
     if (this.cleared !== w) {
       this.cleared = w; this.t = 0; this.deaf.open(0); this.shop = null; this.ready = false; this.sure = false; this.cursor = 0; this.by = null; this.turn = 0;
@@ -93,14 +102,16 @@ export class AfterLevel {
 
   private pay() {
     const again = this.paid.has(this.session.levelIndex);
-    const pay = (purse: PurseStore, id: number) => {
+    const pay = (purse: PurseStore, id: number, career = this.finale?.careers[0]) => {
       const p = purse.get(), earned = again ? 0 : this.earned(id);
       purse.set({ ...p, nuggets: p.nuggets + earned });
+      if (!again) career?.add(this.session.world.stats, id, earned, this.session.levelIndex + 1, this.last);
       return `earned ${earned} nuggets and have ${purse.get().nuggets}`;
     };
     this.paid.add(this.session.levelIndex);
+    if (!again) this.finale?.cleared?.(this.session.levelIndex);
     const { crew } = this, own = pay(this.purse, this.session.ownId);
-    this.say(crew ? `Level cleared. Pilot 1, you ${own}. Pilot 2, you ${pay(crew.purse, 1)}. ${this.foot(crew)}` : `Level cleared. You ${own}. Enter to continue, Escape to leave.`);
+    this.say(crew ? `Level cleared. Pilot 1, you ${own}. Pilot 2, you ${pay(crew.purse, 1, this.finale?.careers[1])}. ${this.foot(crew)}` : `Level cleared. You ${own}. Enter to continue, Escape to leave.`);
   }
 
   /** This level's nuggets. In co-op the number comes from the host's browser: never more than the level could pay. */
@@ -133,7 +144,7 @@ export class AfterLevel {
   private foot(crew: Crew) {
     const seats = crew.seats(), keys = `${stoneKey(seats[0])} and ${stoneKey(seats[1])}`;
     if (this.by !== null) return `${this.cursor ? 'Leave? ' : ''}${missing(this.by, seats)}`;
-    return this.cursor ? `Leave? ${keys}   Esc: stay` : `${keys}: ${this.last ? 'back to the title' : 'to the workshop'}   Esc: leave`;
+    return this.cursor ? `Leave? ${keys}   Esc: stay` : `${keys}: ${this.last ? 'fly home' : 'to the workshop'}   Esc: leave`;
   }
   private get last() { return this.session.levelIndex >= this.levels - 1; }
 
@@ -165,6 +176,7 @@ export class AfterLevel {
   }
 
   key(code: string) {
+    if (this.ending) return this.ending.key(code);
     if (this.crew) return this.pairKey(this.crew, code);
     const a = keyAction(code), failed = isFailed(this.session.world);
     // Esc asks to leave; on the failed screen it goes to Leave, in the open workshop to Fly on, and a count-up is skipped first
@@ -189,6 +201,7 @@ export class AfterLevel {
   }
 
   click(x: number, y: number) {
+    if (this.ending) return this.ending.click();
     // a finger has no Esc: it leaves by the words that say so
     if (using.touch && this.ready && !this.session.stranded) { if (within(this.shop ? SHOP_WAIT : FAILED_WAIT, x, y)) this.leave('Tap'); return; }
     if (this.crew && !this.shop) {
@@ -206,13 +219,14 @@ export class AfterLevel {
     if (this.shop && this.session.stranded) this.quit(); // the only thing left to do
     else if (this.shop) { const a = shopHit(x, y); if (a) this.act(a); }
     else if (this.t < COUNT_UP) this.t = COUNT_UP;
-    else if (using.touch && !this.last && within(RESULT_TILES.leave, x, y)) this.leave('Tap');
+    else if (using.touch && within(RESULT_TILES.leave, x, y)) this.leave('Tap');
     else if (!using.touch || within(RESULT_TILES.on, x, y)) this.leaveResults();
   }
 
   private leaveResults() {
-    if (this.last) return this.quit();
+    if (this.last && !this.finale) return this.quit();
     this.play('menu-confirm');
+    if (this.last) { this.ending = this.finale!.open(); return; }
     this.openShop(0);
   }
 
@@ -240,6 +254,7 @@ export class AfterLevel {
   }
 
   draw(g: CanvasRenderingContext2D, sprites: SpriteRenderer | null) {
+    if (this.ending) return this.ending.draw(g, sprites);
     const s = this.session, w = s.world, purse = this.customer.get(), { crew } = this;
     const wait = s.stranded ? `The host has left.\n${using.touch ? 'Tap' : 'Enter'}: title` : this.ready ? `Waiting for\nthe other pilot...\n${leaveWords(this.sure)}` : null;
     if (this.shop) {

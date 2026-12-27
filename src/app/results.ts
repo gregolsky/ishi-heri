@@ -94,12 +94,12 @@ function paintResults(g: CanvasRenderingContext2D, r: Results, t: number) {
   if (r.nextCode) {
     drawText(g, r.nextCode, W / 2, 426, 5, STONE);
     drawText(g, 'Remember this word to come back.', W / 2, using.touch ? 507 : 472, 2, PLAIN);
-  } else drawText(g, 'The end! Thanks for flying.', W / 2, 440, 3, GOLD);
+  } else { drawText(g, 'The last one!', W / 2, 432, 3, GOLD); drawText(g, 'Time to fly home.', W / 2, 466, 2, PLAIN); }
   if (using.touch) {
     if (t < COUNT_UP) return drawText(g, 'Tap: skip', W / 2, 480, 2, DIM);
     const { leave, on } = RESULT_TILES;
-    for (const [at, label] of r.nextCode ? [[leave, r.sure ? 'Really leave?' : 'Leave'], [on, 'Workshop']] as const : [[on, 'To the title']] as const) { plate(g, at); drawText(g, label, at.x + at.w / 2, at.y + 30, 3, PLAIN); }
+    for (const [at, label] of [[leave, r.sure ? 'Really leave?' : 'Leave'], [on, r.nextCode ? 'Workshop' : 'Fly home']] as const) { plate(g, at); drawText(g, label, at.x + at.w / 2, at.y + 30, 3, PLAIN); }
     return;
   }
-  drawText(g, t < COUNT_UP ? 'Any key: skip' : r.pair ? r.pair.foot : r.nextCode ? `Enter: to the workshop   ${r.sure ? 'Leave? Esc again' : 'Esc: leave'}` : 'Enter: back to the title', W / 2, 500, 2, DIM);
+  drawText(g, t < COUNT_UP ? 'Any key: skip' : r.pair ? r.pair.foot : `Enter: ${r.nextCode ? 'to the workshop' : 'fly home'}   ${r.sure ? 'Leave? Esc again' : 'Esc: leave'}`, W / 2, 500, 2, DIM);
 }

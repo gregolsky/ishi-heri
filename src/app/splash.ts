@@ -16,9 +16,9 @@ import { plate } from './using';
  * `place` decides where everything is, `Splash` draws it on a canvas of its own (index.html #turn).
  */
 
-/** 'poster': before a game; 'paused': in a game alone; 'going': in a game online, which upright does not stop. */
-export type Upright = 'poster' | 'paused' | 'going';
-export const uprightScreen = (portrait: boolean, menu: boolean, solo: boolean): Upright | null => !portrait ? null : menu ? 'poster' : solo ? 'paused' : 'going';
+/** 'poster': before a game; 'invite': the same for who follows a friend's link; 'paused': in a game alone; 'going': in a game online, which upright does not stop. */
+export type Upright = 'poster' | 'invite' | 'paused' | 'going';
+export const uprightScreen = (portrait: boolean, menu: boolean, solo: boolean, invited = false): Upright | null => !portrait ? null : menu ? (invited ? 'invite' : 'poster') : solo ? 'paused' : 'going';
 
 /** The page, in CSS px, with what a notch and bars take from it. */
 export interface Page { w: number; h: number; safe: { top: number; bottom: number } }
@@ -32,8 +32,9 @@ export interface Places {
 
 /** Narrowest and lowest canvas: every line fits the one, every part the other. */
 const LEAST = { w: 480, h: 800 }, TILE = { w: 432, h: 60, text: 'Tap for full screen' };
-const PITCH = ['Fly a stone-age taxi:', 'pick people up, land', 'softly, earn gold.'], FREE = 'Alone or with a friend. Free.';
-const HEAD: Record<Upright, string> = { poster: 'Ishi-heri', paused: 'Paused', going: 'The game goes on' };
+const PITCH = ['Fly a stone-age taxi:', 'pick people up, land', 'softly, earn gold.'], FREE = 'Alone or with a friend. Free.', INVITE = 'A friend invites you!';
+const poster = (kind: Upright) => kind === 'poster' || kind === 'invite';
+const HEAD: Record<Upright, string> = { poster: 'Ishi-heri', invite: 'Ishi-heri', paused: 'Paused', going: 'The game goes on' };
 /** The copter with its rotor, from its skids' middle; a person; a cloud over them; the pterodactyl with its bobbing. */
 const COPTER = { w: 240, h: 170 }, PERSON = { w: 48, h: 72 }, CLOUD = 60, BIRD = { w: 170, h: 120 };
 /** Where the passenger waits and the copter hovers. */
@@ -46,17 +47,18 @@ export function place(kind: Upright, page: Page, canFull: boolean): Places {
   const top = Math.max(16, page.safe.top * z + 8), bottom = h - Math.max(16, page.safe.bottom * z + 8);
   const device = Math.min(page.w, page.h) >= 600 ? 'tablet' : 'phone', lines: Record<string, Line> = {};
   // from the bottom up
-  let y = kind === 'poster' ? bottom : Math.round((h + 360) / 2);
+  let y = poster(kind) ? bottom : Math.round((h + 360) / 2);
   const line = (name: string, text: string, px: number, gap: number) => { y -= textHeight(px); lines[name] = { text, px, y }; y -= gap; };
   const tile = canFull ? { x: Math.round((w - TILE.w) / 2), y: y - TILE.h, w: TILE.w, h: TILE.h } : null;
-  if (tile) y -= TILE.h + (kind === 'poster' ? 16 : 28);
-  if (kind === 'poster') line('call', `Turn your ${device} to play`, 3, 10);
+  if (tile) y -= TILE.h + (poster(kind) ? 16 : 28);
+  if (poster(kind)) line('call', `Turn your ${device} to play`, 3, 10);
   else { line('call2', 'to carry on', 3, 9); line('call', `Turn your ${device}`, 3, 10); }
   const phone = { x: w / 2 - 56, y: y - 92, w: 112, h: 92 };
-  y -= 92 + (kind === 'poster' ? 12 : 28);
-  if (kind !== 'poster') { line('head', HEAD[kind], kind === 'paused' ? 8 : 4, 0); return { w, h, lines, phone, tile, scene: null }; }
-  line('free', FREE, 2, 14);
+  y -= 92 + (poster(kind) ? 12 : 28);
+  if (!poster(kind)) { line('head', HEAD[kind], kind === 'paused' ? 8 : 4, 0); return { w, h, lines, phone, tile, scene: null }; }
+  if (kind === 'poster') line('free', FREE, 2, 14);
   for (let i = PITCH.length; i-- > 0;) line(`pitch${i}`, PITCH[i]!, 3, i ? 9 : 20);
+  if (kind === 'invite') line('invite', INVITE, 3, 20);
   lines.head = { text: HEAD.poster, px: 8, y: top + 8 };
   lines.sub = { text: 'Flying Taxi!', px: 5, y: top + 78 };
   const under = top + 78 + textHeight(5) + 10, dark = y, floor = Math.round(dark - clamp((dark - under) * 0.3, 60, 150));
@@ -72,8 +74,8 @@ export function place(kind: Upright, page: Page, canFull: boolean): Places {
 export const lineRect = (l: Line, w: number): Rect => ({ x: (w - textWidth(l.text, l.px)) / 2, y: l.y, w: textWidth(l.text, l.px), h: textHeight(l.px) });
 
 /** For a screen reader. */
-export const uprightSay = (kind: Upright, { lines }: Places) => kind === 'poster'
-  ? `${HEAD.poster}, ${lines.sub!.text} ${PITCH.join(' ')} ${FREE} ${lines.call!.text}.` : `${HEAD[kind]}. ${lines.call!.text} ${lines.call2!.text}.`;
+export const uprightSay = (kind: Upright, { lines }: Places) => poster(kind)
+  ? `${HEAD.poster}, ${lines.sub!.text} ${kind === 'invite' ? `${INVITE} ` : ''}${PITCH.join(' ')} ${kind === 'invite' ? '' : `${FREE} `}${lines.call!.text}.` : `${HEAD[kind]}. ${lines.call!.text} ${lines.call2!.text}.`;
 
 /** How far the phone is turned after `t` s: from 0, upright, to 1, on its side, and back. */
 export function turned(t: number) {
@@ -125,7 +127,7 @@ export class Splash {
   draw(kind: Upright, now: number) {
     const w = this.box.clientWidth, h = this.box.clientHeight, full = document.fullscreenEnabled && !document.fullscreenElement, laid = `${kind} ${w} ${h} ${full}`;
     if (laid !== this.laid || !this.at) { this.laid = laid; this.lay(kind, w, h, full); }
-    const at = this.at!, still = this.still.matches, scene = kind === 'poster' ? this.renderer : null, dt = Math.min(0.1, (now - this.last) / 1000);
+    const at = this.at!, still = this.still.matches, scene = poster(kind) ? this.renderer : null, dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     if (scene) this.seen = still ? 1 : Math.min(1, this.seen + dt * 3);
     const drawn = `${laid} ${!!scene}`;
@@ -145,7 +147,7 @@ export class Splash {
       dark.addColorStop(0, 'rgba(17, 13, 24, 0)'); dark.addColorStop(1, 'rgba(17, 13, 24, 0.92)');
       g.fillStyle = dark; g.fillRect(0, at.scene.dark - 24, at.w, at.h);
     }
-    for (const [name, l] of Object.entries(at.lines)) drawKept(g, l.text, at.w / 2, l.y, l.px, name === 'head' ? STONE : name === 'sub' ? WOOD : name.startsWith('call') ? GOLD : name === 'free' ? DIM : PLAIN);
+    for (const [name, l] of Object.entries(at.lines)) drawKept(g, l.text, at.w / 2, l.y, l.px, name === 'head' ? STONE : name === 'sub' ? WOOD : name.startsWith('call') || name === 'invite' ? GOLD : name === 'free' ? DIM : PLAIN);
     drawPhone(g, at.phone, still ? STILL : turned(now / 1000));
     if (at.tile) { plate(g, at.tile); drawKept(g, TILE.text, at.w / 2, at.tile.y + (TILE.h - textHeight(3)) / 2, 3, PLAIN); }
   }

@@ -12,7 +12,8 @@ import { drawGlyph } from './glyphs';
 import { pilotSprite } from './look';
 import { PAD_ACTIONS, type Setup } from './gamepad';
 import { plate, using } from './using';
-import { BACK, CONTROLS, CONTROLS_TOUCH, CREDIT_LINES, EITHER_SIDE, goesBack, itemLabels, itemRects, LAYOUT, padLines, PILOT_NAMES, PILOTS, pilotX, type Screen } from './menu';
+import { drawPixels } from './pixelArt';
+import { BACK, CONTROLS, CONTROLS_TOUCH, copterWord, CREDIT_LINES, EITHER_SIDE, goesBack, itemLabels, itemRects, itemSubs, LAYOUT, leads, levelLine, padLines, PILOT_NAMES, PILOTS, pilotX, SHARED, START_HEAD, SWAP, swaps, type Copters, type Screen } from './menu';
 import { MARKS } from './pilotMarks';
 import type { Rect } from '../core/geom';
 import { caps, stoneKey } from './seats';
@@ -79,14 +80,17 @@ export function titleFlight(t: number, period = 14) {
 export const hop = (t: number) => Math.round(Math.abs(Math.sin(t * 5)) * 10);
 
 /** The board under each screen's texts: [top, bottom, width]. Solid, so that nothing of the level behind runs into a word; the level shows all around it. */
-const BOARDS: Record<Screen['s'], [number, number, number]> = { title: [214, 484, 580], course: [200, 482, 580], race: [200, 408, 580], pair: [146, 486, 952], pilot: [146, 442, 740], host: [156, 480, 580], join: [156, 380, 580], code: [156, 380, 580], controls: [156, 489, 936], sound: [156, 489, 936], pad: [156, 476, 780] };
+const BOARDS: Record<Screen['s'], [number, number, number]> = { title: [214, 484, 580], online: [156, 392, 640], start: [156, 392, 640], course: [200, 482, 580], race: [200, 456, 580], pair: [146, 486, 952], pilot: [146, 442, 740], host: [156, 480, 580], join: [156, 380, 580], code: [156, 380, 580], controls: [156, 489, 936], sound: [156, 489, 936], pad: [156, 476, 780] };
 /** Wider under tiles for a finger. */
-const WIDE: Partial<Record<Screen['s'], number>> = { title: 760, race: 760, course: 936 };
+const WIDE: Partial<Record<Screen['s'], number>> = { title: 760, online: 760, start: 760, host: 716, race: 760, course: 936 };
 /** All boards of a screen: the title's, its own (wider for a long message), and the hint row's. */
-export function boards(sc: Screen, message: string, hint: string): Rect[] {
-  const [top, bottom, narrow] = BOARDS[sc.s], least = using.touch ? Math.max(narrow, WIDE[sc.s] ?? 0) : narrow, mid = (w: number, y: number, h: number): Rect => ({ x: W / 2 - w / 2, y, w, h });
+export function boards(sc: Screen, message: string, hint: string, copters: Copters = []): Rect[] {
+  const [top, low, narrow] = BOARDS[sc.s], bottom = swaps(sc, copters) ? 486 : sc.s === 'start' || sc.s === 'online' ? Math.max(...itemRects(sc).map(r => r.y + r.h)) + (message ? 40 : 16) : low, least = using.touch ? Math.max(narrow, WIDE[sc.s] ?? 0) : narrow, mid = (w: number, y: number, h: number): Rect => ({ x: W / 2 - w / 2, y, w, h });
   return [mid(380, 20, 124), mid(Math.max(least, textWidth(message, 2) + 48), top, bottom - top), mid(Math.min(952, textWidth(hint, 2) + 40), 490, 34)];
 }
+/** The mark of who has flown the whole game: the golden copter, beside the game's name. */
+const PRIZE: Rect = { x: 690, y: 34, w: 250, h: 96 };
+const COPTER = ['.yyyyyYyyyyy.', '......k......', '......k......', 'r....kkkkk...', 'rrkkkkYyyyk..', 'r....yyyyyyk.', '.....kyyyyk..', '....k.k..k.k.', '....kkkkkkk..'];
 function board(g: CanvasRenderingContext2D, r: Rect) {
   g.fillStyle = '#241a1c'; g.fillRect(r.x, r.y, r.w, r.h);
   g.fillStyle = '#3a2c34'; g.fillRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
@@ -95,6 +99,8 @@ function board(g: CanvasRenderingContext2D, r: Rect) {
 
 /** The code box and its button; index.html lays the real ones over them. */
 export const CODE_BOX = { x: 289, y: 259, w: 250, h: 44, bx: 551, bw: 120, pad: 12 } as const;
+/** The row of the link to copy by hand, on the host screen (index.html #link). */
+export const linkY = () => using.touch ? 440 : 404;
 /** What is typed in the code box, the part of it that is marked (or where the cursor stands), and whether the keys go there. */
 export interface Typed { text: string; from: number; to: number; on: boolean }
 
@@ -117,32 +123,47 @@ export class TitleScene {
   /** The level's biome backdrop (the scenic level is winter), before the fallback sky. */
   private backdrop = new Backdrop();
 
-  useSprites(s: SpriteSet) { this.set = s; this.renderer = new SpriteRenderer(s); }
+  /** The golden copters of the pilots here. */
+  copters: Copters = [];
 
-  /** `note`: a line in the hint row (the level a code chose), on the title screen, or the best time on a course; `trouble`: why the co-op room cannot be reached; `held`: the keys down now, for two to try theirs. */
+  useSprites(s: SpriteSet) { this.set = s; this.renderer = new SpriteRenderer(s); this.renderer.thoughts = false; }
+
+  /** `note`: a line in the hint row, on the title screen, or the best time on a course; `trouble`: why the co-op room cannot be reached; `held`: the keys down now, for two to try theirs. */
   draw(g: CanvasRenderingContext2D, sc: Screen, t: number, dt: number, note = '', trouble = '', held: ReadonlySet<string> = new Set(), typed: Typed = { text: '', from: 0, to: 0, on: false }) {
     g.imageSmoothingEnabled = false;
     const lv = this.world.level, view: View = { x: panX(t, lv.width - W), y: Math.max(0, lv.height - H), w: W, h: H };
     this.world.t = t;
-    const low = hintOf(sc, note), message = (sc.s !== 'title' && 'error' in sc && sc.error) || (sc.s === 'host' || sc.s === 'join' ? trouble : ''), all = boards(sc, message, low);
-    this.layers(g, lv, view, t, dt, () => this.actors(g, sc, view, t, dt, all));
+    const low = hintOf(sc, note, this.copters), message = ('error' in sc && sc.error) || (sc.s === 'host' || sc.s === 'join' ? trouble : ''), won = this.copters.some(c => c !== null), all = [...boards(sc, message, low, this.copters), ...(won ? [PRIZE] : [])];
+    this.layers(g, lv, view, t, dt, () => this.actors(g, sc, view, t, dt));
     for (const r of all) board(g, r);
+    if (won) this.prize(g);
     drawText(g, low, W / 2, 500, 2, sc.s === 'title' && note ? GOLD : DIM);
     drawText(g, 'Ishi-heri', W / 2, 34, 6, STONE);
     drawText(g, 'Flying Taxi!', W / 2, 92, 4, WOOD);
     if (goesBack(sc)) { plate(g, BACK); drawText(g, 'Back', BACK.x + BACK.w / 2, BACK.y + 32, 3, PLAIN); }
     switch (sc.s) {
       case 'title': this.items(g, sc, sc.cursor, t); break;
+      case 'online': case 'start':
+        drawText(g, sc.s === 'online' ? 'Online co-op' : START_HEAD[sc.mode], W / 2, 172, 3, GOLD);
+        this.items(g, sc, sc.cursor, t);
+        if ('error' in sc && sc.error) drawText(g, sc.error, W / 2, all[1]!.y + all[1]!.h - 28, 2, ERROR);
+        break;
       case 'course': case 'race':
         drawText(g, sc.s === 'race' ? RACES[sc.course]!.name : 'Choose a course', W / 2, 216, 3, STONE);
         this.items(g, sc, sc.cursor, t);
-        if (sc.s === 'race' && sc.error) drawText(g, sc.error, W / 2, 382, 2, ERROR); else if (note) drawText(g, note, W / 2, sc.s === 'race' ? 382 : 454, 2, GOLD);
+        if (sc.s === 'race' && sc.error) drawText(g, sc.error, W / 2, 428, 2, ERROR); else if (note) drawText(g, note, W / 2, sc.s === 'race' ? 428 : 454, 2, GOLD);
         break;
       case 'pair': this.pair(g, sc, t, held); break;
-      case 'pilot': this.pilots(g, sc.cursor, sc.mode, t); break;
-      case 'host': this.host(g, sc, t); if (trouble) drawText(g, trouble, W / 2, 368, 2, ERROR); break;
-      case 'join': this.codeBox(g, 'Join a friend', 'Type or paste the room code', sc.error ?? (trouble || null), 'Join', typed, sc.connecting && `Connecting to ${sc.connecting}...`); break;
-      case 'code': this.codeBox(g, 'Enter code', 'Type a level word', sc.error, 'Go', typed); break;
+      case 'pilot':
+        this.pilots(g, sc, t);
+        if (swaps(sc, this.copters)) { const gold = this.copters[0]!; plate(g, SWAP); drawText(g, copterWord(gold), SWAP.x + SWAP.w / 2, SWAP.y + 17, 3, gold ? GOLD : WOOD); }
+        break;
+      case 'host': this.host(g, sc, t, trouble); break;
+      case 'join':
+        if (sc.invited) this.guest(g, sc.invited, sc.error ?? trouble, t);
+        else this.codeBox(g, 'Room code', 'Type or paste the code your friend gives you', sc.error ?? (trouble || null), 'Join', typed, sc.connecting && `Connecting to ${sc.connecting}...`);
+        break;
+      case 'code': this.codeBox(g, 'Level word', 'Type the word a cleared level gave you', sc.error, 'Go', typed); break;
       case 'controls': this.controls(g, sc, sc.cursor, t); break;
       case 'sound':
         drawText(g, note, W / 2, 178, 4, GOLD);
@@ -151,6 +172,11 @@ export class TitleScene {
         break;
       case 'pad': this.pad(g, sc.setup); break;
     }
+  }
+
+  private prize(g: CanvasRenderingContext2D) {
+    drawPixels(g, COPTER, PRIZE.x + 101, PRIZE.y + 18, 4);
+    drawText(g, 'Caldera cleared', PRIZE.x + PRIZE.w / 2, PRIZE.y + 70, 2, GOLD);
   }
 
   /** The level behind the words, with `actors` drawn at their depth in it. */
@@ -181,36 +207,37 @@ export class TitleScene {
   }
 
   /** The level's fares breathing at their caves, and the title copter flying across the screen over them. */
-  private actors(g: CanvasRenderingContext2D, sc: Screen, view: View, t: number, dt: number, over: readonly Rect[]) {
+  private actors(g: CanvasRenderingContext2D, sc: Screen, view: View, t: number, dt: number) {
     if (!this.renderer) return;
     const c = this.world.copters[0]!, f = titleFlight(t);
     c.pilot = sc.s === 'pilot' ? PILOTS[sc.cursor]! : sc.s === 'pair' ? PILOTS[sc.at[0]]! : 'pilot' in sc ? sc.pilot : PILOTS[0]!;
     Object.assign(c, f, { x: view.x + f.x, y: view.y + f.y, ground: false });
-    // who is off the screen or behind a board has no cloud to stick out from under it
-    const seen = (p: Passenger) => { const x = p.x - view.x, y = p.y - view.y; return x > 30 && x < W - 30 && !over.some(r => x + 30 > r.x && x - 30 < r.x + r.w && y - 40 > r.y && y - 40 < r.y + r.h); };
-    this.world.passengers = this.waiting.filter(seen);
+    this.world.passengers = this.waiting;
+    this.renderer.gold = new Set(this.copters[0] ? [0] : []);
     this.renderer.update(this.world, [], dt);
-    this.renderer.draw(g, this.world, view, over);
+    this.renderer.draw(g, this.world, view);
   }
 
-  /** Text items with a highlight bar and a flint cursor on the chosen one. */
+  /** Text items with a highlight bar and a flint cursor on the chosen one; the usual choice of a screen on a plate. */
   private items(g: CanvasRenderingContext2D, sc: Screen, cursor: number, t: number) {
-    const labels = itemLabels(sc);
+    const labels = itemLabels(sc), subs = itemSubs(sc), lead = leads(sc);
     itemRects(sc).forEach((r, i) => {
-      if (using.touch) { if (r.w) { const px = textWidth(labels[i]!, LAYOUT.px) > r.w - 24 ? 2 : LAYOUT.px; plate(g, r); drawText(g, labels[i]!, r.x + r.w / 2, r.y + (r.h - textHeight(px)) / 2, px, PLAIN); } return; }
-      const on = i === cursor, y = r.y + LAYOUT.pad;
-      if (on) {
-        g.fillStyle = 'rgba(20, 12, 28, 0.55)'; g.fillRect(r.x - 40, r.y, r.w + 80, r.h);
-        const bob = Math.round(Math.sin(t * 6) * 1.5) * 2;
-        drawText(g, '>', r.x - 22 + bob, y, LAYOUT.px, STONE, 'left');
-      }
-      drawText(g, labels[i]!, r.x + r.w / 2, y, LAYOUT.px, on ? GOLD : PLAIN);
+      if (!r.w) return;
+      const on = i === cursor, first = lead && i === 0, plated = using.touch || first, sub = subs[i], mid = r.x + r.w / 2;
+      const big = first && textWidth(labels[i]!, 4) <= r.w - 24 ? 4 : LAYOUT.px, px = using.touch && textWidth(labels[i]!, big) > r.w - 24 ? 2 : big;
+      const y = plated ? r.y + (r.h - textHeight(px) - (sub ? 26 : 0)) / 2 : r.y + LAYOUT.pad;
+      if (plated) plate(g, r, first && (on || using.touch));
+      else if (on) { g.fillStyle = 'rgba(20, 12, 28, 0.55)'; g.fillRect(r.x - 40, r.y, r.w + 80, r.h); }
+      if (on && !using.touch) drawText(g, '>', r.x - 22 + Math.round(Math.sin(t * 6) * 1.5) * 2, y, LAYOUT.px, STONE, 'left');
+      drawText(g, labels[i]!, mid, y, px, on && !using.touch ? GOLD : PLAIN);
+      if (sub) drawText(g, sub, mid, y + textHeight(px) + 12, 2, plated ? PLAIN : DIM);
     });
   }
 
-  private pilots(g: CanvasRenderingContext2D, cursor: number, mode: string, t: number) {
-    drawText(g, mode === 'solo' ? 'Choose your pilot' : `Choose your pilot (${mode === 'host' ? 'host' : 'join'})`, W / 2, 150, 3, PLAIN);
-    this.lineUp(g, i => i === cursor, t);
+  private pilots(g: CanvasRenderingContext2D, sc: Extract<Screen, { s: 'pilot' }>, t: number) {
+    drawText(g, sc.mode === 'solo' ? 'Choose your pilot' : `${sc.mode === 'host' ? 'Invite' : 'Join'} a friend: choose your pilot`, W / 2, 156, 3, PLAIN);
+    if (sc.level !== undefined) drawText(g, levelLine(sc.level), W / 2, 184, 2, GOLD);
+    this.lineUp(g, i => i === sc.cursor, t);
   }
 
   /** The four pilots; those `on` hop. */
@@ -233,14 +260,15 @@ export class TitleScene {
 
   /** Two choose at once: a numbered flag over each one's pilot, and their keys, lit while the computer sees them held. */
   private pair(g: CanvasRenderingContext2D, sc: Extract<Screen, { s: 'pair' }>, t: number, held: ReadonlySet<string>) {
-    drawText(g, sc.trying ? 'Try your keys together' : 'Choose your pilots', W / 2, 150, 3, PLAIN);
+    drawText(g, sc.trying ? 'Try your keys together' : 'Choose your pilots', W / 2, 156, 3, PLAIN);
+    if (sc.level !== undefined) drawText(g, levelLine(sc.level), W / 2, 184, 2, GOLD);
     this.lineUp(g, i => sc.at.some((p, k) => p === i && !sc.ready[k]), t);
     sc.seats.forEach((sets, k) => {
       const mark = MARKS[k]!, x = pilotX(sc.at[k]!) - 58, keys = caps(sets), left = k ? 490 : 14, stone = stoneKey(sets);
       g.fillStyle = '#241a1c'; g.fillRect(x - 2, 208, 28, 28);
       g.fillStyle = mark.cloth; g.fillRect(x, 210, 24, 24);
       drawText(g, String(k + 1), x + 12, 215, 2, PLAIN);
-      drawText(g, `${k + 1} ${PILOT_NAMES[sc.at[k]!]}: ${sc.ready[k] ? 'ready' : `${stone} ${sc.trying ? 'to fly' : 'when ready'}`}`, left, 428, 2, sc.ready[k] ? GOLD : PLAIN, 'left');
+      drawText(g, `${k + 1} ${PILOT_NAMES[sc.at[k]!]}${this.copters[k] == null ? '' : this.copters[k] ? ', golden' : ', wooden'}: ${sc.ready[k] ? 'ready' : `${stone} ${sc.trying ? 'to fly' : 'when ready'}`}`, left, 428, 2, sc.ready[k] ? GOLD : PLAIN, 'left');
       let at = left;
       for (const c of keys) {
         const w = textWidth(c.label, 2) + 12, lit = c.codes.some(code => held.has(code));
@@ -252,14 +280,25 @@ export class TitleScene {
     });
   }
 
-  private host(g: CanvasRenderingContext2D, sc: Extract<Screen, { s: 'host' }>, t: number) {
-    drawText(g, 'Room code', W / 2, 170, 3, PLAIN);
-    g.fillStyle = 'rgba(20, 12, 28, 0.55)';
-    const cw = textWidth(sc.code, 9);
-    g.fillRect(W / 2 - cw / 2 - 24, 206, cw + 48, textHeight(9) + 32);
-    drawText(g, sc.code, W / 2, 222, 9, STONE);
-    drawText(g, 'Waiting for player 2' + '...'.slice(0, Math.floor(t * 2) % 4), W / 2 - textWidth('Waiting for player 2', 3) / 2, 320, 3, DIM, 'left');
-    this.items(g, sc, 0, t);
+  private bigCode(g: CanvasRenderingContext2D, code: string) {
+    const w = textWidth(code, 9);
+    drawText(g, 'Room code', W / 2, 168, 3, GOLD);
+    g.fillStyle = 'rgba(20, 12, 28, 0.55)'; g.fillRect(W / 2 - w / 2 - 24, 196, w + 48, textHeight(9) + 24);
+    drawText(g, code, W / 2, 208, 9, STONE);
+  }
+
+  private host(g: CanvasRenderingContext2D, sc: Extract<Screen, { s: 'host' }>, t: number, trouble: string) {
+    this.bigCode(g, sc.code);
+    drawText(g, 'The game starts when your friend is in', W / 2, 296, 2, PLAIN);
+    this.items(g, sc, sc.cursor, t);
+    drawText(g, trouble || (sc.shared ? SHARED[sc.shared] : 'Or tell them the code'), W / 2, linkY() - 21, 2, trouble ? ERROR : sc.shared ? GOLD : DIM); // a refused link is under it (index.html #link)
+  }
+
+  /** A guest whose link names the room: nothing to type. */
+  private guest(g: CanvasRenderingContext2D, code: string, error: string, t: number) {
+    this.bigCode(g, code);
+    const wait = 'Looking for your friend';
+    if (error) drawText(g, error, W / 2, 318, 2, ERROR); else drawText(g, wait + '...'.slice(0, Math.floor(t * 2) % 4), W / 2 - textWidth(wait, 3) / 2, 316, 3, PLAIN, 'left');
   }
 
   /** The code box and its button, with what is typed (the real ones, main.ts shows them on these screens, are clear). */
@@ -269,7 +308,7 @@ export class TitleScene {
     const B = CODE_BOX, ty = B.y + 8, at = (n: number) => B.x + B.pad + n * 24;
     for (const [x, w] of [[B.x, B.w], [B.bx, B.bw]] as const) { g.fillStyle = '#d8c8a8'; g.fillRect(x, B.y, w, B.h); g.fillStyle = '#241a1c'; g.fillRect(x + 4, B.y + 4, w - 8, B.h - 8); }
     if (typed.on) { g.fillStyle = typed.to > typed.from ? '#8a5a30' : '#ffe890'; g.fillRect(at(typed.from) - 4, ty - 2, typed.to > typed.from ? (typed.to - typed.from) * 24 + 4 : 3, 32); }
-    drawText(g, typed.text || 'Code', at(0), ty, 4, typed.text ? PLAIN : { ...DIM, fill: '#7a6a78' }, 'left');
+    if (typed.text) drawText(g, typed.text, at(0), ty, 4, PLAIN, 'left'); else drawText(g, heading, at(0), ty + 4, 3, { ...DIM, fill: '#7a6a78' }, 'left');
     drawText(g, verb, B.bx + B.bw / 2, ty, 4, PLAIN);
     if (error || busy) drawText(g, error || busy, W / 2, 352, 2, error ? ERROR : PLAIN);
   }
@@ -309,18 +348,19 @@ export const WAKE = `${CHOOSE} · Gamepad: press a button`;
 export const PAD_READY = 'Gamepad: d-pad or stick flies · A: stone, choose · B: gear · Start: menu';
 /** The same with touch. */
 export const TOUCH_HINT: Record<Screen['s'], string> = {
-  title: 'Tap to choose', course: 'Tap to choose', race: 'Tap to choose', pilot: 'Tap a pilot to fly', pair: 'This needs two keyboards or gamepads', host: 'Tell your friend the code',
+  title: 'Tap to choose', online: 'Tap to choose', start: 'Tap to choose', course: 'Tap to choose', race: 'Tap to choose', pilot: 'Tap a pilot to fly', pair: 'This needs two keyboards or gamepads', host: 'Send the link, or tell your friend the code',
   join: 'Type the code, then tap Join', code: 'Type the word, then tap Go', controls: 'The buttons show in flight', sound: 'Tap to change', pad: 'The gamepad answers here',
 };
 /** The row at the bottom: the keys, or on the title screen a `note`. */
-export function hintOf(sc: Screen, note = ''): string {
+export function hintOf(sc: Screen, note = '', copters: Copters = []): string {
+  if (sc.s === 'join' && sc.invited) return using.touch ? 'Hold on, or tap Back' : 'Esc: back';
+  if (using.touch && swaps(sc, copters)) return 'Tap a pilot to fly · Tap the button for the other copter';
   if (using.touch) return (sc.s === 'title' && note) || TOUCH_HINT[sc.s];
   switch (sc.s) {
     case 'title': return note || WAKE;
-    case 'course': case 'race': return `${CHOOSE} · Esc: back`;
-    case 'pilot': return 'Left/Right: choose · Enter: fly · Esc: back';
-    case 'pair': return sc.trying ? 'Hold pedal and lean, both, then your stone. Dark keys are lost: use a gamepad' : 'Left/Right: choose · Esc: back · Gamepad: press a button for pilot 2';
-    case 'host': return 'Enter: start alone · Esc: back';
+    case 'online': case 'start': case 'course': case 'race': case 'host': return `${CHOOSE} · Esc: back`;
+    case 'pilot': return `Left/Right: choose · ${swaps(sc, copters) ? 'Up/Down: copter · ' : ''}Enter: fly · Esc: back`;
+    case 'pair': return sc.trying ? 'Hold pedal and lean, both, then your stone. Dark keys are lost: use a gamepad' : copters.some(c => c !== null) ? 'Left/Right: choose · Up/Down: golden or wooden copter · Esc: back' : 'Left/Right: choose · Esc: back · Gamepad: press a button for pilot 2';
     case 'join': return 'Enter: join · Esc: back';
     case 'code': return 'Enter: go · Esc: back';
     case 'controls': return `${EITHER_SIDE} · M: sound on or off · Esc: back`;

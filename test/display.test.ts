@@ -4,7 +4,7 @@ import { begin } from '../src/app/gamepad';
 import { DOT, mapScale, minimap, stationsOf } from '../src/app/minimap';
 import { hintBox } from '../src/app/cards';
 import { REST_HINT, REST_TREE_HINT } from '../src/app/hints';
-import { NEEDS_HTTPS, type Screen } from '../src/app/menu';
+import { LOOKS_LIKE_ROOM, NEEDS_HTTPS, type Screen } from '../src/app/menu';
 import { inkCells, textWidth } from '../src/app/pixelFont';
 import { raceLine } from '../src/app/raceHud';
 import { toRoman } from '../src/app/roman';
@@ -162,15 +162,15 @@ describe('the menu over the living level', () => {
   afterEach(() => vi.unstubAllGlobals());
   const LONG = 'The other player is there, but the networks do not let you connect.', seats = seatsFor([]);
   const SCREENS: [string, Screen, string][] = [
-    ['title', { s: 'title', cursor: 1 }, ''], ['title, a pad', { s: 'title', cursor: 0 }, PAD_READY], ['title, no https', { s: 'title', cursor: 2, error: NEEDS_HTTPS }, NEEDS_HTTPS], ['controls', { s: 'controls', cursor: 0 }, ''], ['sound', { s: 'sound', cursor: 1 }, 'Sound: 10   Music: 10'], ['course', { s: 'course', cursor: 1 }, 'No time here yet'],
-    ['race', { s: 'race', course: 0, cursor: 2, error: NEEDS_HTTPS }, ''], ['race time', { s: 'race', course: 0, cursor: 0 }, 'Your best: 12:59.99'], ['pilot', { s: 'pilot', mode: 'host', cursor: 3 }, ''], ['pair', { s: 'pair', seats, at: [0, 3], ready: [false, true], trying: true }, ''],
-    ['host', { s: 'host', pilot: 'hero-b', code: 'WMWMWM' }, ''], ['join', { s: 'join', pilot: 'hero-b', error: null }, ''], ['joining', { s: 'join', pilot: 'hero-b', error: null, connecting: 'WMWMWM' }, ''], ['code', { s: 'code', error: "That's not a word." }, ''], ['pad', { s: 'pad', setup: begin() }, ''],
+    ['title', { s: 'title', cursor: 1 }, ''], ['title, a pad', { s: 'title', cursor: 0 }, PAD_READY], ['online', { s: 'online', cursor: 1 }, ''], ['online, no https', { s: 'online', cursor: 0, error: NEEDS_HTTPS }, ''], ['start', { s: 'start', mode: 'pair', cursor: 1, reached: 21 }, ''], ['start, new', { s: 'start', mode: 'solo', cursor: 0, reached: 0 }, ''], ['controls', { s: 'controls', cursor: 0 }, ''], ['sound', { s: 'sound', cursor: 1 }, 'Sound: 10   Music: 10'], ['course', { s: 'course', cursor: 1 }, 'No time here yet'],
+    ['race', { s: 'race', course: 0, cursor: 2, error: NEEDS_HTTPS }, ''], ['race time', { s: 'race', course: 0, cursor: 0 }, 'Your best: 12:59.99'], ['pilot', { s: 'pilot', mode: 'host', cursor: 3, level: 34 }, ''], ['pair', { s: 'pair', seats, at: [0, 3], ready: [false, true], trying: true }, ''],
+    ['host', { s: 'host', pilot: 'hero-b', code: 'WMWMWM', cursor: 0 }, ''], ['host, refused', { s: 'host', pilot: 'hero-b', code: 'WMWMWM', cursor: 1, shared: 'refused' }, ''], ['invited', { s: 'join', pilot: 'hero-b', error: null, invited: 'WMWMWM', connecting: 'WMWMWM' }, ''], ['join', { s: 'join', pilot: 'hero-b', error: null }, ''], ['joining', { s: 'join', pilot: 'hero-b', error: null, connecting: 'WMWMWM' }, ''], ['code', { s: 'code', mode: 'solo', error: LOOKS_LIKE_ROOM }, ''], ['pad', { s: 'pad', setup: begin() }, ''],
   ];
   it.each(SCREENS)('%s: every word lies on a solid board, drawn after the level', (_n, sc, note) => {
     vi.stubGlobal('Image', class { decode() { return new Promise(() => {}); } }); vi.stubGlobal('document', { createElement: () => ({ getContext: () => g }) });
     const rects: { x: number; y: number; w: number; h: number; c: string }[] = [], own: Record<string, unknown> = { fillStyle: '' };
     const g: object = new Proxy(own, { get: (_, k) => k === 'fillRect' ? (x: number, y: number, w: number, h: number) => rects.push({ x, y, w, h, c: String(own.fillStyle) }) : k in own ? own[k as string] : () => {}, set: (_, k, v) => { own[k as string] = v; return true; } });
-    const trouble = sc.s === 'host' || sc.s === 'join' ? LONG : '', message = (sc.s !== 'title' && 'error' in sc && sc.error) || trouble, all = boards(sc, message, hintOf(sc, note));
+    const trouble = sc.s === 'host' || sc.s === 'join' ? LONG : '', message = ('error' in sc && sc.error) || trouble, all = boards(sc, message, hintOf(sc, note));
     new TitleScene(LEVELS[7]!, T).draw(g as CanvasRenderingContext2D, sc, 3, 1 / 60, note, trouble, new Set(), { text: 'WMWMWMWMW', from: 9, to: 9, on: true });
     const first = rects.findIndex(r => r.x === all[0]!.x && r.y === all[0]!.y && r.w === all[0]!.w);
     expect(first).toBeGreaterThan(-1);

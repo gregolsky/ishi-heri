@@ -10,15 +10,16 @@ describe('the upright screen', () => {
     expect(uprightScreen(true, true, true)).toBe('poster');
     expect(uprightScreen(true, false, true)).toBe('paused');
     expect(uprightScreen(true, false, false)).toBe('going');
+    expect(uprightScreen(true, true, true, true)).toBe('invite'); expect(uprightScreen(true, false, false, true)).toBe('going');
     for (const menu of [true, false]) for (const solo of [true, false]) expect(uprightScreen(false, menu, solo)).toBeNull();
   });
   it.each(PAGES)('%s: everything on the page, inside the safe area, apart and large enough', (_, p) => {
-    for (const kind of ['poster', 'paused', 'going'] as const) for (const full of [true, false]) {
+    for (const kind of ['poster', 'invite', 'paused', 'going'] as const) for (const full of [true, false]) {
       const at = place(kind, p, full), z = p.w / at.w;
       const all: [string, Rect][] = [...Object.entries(at.lines).map(([k, l]) => [k, lineRect(l, at.w)] as [string, Rect]), ['phone', at.phone]];
       if (at.tile) all.push(['tile', at.tile]);
       if (at.scene) { all.push(['waiting', at.scene.waiting], ['copter', at.scene.copter]); if (at.scene.ptero) all.push(['ptero', at.scene.ptero]); }
-      expect(!!at.tile).toBe(full); expect(!!at.scene).toBe(kind === 'poster');
+      expect(!!at.tile).toBe(full); expect(!!at.scene).toBe(kind === 'poster' || kind === 'invite');
       for (const [name, r] of all) {
         expect(r.x, name).toBeGreaterThanOrEqual(8); expect(r.x + r.w, name).toBeLessThanOrEqual(at.w - 8);
         expect(r.y * z, name).toBeGreaterThanOrEqual(p.safe.top); expect((r.y + r.h) * z, name).toBeLessThanOrEqual(p.h - p.safe.bottom);
@@ -33,8 +34,9 @@ describe('the upright screen', () => {
     expect(place('poster', page(360, 640), true).scene!.ptero).toBeNull();
   });
   it('says a tablet is a tablet, and the same aloud as in the picture', () => {
-    const say = (kind: 'poster' | 'paused' | 'going', p: Page) => uprightSay(kind, place(kind, p, true));
+    const say = (kind: 'poster' | 'invite' | 'paused' | 'going', p: Page) => uprightSay(kind, place(kind, p, true));
     expect(say('poster', page(412, 915))).toBe('Ishi-heri, Flying Taxi! Fly a stone-age taxi: pick people up, land softly, earn gold. Alone or with a friend. Free. Turn your phone to play.');
+    expect(say('invite', page(412, 915))).toMatch(/^Ishi-heri, Flying Taxi! A friend invites you! .*Turn your phone to play\.$/);
     expect(say('paused', page(768, 1024))).toBe('Paused. Turn your tablet to carry on.');
     expect(say('going', page(412, 915))).toBe('The game goes on. Turn your phone to carry on.');
   });

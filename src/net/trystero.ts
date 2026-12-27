@@ -1,4 +1,4 @@
-import { joinRoom } from 'trystero';
+import { joinRoom, setRelayConnectivity } from 'trystero';
 import type { Message } from './protocol';
 import { roomName } from './roomCode';
 import { Listeners, receive, type Transport } from './transport';
@@ -30,6 +30,22 @@ const WHY: Record<string, string | undefined> = {
 
 export const MAX_MESSAGE_BYTES = 64 * 1024;
 
+/** Seconds out of sight after which the lines to the relays are not trusted. */
+export const ASLEEP = 5;
+/**
+ * A phone suspends a page behind another app, and a line that died meanwhile can still look open. Trystero only calls again
+ * where the browser has noticed, so on the return we hang up and call all of them; it then says anew that the room is here.
+ * A friend already connected does not notice: the game itself does not go through the relays.
+ */
+const redial = () => { setRelayConnectivity('offline'); setRelayConnectivity('auto'); };
+/** Calls `f` whenever the page comes back after a while out of sight; returns how to stop that. */
+export function onReturn(f: () => void, doc: Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'> | undefined = globalThis.document, now = () => Date.now()): () => void {
+  let since = doc?.hidden ? now() : Infinity;
+  const turn = () => { const slept = now() - since; since = doc!.hidden ? now() : Infinity; if (!doc!.hidden && slept >= ASLEEP * 1000) f(); };
+  doc?.addEventListener('visibilitychange', turn);
+  return () => doc?.removeEventListener('visibilitychange', turn);
+}
+
 /**
  * WebRTC between the two browsers, found through Trystero's public signaling. No server of our own. The signaling servers
  * see that a room exists, but only a slow hash of its code (roomName); the code is also the password that encrypts the
@@ -39,6 +55,7 @@ export const MAX_MESSAGE_BYTES = 64 * 1024;
 export function trysteroTransport(roomCode: string, trouble: (why: string) => void = () => {}): Transport {
   const msgs = new Listeners<[Message, string, string]>();
   // The name takes a moment to work out; everything asked of the room before then waits for it, in order.
+  const awake = onReturn(redial);
   const joined = roomName(roomCode, APP_ID).then(name => {
     // trickleIce off: Trystero drops addresses that arrive while the other side still decrypts the offer, so they travel inside it
     const room = joinRoom({ appId: APP_ID, password: roomCode, maxUsers: 2, trickleIce: false, relayConfig: { urls: RELAYS } }, name), action = room.makeAction<Message>('m');
@@ -56,6 +73,6 @@ export function trysteroTransport(roomCode: string, trouble: (why: string) => vo
     onMessage: cb => msgs.add(cb),
     onPeerJoin: cb => inRoom(({ room }) => room.onPeerJoin(ctx => cb(ctx.peerId))),
     onPeerLeave: cb => inRoom(({ room }) => room.onPeerLeave(ctx => cb(ctx.peerId))),
-    leave: () => inRoom(({ room }) => room.leave()),
+    leave: () => { awake(); inRoom(({ room }) => room.leave()); },
   };
 }

@@ -200,10 +200,10 @@ describe('menus', () => {
   it('moving, choosing, going back and what cannot be done', () => {
     const say = (sc: typeof TITLE, a: Parameters<typeof step>[1], secure = true) => menuSound(sc, step(sc, a, () => 'ABCDEF', secure), a);
     expect(say(TITLE, 'down')).toBe('menu-move'); expect(say(TITLE, 'ok')).toBe('menu-confirm'); expect(say(TITLE, 'left')).toBeNull();
-    expect(say({ s: 'title', cursor: 2 }, 'ok', false)).toBe('shop-denied'); expect(say({ s: 'code', error: null }, 'back')).toBe('menu-move');
+    expect(say({ s: 'online', cursor: 0 }, 'ok', false)).toBe('shop-denied'); expect(say({ s: 'code', mode: 'solo', error: null }, 'back')).toBe('menu-move');
   });
   it('two pilots choosing: moving, being ready, starting', () => {
-    const pair = step({ s: 'title', cursor: 1 }, 'ok').screen, by = (sc: Screen, code: string) => menuSound(sc, step(sc, { by: code }), { by: code });
+    const pair = step({ s: 'start', mode: 'pair', cursor: 0, reached: 0 }, 'ok').screen, by = (sc: Screen, code: string) => menuSound(sc, step(sc, { by: code }), { by: code });
     expect(by(pair, 'KeyD')).toBe('menu-move'); expect(by(pair, 'Space')).toBe('menu-confirm'); expect(by(pair, 'KeyM')).toBeNull(); expect(by(pair, 'Escape')).toBe('menu-move');
   });
   it('the sound screen: reached from Controls, louder, softer, off, and back; its lines fit and can be drawn', () => {

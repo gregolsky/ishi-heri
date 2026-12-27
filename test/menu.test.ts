@@ -7,7 +7,7 @@ import { FLIGHT_ROWS, levelLines, PAY_ROWS } from '../src/app/results';
 import { SHELVES, UPGRADES } from '../src/core/upgrades';
 import { newStats, pilotStats } from '../src/core/stats';
 import { NET } from '../src/net/session';
-import { CONTROLS, CONTROLS_ITEMS, NEEDS_HTTPS, NOT_A_WORD, describe as say, hitItem, itemRects, keyAction, menuKey, padLines, PILOT_NAMES, PILOTS, step, TITLE, TITLE_ITEMS, type Action, type Screen } from '../src/app/menu';
+import { CONTROLS, CONTROLS_ITEMS, LOOKS_LIKE_ROOM, LOOKS_LIKE_WORD, NEEDS_HTTPS, NOT_A_WORD, ONLINE_ITEMS, SHARED, startItems, describe as say, hitItem, itemRects, keyAction, menuKey, padLines, PILOT_NAMES, PILOTS, step, TITLE, TITLE_ITEMS, type Action, type Screen } from '../src/app/menu';
 import { begin, PAD_ACTIONS } from '../src/app/gamepad';
 import { KEY_SETS } from '../src/app/keyboard';
 import { LOOK, newLook, PILOT_SPRITES, pilotSprite, stepLook } from '../src/app/look';
@@ -36,30 +36,84 @@ describe('menu keys', () => {
 });
 
 describe('a held key in the menu', () => {
-  it('bug: Enter held on Host co-op ran on past the pilots and opened a room; it now chooses once, while arrows go on', () => {
+  it('bug: Enter held on Host ran on past the pilots and opened a room; it now chooses once, while arrows go on', () => {
     for (const k of ['Enter', 'NumpadEnter', 'Space']) { expect(menuKey(k, false, true), k).toBeNull(); expect(menuKey(k, false, false), k).toBe('ok'); }
     expect(menuKey('ArrowDown', false, true)).toBe('down');
   });
 });
 
+/** The title with the cursor on an item. */
+const on = (go: typeof TITLE_ITEMS[number]['go']): Screen => ({ s: 'title', cursor: TITLE_ITEMS.findIndex(i => i.go === go) });
 describe('title menu', () => {
-  it('offers play alone, two here, host, join, a race, a level code and controls', () => expect(TITLE_ITEMS.map(i => i.label)).toEqual(['Play alone', 'Two players, one computer', 'Host co-op', 'Join a friend', 'Race', 'Enter code', 'Controls and sound']));
+  it('offers play alone, online, two here, a race and settings', () => expect(TITLE_ITEMS.map(i => i.label)).toEqual(['Play alone', 'Online co-op', 'Two players, one computer', 'Race', 'Settings']));
   it('the cursor wraps both ways', () => {
-    expect(run(TITLE, 'up').screen).toEqual({ s: 'title', cursor: 6 });
-    expect(run(TITLE, 'down', 'down', 'down', 'down', 'down', 'down', 'down').screen).toEqual({ s: 'title', cursor: 0 });
+    expect(run(TITLE, 'up').screen).toEqual({ s: 'title', cursor: 4 });
+    expect(run(TITLE, 'down', 'down', 'down', 'down', 'down').screen).toEqual(TITLE);
   });
   it('Esc on the title does nothing', () => expect(run(TITLE, 'back').screen).toEqual(TITLE));
-  it('play, host and join go to pilot select first; controls to the controls screen', () => {
-    expect(run(TITLE, 'ok').screen).toEqual({ s: 'pilot', mode: 'solo', cursor: 0 });
-    expect(run(TITLE, 'down', 'down', 'ok').screen).toEqual({ s: 'pilot', mode: 'host', cursor: 0 });
-    expect(run(TITLE, 'down', 'down', 'down', 'ok').screen).toEqual({ s: 'pilot', mode: 'join', cursor: 0 });
-    expect(run(TITLE, 'up', 'ok').screen).toEqual({ s: 'controls', cursor: 0 });
+  it('every item opens its screen, and Esc there comes back to that item', () => {
+    const opens = { solo: 'start', online: 'online', pair: 'start', race: 'course', controls: 'controls' } as const;
+    for (const { go } of TITLE_ITEMS) { const sc = run(on(go), 'ok').screen; expect(sc.s, go).toBe(opens[go]); expect(run(sc, 'back').screen).toEqual(on(go)); }
   });
-  it('Esc from controls returns to the title with Controls still chosen', () => expect(run({ s: 'controls', cursor: 0 }, 'back').screen).toEqual({ s: 'title', cursor: 6 }));
+});
+
+describe('where to start', () => {
+  const at = (mode: 'solo' | 'host' | 'pair', reached: number, ...as: Action[]) => as.reduce<ReturnType<typeof step>>((r, a) => step(r.screen, a, () => CODE, true, reached), { screen: { s: 'start', mode, cursor: 0, reached } });
+  it('without progress: level 1 or a word; with it, Continue comes first and is chosen already', () => {
+    expect(startItems(0).map(i => i.go)).toEqual(['new', 'word']);
+    const [go, anew] = startItems(12); expect(go).toEqual({ label: 'Continue: level 13', sub: LEVELS[12]!.name, go: 'continue' }); expect(anew!.sub).toContain('Nuggets and gear stay');
+    expect(step(TITLE, 'ok', undefined, true, 12).screen).toEqual({ s: 'start', mode: 'solo', cursor: 0, reached: 12 });
+  });
+  it('alone, for the host and for two here alike: the level goes along to the game', () => {
+    expect(at('solo', 12, 'ok', 'ok').effect).toEqual({ t: 'solo', pilot: 'hero-b', level: 12 });
+    expect(at('solo', 12, 'down', 'ok', 'ok').effect).toEqual({ t: 'solo', pilot: 'hero-b', level: 0 });
+    expect(at('host', 12, 'ok', 'ok').effect).toEqual({ t: 'host', pilot: 'hero-b', code: CODE, level: 12 });
+    expect(at('pair', 12, 'ok', { by: 'Space' }, { by: 'Enter' }, { by: 'Space' }, { by: 'Enter' }).effect).toMatchObject({ t: 'pair', level: 12 });
+    for (const mode of ['solo', 'host', 'pair'] as const) expect(at(mode, 0, 'down', 'ok', { submit: ' flint ' }).screen).toMatchObject({ level: 9, word: true });
+  });
+  it('Esc goes one step back, to the item that led there', () => {
+    for (const mode of ['solo', 'host', 'pair'] as const) {
+      const out = (sc: Screen) => step(sc, sc.s === 'pair' ? { by: 'Escape' } : 'back', undefined, true, 12).screen;
+      expect(out(at(mode, 12, 'ok').screen)).toEqual({ s: 'start', mode, cursor: 0, reached: 12 }); expect(out(at(mode, 12, 'down', 'ok').screen)).toEqual({ s: 'start', mode, cursor: 1, reached: 12 });
+      const word = at(mode, 12, 'up', 'ok').screen; expect(word).toEqual({ s: 'code', mode, error: null }); expect(out(word)).toEqual({ s: 'start', mode, cursor: 2, reached: 12 });
+      expect(out(at(mode, 12, 'up', 'ok', { submit: 'flint' }).screen)).toEqual(word);
+      expect(out(at(mode, 12).screen)).toEqual(mode === 'host' ? { s: 'online', cursor: 0 } : on(mode));
+    }
+  });
+});
+
+describe('online co-op', () => {
+  it('invites or joins; Esc comes back to the item', () => {
+    const online = run(on('online'), 'ok').screen; expect(ONLINE_ITEMS.map(i => i.label)).toEqual(['Invite a friend', 'Join with a code']);
+    expect(run(online, 'ok').screen).toMatchObject({ s: 'start', mode: 'host' });
+    const join = run(online, 'down', 'ok').screen; expect(join).toEqual({ s: 'pilot', mode: 'join', cursor: 0 }); expect(run(join, 'back').screen).toEqual({ s: 'online', cursor: 1 });
+  });
+  it('on a plain http page both say co-op needs https or localhost, and moving on takes that away', () => {
+    for (const cursor of [0, 1]) {
+      const r = step({ s: 'online', cursor }, 'ok', () => CODE, false); expect(r).toEqual({ screen: { s: 'online', cursor, error: NEEDS_HTTPS } });
+      expect(say(r.screen)).toContain('https'); expect(step(r.screen, 'down', undefined, false).screen).not.toHaveProperty('error');
+    }
+    expect(step({ s: 'online', cursor: 1 }, { click: 0 }, () => CODE, false).screen).toHaveProperty('error');
+    expect(step(TITLE, { invite: CODE }, undefined, false).screen).toMatchObject({ s: 'online', error: NEEDS_HTTPS });
+  });
+});
+
+describe('an invite link', () => {
+  const pilot = run(TITLE, { invite: CODE }).screen;
+  it('asks for a pilot, headed Join a friend, then connects with nothing to type', () => {
+    expect(pilot).toEqual({ s: 'pilot', mode: 'join', cursor: 0, invited: CODE }); expect(say(pilot)).toMatch(/^Join a friend\./);
+    const r = run(pilot, 'right', 'ok'); expect(r).toEqual({ screen: { s: 'join', pilot: 'hero-c', error: null, invited: CODE, connecting: CODE }, effect: { t: 'join', pilot: 'hero-c', code: CODE } });
+    expect(run(r.screen, 'back')).toEqual({ screen: { ...pilot, cursor: 1 }, effect: { t: 'leave' } }); expect(run(pilot, 'back').screen).toEqual(TITLE);
+  });
+  it('leaves a room that is open or being knocked at, but not that same one', () => {
+    const host: Screen = { s: 'host', pilot: 'hero-b', code: 'XYZ789', cursor: 0 }, join: Screen = { s: 'join', pilot: 'hero-b', error: null, connecting: 'XYZ789' };
+    for (const sc of [host, join]) { expect(run(sc, { invite: CODE })).toEqual({ screen: pilot, effect: { t: 'leave' } }); expect(run(sc, { invite: 'XYZ789' })).toEqual({ screen: sc }); }
+    expect(run({ s: 'join', pilot: 'hero-b', error: null }, { invite: CODE }).effect).toBeUndefined();
+  });
 });
 
 describe('race', () => {
-  const title: Screen = { s: 'title', cursor: 4 };
+  const title = on('race');
   it('first the course, then alone or with a friend, then the pilot; the course goes along', () => {
     expect(run(title, 'ok').screen).toEqual({ s: 'course', cursor: 0 });
     const last = run(title, 'ok', 'up');
@@ -67,12 +121,12 @@ describe('race', () => {
     expect(run(title, 'ok', 'ok', 'ok').screen).toEqual({ s: 'pilot', mode: 'solo', cursor: 0, course: 0 });
     expect(run(title, 'ok', 'ok', 'ok', 'right', 'ok').effect).toEqual({ t: 'solo', pilot: 'hero-c', course: 0 });
     const r = run(title, 'ok', 'ok', 'down', 'ok', 'ok');
-    expect(r.screen).toEqual({ s: 'host', pilot: 'hero-b', code: CODE, course: 0 });
+    expect(r.screen).toEqual({ s: 'host', pilot: 'hero-b', code: CODE, cursor: 0, course: 0 });
     expect(r.effect).toEqual({ t: 'host', pilot: 'hero-b', code: CODE, course: 0 });
   });
   it('Esc goes back one step at a time', () => {
     const pilot: Screen = { s: 'pilot', mode: 'host', cursor: 2, course: 0 };
-    expect(run({ s: 'host', pilot: 'heroine-b', code: CODE, course: 0 }, 'back').screen).toEqual(pilot);
+    expect(run({ s: 'host', pilot: 'heroine-b', code: CODE, cursor: 0, course: 0 }, 'back').screen).toEqual(pilot);
     expect(run(pilot, 'back').screen).toEqual({ s: 'race', course: 0, cursor: 1 });
     expect(run(pilot, 'back', 'back').screen).toEqual({ s: 'course', cursor: 0 });
     expect(run(pilot, 'back', 'back', 'back').screen).toEqual(title);
@@ -86,19 +140,6 @@ describe('race', () => {
     const sc: Screen = { s: 'course', cursor: 0 };
     RACES.forEach((c, i) => { expect(hitItem(sc, ...centre(sc, i))).toBe(i); expect(say({ s: 'course', cursor: i })).toContain(c.name); });
     expect(run(sc, { click: 0 }).screen).toEqual({ s: 'race', course: 0, cursor: 0 });
-  });
-});
-
-describe('co-op on a plain http page', () => {
-  it('Host and Join stay on the title and say co-op needs https or localhost; Play alone still works', () => {
-    for (const go of ['host', 'join'] as const) {
-      const at = { s: 'title', cursor: TITLE_ITEMS.findIndex(i => i.go === go) } as const, r = step(at, 'ok', () => 'ABCDEF', false);
-      expect(r.screen).toEqual({ ...at, error: NEEDS_HTTPS });
-      expect(r.effect).toBeUndefined();
-      expect(say(r.screen)).toContain('https');
-      expect(step(r.screen, 'down', undefined, false).screen).not.toHaveProperty('error');
-    }
-    expect(step({ s: 'title', cursor: 1 }, { click: 0 }, () => 'ABCDEF', false).screen.s).toBe('pilot');
   });
 });
 
@@ -123,11 +164,10 @@ describe('pilot select', () => {
   it('alone: choosing starts the game with that pilot', () => expect(run(solo, 'right', 'ok').effect).toEqual({ t: 'solo', pilot: 'hero-c' }));
   it('host: choosing opens a room and shows its code', () => {
     const r = run({ s: 'pilot', mode: 'host', cursor: 2 }, 'ok');
-    expect(r.screen).toEqual({ s: 'host', pilot: 'heroine-b', code: CODE });
+    expect(r.screen).toEqual({ s: 'host', pilot: 'heroine-b', code: CODE, cursor: 0 });
     expect(r.effect).toEqual({ t: 'host', pilot: 'heroine-b', code: CODE });
   });
   it('join: choosing asks for the room code', () => expect(run({ s: 'pilot', mode: 'join', cursor: 1 }, 'ok').screen).toEqual({ s: 'join', pilot: 'hero-c', error: null }));
-  it('Esc returns to the title on the item that led here', () => expect(run({ s: 'pilot', mode: 'join', cursor: 1 }, 'back').screen).toEqual({ s: 'title', cursor: 3 }));
   it('the same pilot can be chosen on both machines: nothing here knows about the other player', () => {
     expect(run({ s: 'pilot', mode: 'host', cursor: 0 }, 'ok').effect).toMatchObject({ pilot: 'hero-b' });
     expect(run({ s: 'join', pilot: 'hero-b', error: null }, { submit: CODE }).effect).toMatchObject({ pilot: 'hero-b' });
@@ -135,13 +175,16 @@ describe('pilot select', () => {
 });
 
 describe('host screen', () => {
-  const host: Screen = { s: 'host', pilot: 'heroine-c', code: CODE };
-  it('Enter starts alone', () => expect(run(host, 'ok').effect).toEqual({ t: 'start' }));
-  it('Esc closes the room and goes back to pilot select, on the same pilot', () => {
-    const r = run(host, 'back');
-    expect(r.effect).toEqual({ t: 'leave' });
-    expect(r.screen).toEqual({ s: 'pilot', mode: 'host', cursor: 3 });
+  const host: Screen = { s: 'host', pilot: 'heroine-c', code: CODE, cursor: 0, level: 4 };
+  it('shares the link first; the other item starts alone', () => {
+    expect(run(host, 'ok').effect).toEqual({ t: 'share', code: CODE }); expect(run(host, 'down', 'ok').effect).toEqual({ t: 'start' }); expect(run(host, 'down', 'down').screen).toEqual(host);
   });
+  it('says what came of it; a cancelled share changes nothing, and an answer that comes late is ignored', () => {
+    for (const shared of ['sent', 'copied', 'refused'] as const) { const sc = run(host, { shared }).screen; expect(sc).toEqual({ ...host, shared }); expect(say(sc)).toContain(SHARED[shared]); }
+    expect(run(host, { shared: 'cancelled' }).screen).toEqual(host); expect(run(host, { shared: 'copied' }, { shared: 'cancelled' }).screen).toMatchObject({ shared: 'copied' });
+    expect(run(TITLE, { shared: 'copied' }).screen).toEqual(TITLE);
+  });
+  it('Esc closes the room and goes back to pilot select, on the same pilot and level', () => expect(run(host, 'back')).toEqual({ screen: { s: 'pilot', mode: 'host', cursor: 3, level: 4 }, effect: { t: 'leave' } }));
   it('the screen reader hears the code letter by letter', () => expect(say(host)).toContain('A B C 2 3 4'));
 });
 
@@ -190,17 +233,14 @@ describe('level codes', () => {
   it('anything else is not a word', () => {
     for (const w of ['', 'UGH', 'MAMMOTHS', 'GR UNT']) expect(levelByCode(w)).toBeNull();
   });
-  it('the menu: Enter code asks for a word; a good one returns to the title with its level chosen', () => {
-    const sc = run(TITLE, 'down', 'down', 'down', 'down', 'down', 'ok').screen;
-    expect(sc).toEqual({ s: 'code', error: null });
-    expect(run(sc, { submit: 'flint' })).toEqual({ screen: TITLE, effect: { t: 'level', level: 9 } }); // The Chimney, now 10th: the weather level 06b came before it
-  });
-  it('a wrong word says so and stays put; Esc goes back to the title on Enter code', () => {
-    const bad = run({ s: 'code', error: null }, { submit: 'zzz' });
-    expect(bad).toEqual({ screen: { s: 'code', error: NOT_A_WORD } });
-    expect(NOT_A_WORD).toBe("That's not a word.");
+  it('a wrong word says so and stays put', () => {
+    const bad = run({ s: 'code', mode: 'solo', error: null }, { submit: 'zzz' });
+    expect(bad).toEqual({ screen: { s: 'code', mode: 'solo', error: NOT_A_WORD } });
     expect(say(bad.screen)).toBe(NOT_A_WORD);
-    expect(run(bad.screen, 'back').screen).toEqual({ s: 'title', cursor: 5 });
+  });
+  it('a room code typed here, or a level word on the join screen, is sent to the right place', () => {
+    const word = run({ s: 'code', mode: 'solo', error: null }, { submit: '3jrta8' }); expect(word.screen).toMatchObject({ s: 'code', error: LOOKS_LIKE_ROOM }); expect(LOOKS_LIKE_ROOM).toContain('Online co-op');
+    for (const w of ['thunder', 'pebble']) { const room = run({ s: 'join', pilot: 'hero-b', error: null }, { submit: w }); expect(room).toEqual({ screen: { s: 'join', pilot: 'hero-b', error: LOOKS_LIKE_WORD } }); }
   });
   it('the word cannot be drawn with a letter the font lacks', () => {
     for (const ch of LEVEL_CODES.join('') + NOT_A_WORD.toUpperCase()) expect(FONT[ch], ch).toBeDefined();
@@ -215,21 +255,22 @@ describe('room codes', () => {
 });
 
 describe('mouse', () => {
-  it('a click on a title item chooses it', () => expect(run(TITLE, { click: 6 }).screen).toEqual({ s: 'controls', cursor: 0 }));
+  it('a click on a title item chooses it', () => expect(run(TITLE, { click: 4 }).screen).toEqual({ s: 'controls', cursor: 0 }));
   it('a click on a pilot picks and confirms it', () => expect(run({ s: 'pilot', mode: 'solo', cursor: 0 }, { click: 2 }).effect).toEqual({ t: 'solo', pilot: 'heroine-b' }));
-  it('the host screen\'s item starts alone; the controls screen\'s goes back', () => {
-    expect(run({ s: 'host', pilot: 'hero-b', code: CODE }, { click: 0 }).effect).toEqual({ t: 'start' });
-    expect(run({ s: 'controls', cursor: 1 }, { click: 0 }).screen).toEqual({ s: 'title', cursor: 6 });
+  it('the host screen\'s second item starts alone; the controls screen\'s goes back', () => {
+    expect(run({ s: 'host', pilot: 'hero-b', code: CODE, cursor: 0 }, { click: 1 }).effect).toEqual({ t: 'start' });
+    expect(run({ s: 'controls', cursor: 1 }, { click: 0 }).screen).toEqual(on('controls'));
   });
   it('finds the item under the pointer on every screen, and none off the items', () => {
-    const screens: Screen[] = [TITLE, { s: 'pilot', mode: 'solo', cursor: 0 }, { s: 'host', pilot: 'hero-b', code: CODE }, { s: 'controls', cursor: 0 }];
+    const screens: Screen[] = [TITLE, { s: 'pilot', mode: 'solo', cursor: 0 }, { s: 'host', pilot: 'hero-b', code: CODE, cursor: 0 }, { s: 'controls', cursor: 0 }, { s: 'online', cursor: 0 }, { s: 'start', mode: 'solo', cursor: 0, reached: 3 }, { s: 'race', course: 0, cursor: 0 }];
     for (const sc of screens) itemRects(sc).forEach((_, i) => expect(hitItem(sc, ...centre(sc, i))).toBe(i));
     expect(hitItem(TITLE, 5, 5)).toBeNull();
     expect(itemRects({ s: 'join', pilot: 'hero-b', error: null })).toEqual([]);
   });
   it('items do not overlap', () => {
-    const r = itemRects(TITLE);
-    for (let i = 1; i < r.length; i++) expect(r[i]!.y).toBeGreaterThanOrEqual(r[i - 1]!.y + r[i - 1]!.h);
+    for (const sc of [TITLE, { s: 'online', cursor: 0 }, { s: 'start', mode: 'solo', cursor: 0, reached: 3 }, { s: 'race', course: 0, cursor: 0 }, { s: 'host', pilot: 'hero-b', code: CODE, cursor: 0 }] as Screen[]) {
+      const r = itemRects(sc); for (let i = 1; i < r.length; i++) expect(r[i]!.y, sc.s).toBeGreaterThanOrEqual(r[i - 1]!.y + r[i - 1]!.h);
+    }
   });
 });
 

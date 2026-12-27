@@ -62,12 +62,23 @@ export function redToBlue(px: Uint8ClampedArray) {
     if (r > 100 && r > gr * 3 && r > b * 3) { px[i] = b; px[i + 1] = Math.min(255, gr + (r - gr) * 0.35); px[i + 2] = r; }
   }
 }
-/** A sprite sheet with its reds made blue; the sheet itself if its pixels cannot be read. */
-export function blueSheet(img: ImageBitmap): HTMLCanvasElement | ImageBitmap {
+/** Dark to light, by brightness: [up to, red, green, blue]. */
+const GOLD_RAMP = [[62, 104, 58, 10], [84, 158, 96, 14], [104, 204, 138, 24], [130, 240, 184, 44], [170, 255, 220, 96], [256, 255, 242, 170]] as const;
+/** Wood and rope made gold; the dark outline, skins, bone and the pilots' red or blue are left alone. `px`: RGBA, changed in place. */
+export function woodToGold(px: Uint8ClampedArray) {
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i]!, gr = px[i + 1]!, b = px[i + 2]!, light = 0.3 * r + 0.59 * gr + 0.11 * b;
+    if (light < 32 || r <= gr || gr <= b || r - b < r * 0.4 || r > gr * 2.2) continue;
+    const [, R, G, B] = GOLD_RAMP.find(([to]) => light < to)!;
+    px[i] = R; px[i + 1] = G; px[i + 2] = B;
+  }
+}
+/** A sprite sheet painted over by `paint`; the sheet itself if its pixels cannot be read. */
+export function repainted(img: ImageBitmap, paint: (px: Uint8ClampedArray) => void): HTMLCanvasElement | ImageBitmap {
   try {
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
-    const d = g.getImageData(0, 0, c.width, c.height); redToBlue(d.data); g.putImageData(d, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height); paint(d.data); g.putImageData(d, 0, 0);
     return c;
   } catch { return img; }
 }

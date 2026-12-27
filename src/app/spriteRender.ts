@@ -10,7 +10,7 @@ import { placeBubbles } from './bubblePlace';
 import { Ghosts } from './ghost';
 import { drawGlyph, GLYPHS, type Glyph } from './glyphs';
 import { bubbleOf, copterLayers, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
-import { blueSheet, clothOf, drawFlag, Flags, SHOWN_2, type Flag } from './pilotMarks';
+import { clothOf, drawFlag, Flags, redToBlue, repainted, SHOWN_2, woodToGold, type Flag } from './pilotMarks';
 import { toRoman } from './roman';
 import { ACTOR_LAYERS, breath, GLIDE_AFTER, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
 import { canopy, fruitAt } from '../core/stone';
@@ -69,11 +69,17 @@ export class SpriteRenderer {
   private ghosts = new Ghosts();
   /** Two pilots on this computer: each with a numbered flag, the second one's reds made blue. */
   marked = false;
-  private blue: SpriteSet | null = null;
+  /** Are the pilots' panels at the top of the screen, for the flags to keep clear of? */
+  panels = true;
+  /** The ids of the pilots whose copter is golden. */
+  gold: ReadonlySet<number> = new Set();
+  /** The sheets by paint: blue is 1, gold 2, both 3. */
+  private paints: (SpriteSet | undefined)[] = [];
   private view: View = { x: 0, y: 0, w: 0, h: 0 };
 
   constructor(private s: SpriteSet) { this.decor.sprites = s; }
 
+  get set() { return this.s; }
   private sprite(id: string): Sprite { return this.s.m.sprites[id]!; }
 
   /** Advances the looks by `dt` seconds of game time, with every event those ticks raised. */
@@ -110,7 +116,7 @@ export class SpriteRenderer {
     if (over !== g) { const z = view.z ?? 1; g.restore(); enterView(over, { ...view, x: view.x * z, y: view.y * z }); }
     if (this.marked) this.placeFlags(w, view);
     for (const draw of this.later) draw(over);
-    this.drawBubbles(over, w, view, hud); // over everything, foreground plants included
+    if (this.thoughts) this.drawBubbles(over, w, view, hud); // over everything, foreground plants included
     over.restore();
   }
 
@@ -121,6 +127,8 @@ export class SpriteRenderer {
     if (z === 1) draw(g, x, y); else this.later.push(over => draw(over, x * z, y * z));
   }
 
+  /** Do passengers think of their stops? Not behind the title menu. */
+  thoughts = true;
   /** Where the clouds are on the screen, as last drawn. */
   clouds: Box[] = [];
   /** When each passenger's bubble appeared, and what it said (a new or changed one pops). */
@@ -192,7 +200,7 @@ export class SpriteRenderer {
   private placeFlags(w: World, view: View) {
     const z = view.z ?? 1, feet = w.copters.filter(c => c.dead <= 0).map(c => ({ id: c.id, x: (c.x - view.x) * z, y: (c.y + w.T.copter.h / 2 - FLAG_UP - view.y) * z }));
     if (w.t < this.flagsAt) this.staff = new Flags(); // a new flight
-    this.flags = this.staff.place(feet, pairPanels(w), w.T.screen.h, Math.max(0, w.t - this.flagsAt));
+    this.flags = this.staff.place(feet, this.panels ? pairPanels(w) : [], w.T.screen.h, Math.max(0, w.t - this.flagsAt));
     this.flagsAt = w.t;
   }
   /** Two pilots' flags, on the screen as last placed: over the display, which they keep clear of only as far as it is the pilots' own. */
@@ -214,8 +222,10 @@ export class SpriteRenderer {
 
   /** The copter's art for this pilot. */
   private paintOf(id: number): SpriteSet {
-    if (!this.marked || (id !== 1 && id !== SHOWN_2)) return this.s;
-    return this.blue ??= { ...this.s, sheets: this.s.sheets.map((img, i) => Object.values(this.sprite(this.s.m.copter).anims).some(a => a.sheet === i) ? blueSheet(img) as ImageBitmap : img) };
+    const pilot = id === SHOWN_2 ? 1 : Math.max(0, id), blue = this.marked && pilot === 1, gold = this.gold.has(pilot), kind = Number(blue) + 2 * Number(gold);
+    if (!kind) return this.s;
+    const paint = (px: Uint8ClampedArray) => { if (blue) redToBlue(px); if (gold) woodToGold(px); };
+    return this.paints[kind] ??= { ...this.s, sheets: this.s.sheets.map((img, i) => Object.values(this.sprite(this.s.m.copter).anims).some(a => a.sheet === i) ? repainted(img, paint) as ImageBitmap : img) };
   }
 
   /** Behind the actors: the sleeping dinos (each the source of a sideways wind) with their breath, the tree and the fruit still hanging on it. */

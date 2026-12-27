@@ -38,7 +38,8 @@ Number 2 (2026-12-23): the races (`passed` and `finish` in a flight), failed lev
 - Room: `roomName(code)` = PBKDF2(code, 300 000 rounds). The code is also Trystero's password. `maxUsers: 2` counts people
   (a browser profile keeps one identity), so a second tab of either player's browser still gets in.
 - Room errors (`room.onError`) go to the console; a full room, no relay and no route are also told to the player in the menu. Joining says
-  "Cannot reach that room" after 30 s and goes on trying; Esc leaves.
+  "Cannot reach that room" (by a link: "Nobody answers in that room") after 30 s and goes on trying; Esc leaves.
+- Invite link: `#join=CODE` (src/app/invite.ts). It carries the code, so whoever sees the link can come in; no message changes.
 
 ## Roles
 

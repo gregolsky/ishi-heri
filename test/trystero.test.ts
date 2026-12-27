@@ -6,6 +6,7 @@ type Config = { trickleIce?: boolean; relayConfig?: { urls: string[] } };
 type Ctx = { peerId: string; userId?: string; byteLength?: number };
 const seen: { config?: Config; name?: string; receive?: (ctx: Ctx) => boolean; message?: (data: unknown, ctx: Ctx) => void; error?: (e: { code: string; message: string }) => void; fail?: boolean; log: unknown[] } = { log: [] };
 vi.mock('trystero', () => ({
+  setRelayConnectivity: () => {},
   joinRoom: (config: Config, name: string) => {
     if (seen.fail) throw new Error('no WebRTC');
     seen.name = name; seen.config = config;
@@ -16,7 +17,7 @@ vi.mock('trystero', () => ({
   },
 }));
 
-const { trysteroTransport, MAX_MESSAGE_BYTES, APP_ID, RELAYS } = await import('../src/net/trystero');
+const { trysteroTransport, MAX_MESSAGE_BYTES, APP_ID, RELAYS, ASLEEP, onReturn } = await import('../src/net/trystero');
 const { roomName } = await import('../src/net/roomCode');
 
 describe('the WebRTC transport', () => {
@@ -46,6 +47,12 @@ describe('the WebRTC transport', () => {
     await vi.waitFor(() => expect(said).toHaveLength(4), 5000); // and no unhandled rejection, which would fail the run
     seen.fail = false; warn.mockRestore();
   }, 15000);
+  it('calls the relays again when the page comes back after a while, not after a glance away, and never once the room is left', () => {
+    let t = 0, n = 0; const heard = new Set<() => void>(), doc = { hidden: false, addEventListener: (_: string, f: () => void) => heard.add(f), removeEventListener: (_: string, f: () => void) => heard.delete(f) };
+    const stop = onReturn(() => { n++; }, doc as unknown as Document, () => t), look = (hidden: boolean, after: number) => { t += after * 1000; doc.hidden = hidden; heard.forEach(f => f()); };
+    look(true, 60); look(false, 1); expect(n).toBe(0); look(true, 60); look(false, ASLEEP); expect(n).toBe(1); look(false, 60); expect(n).toBe(1);
+    stop(); look(true, 1); look(false, 60); expect(n).toBe(1);
+  });
   it('refuses a message too big to be a game message before downloading it', () => {
     expect(seen.receive!({ peerId: 'p', byteLength: MAX_MESSAGE_BYTES })).toBe(true);
     expect(seen.receive!({ peerId: 'p', byteLength: MAX_MESSAGE_BYTES + 1 })).toBe(false);

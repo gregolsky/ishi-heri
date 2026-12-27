@@ -9,7 +9,7 @@ import { hudBoxes } from '../src/app/debugRender';
 import { Hints } from '../src/app/hints';
 import { KeyboardInput } from '../src/app/keyboard';
 import { failedText } from '../src/app/loading';
-import { BACK, describe as say, goesBack, hitItem, itemLabels, itemRects, keyAction, TITLE, TITLE_ITEMS, type Screen } from '../src/app/menu';
+import { BACK, describe as say, goesBack, hitItem, itemLabels, itemRects, leads, keyAction, TITLE, TITLE_ITEMS, type Screen } from '../src/app/menu';
 import { itemAt, menuItems, pauseHit, sureText } from '../src/app/pause';
 import { route } from '../src/app/route';
 import { seatsFor, takeSeat } from '../src/app/seats';
@@ -123,7 +123,7 @@ describe('touch among the other ways to play', () => {
 });
 
 /** Every screen of the menu a finger can reach. */
-const SCREENS: Screen[] = [TITLE, { s: 'controls', cursor: 0 }, { s: 'sound', cursor: 0 }, { s: 'course', cursor: 0 }, { s: 'race', course: 0, cursor: 0 }, { s: 'pilot', mode: 'solo', cursor: 0 }, { s: 'host', pilot: 'hero-b', code: 'ABC234' }];
+const SCREENS: Screen[] = [TITLE, { s: 'controls', cursor: 0 }, { s: 'sound', cursor: 0 }, { s: 'course', cursor: 0 }, { s: 'race', course: 0, cursor: 0 }, { s: 'pilot', mode: 'solo', cursor: 0 }, { s: 'host', pilot: 'hero-b', code: 'ABC234', cursor: 0 }, { s: 'online', cursor: 0 }, { s: 'start', mode: 'solo', cursor: 0, reached: 0 }, { s: 'start', mode: 'host', cursor: 0, reached: 34 }];
 /** The smallest scale of the picture with the whole screen: 740x360. */
 const Z = 360 / 540;
 
@@ -139,12 +139,13 @@ describe('menus by finger', () => {
       });
     }
   });
+  it('the usual choice is the widest', () => { for (const sc of SCREENS.filter(leads)) { const [first, ...rest] = itemRects(sc); for (const r of rest) expect(first!.w * first!.h, sc.s).toBeGreaterThanOrEqual(r.w * r.h); } });
   it('two at one computer is not offered', () => {
     const i = TITLE_ITEMS.findIndex(t => t.go === 'pair');
     expect(itemRects(TITLE)[i]!.w).toBe(0); for (let x = 0; x < 960; x += 10) for (let y = 0; y < 540; y += 10) expect(hitItem(TITLE, x, y)).not.toBe(i);
   });
   it('every screen but the title has a way back', () => {
-    const more: Screen[] = [{ s: 'join', pilot: 'hero-b', error: null }, { s: 'code', error: null }];
+    const more: Screen[] = [{ s: 'join', pilot: 'hero-b', error: null }, { s: 'code', mode: 'solo', error: null }];
     for (const sc of [...SCREENS, ...more]) expect(sc.s === 'title' || goesBack(sc) || itemLabels(sc).includes('Back'), sc.s).toBe(true);
     for (const sc of SCREENS.filter(goesBack)) for (const r of itemRects(sc)) expect(overlaps(r, BACK)).toBe(false);
     using.touch = false; expect([...SCREENS, ...more].some(goesBack)).toBe(false);
@@ -185,13 +186,13 @@ describe('after a level', () => {
 describe('words', () => {
   const KEYS = /\b(Enter|Esc|Escape|Space|Shift|Arrow|Up and Down|W|Left and Right|X)\b/;
   it('name no key while touch is in use, and the keys again after it', () => {
-    const w = newWorld(LEVELS[0]!, ['hero-b'], T), all = () => [...SCREENS.map(s => hintOf(s)), hintOf({ s: 'join', pilot: 'hero-b', error: null }), hintOf({ s: 'code', error: null }), ...hostLeft(), ...failedText(), sureText(), ...new Hints().update(w, 0, true)!];
+    const w = newWorld(LEVELS[0]!, ['hero-b'], T), all = () => [...SCREENS.map(s => hintOf(s)), hintOf({ s: 'pilot', mode: 'solo', cursor: 0 }, '', [true, null]), hintOf({ s: 'join', pilot: 'hero-b', error: null }), hintOf({ s: 'code', mode: 'solo', error: null }), ...hostLeft(), ...failedText(), sureText(), ...new Hints().update(w, 0, true)!];
     for (const t of all()) expect(t).not.toMatch(KEYS);
     using.touch = false; expect(all().filter(t => KEYS.test(t)).length).toBeGreaterThan(8);
   });
   it('a screen reader hears what is chosen, and no key', () => {
     for (const sc of SCREENS.filter(s => s.s !== 'controls')) expect(spoken(say(sc)), sc.s).not.toMatch(KEYS);
-    expect(spoken(say(TITLE))).toBe('Play alone, 1 of 7.');
+    expect(spoken(say(TITLE))).toBe('Play alone, 1 of 5.');
     expect(spoken(describeShop(OPEN_SHOP, { nuggets: 200, gear: {} }))).toMatch(/Price \d+\. .*200 nuggets\.$/);
     using.touch = false; expect(spoken(say(TITLE))).toBe(say(TITLE));
   });

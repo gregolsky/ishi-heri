@@ -112,16 +112,16 @@ async function main() {
 
   const [A, B] = await Promise.all([launchChromium('host'), launchChromium('guest')]);
   await Promise.all([A.send('Page.navigate', { url }), B.send('Page.navigate', { url })]);
-  await Promise.all([A, B].map(p => waitFor(`${p.name} menu`, () => p.eval(`document.readyState === 'complete' && document.getElementById('menu-say').textContent !== ''`))));
+  await Promise.all([A, B].map(p => waitFor(`${p.name} menu`, () => p.eval(`document.readyState === 'complete' && document.getElementById('loading').hidden`))));
   log('both title menus loaded');
 
-  // The menu is drawn on the canvas, so it is driven by keys: A hosts as hero-b, B joins as heroine-b.
-  await A.choose('Host co-op'); await A.press('Enter');
+  // The menu is drawn on the canvas, so it is driven by keys: A invites as hero-b from level 1, B follows the link as heroine-b.
+  await A.choose('Online co-op'); await A.press('Enter', 'Enter', 'Enter');
   const code = await waitFor('room code', async () => (await A.eval(`document.getElementById('code-banner').textContent`)).match(/[A-Z0-9]{6}/)?.[0]);
   log(`room code ${code}`);
-  await B.choose('Join a friend'); await B.press('ArrowRight', 'ArrowRight', 'Enter');
-  await waitFor('join box', () => B.eval(`!document.getElementById('join-box').hidden`));
-  await B.eval(`document.getElementById('code').value = ${JSON.stringify(code)}; document.getElementById('join').click()`);
+  await B.send('Page.navigate', { url: `${url}#join=${code}` }); // the page is open already: it hears of the link by hashchange
+  await waitFor('the pilots', () => B.eval(`document.getElementById('menu-say').textContent.startsWith('Join a friend') && location.hash === ''`));
+  await B.press('ArrowRight', 'ArrowRight', 'Enter');
 
   const connected = await waitFor('two copters on both sides', async () =>
     (await A.copters()).length === 2 && (await B.copters()).length === 2 && (await B.eval(`window.__ugh.ownId()`)) === 1, 30000, 250)
@@ -190,10 +190,10 @@ async function main() {
   const flewOn = await waitFor('the next level on both', async () => (await names()).every(n => n !== first), 10000).then(() => true, () => false);
   check('the next level waits for both pilots to leave the workshop, then starts for both', held.every(n => n === first) && flewOn, `${held} -> ${await names()}`);
 
-  // The guest reloads and joins the same room again; then the host leaves, and the guest is told and goes back to the title.
+  // The guest reloads and joins the same room again, by its code; then the host leaves, and the guest is told and goes back to the title.
   const joinRoom = async p => {
-    await waitFor(`${p.name} menu`, () => p.eval(`document.readyState === 'complete' && !window.__ugh && document.getElementById('menu-say').textContent !== ''`));
-    await p.choose('Join a friend'); await p.press('ArrowRight', 'Enter');
+    await waitFor(`${p.name} menu`, () => p.eval(`document.readyState === 'complete' && !window.__ugh && document.getElementById('loading').hidden`));
+    await p.choose('Online co-op'); await p.press('ArrowDown', 'Enter', 'ArrowRight', 'Enter');
     await waitFor('join box', () => p.eval(`!document.getElementById('join-box').hidden`));
     await p.eval(`document.getElementById('code').value = ${JSON.stringify(code)}; document.getElementById('join').click()`);
   };

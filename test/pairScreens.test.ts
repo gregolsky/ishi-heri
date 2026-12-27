@@ -20,7 +20,7 @@ import { course, T } from './helpers';
 
 const press = (sc: Screen, ...codes: string[]) => codes.reduce<ReturnType<typeof step>>((r, by) => step(r.screen, { by }), { screen: sc });
 const title: Screen = { s: 'title', cursor: TITLE_ITEMS.findIndex(i => i.go === 'pair') };
-const pick = step(title, 'ok').screen;
+const start = step(title, 'ok').screen, pick = step(start, 'ok').screen;
 
 describe('seats', () => {
   it('the keyboard is shared until a pad is pressed; then the pad flies pilot 2 and the keyboard is pilot 1\'s; two pads fly one each', () => {
@@ -54,7 +54,7 @@ describe('two players, one computer: the menu', () => {
   it('is in the title and the race menu', () => {
     expect(TITLE_ITEMS[title.cursor]!.label).toBe('Two players, one computer'); expect(pick).toMatchObject({ s: 'pair', at: [0, 2], trying: false });
     const race = step({ s: 'race', course: 3, cursor: RACE_ITEMS.findIndex(i => i.go === 'pair') }, 'ok').screen; expect(race).toMatchObject({ s: 'pair', course: 3 });
-    expect(step(race, { by: 'Escape' }).screen).toEqual({ s: 'race', course: 3, cursor: 2 }); expect(step(pick, { by: 'Escape' }).screen).toEqual(title);
+    expect(step(race, { by: 'Escape' }).screen).toEqual({ s: 'race', course: 3, cursor: 2 }); expect(step(pick, { by: 'Escape' }).screen).toEqual(start);
   });
   it('both choose at once, never the same pilot', () => {
     let sc = pick; const all = ['KeyD', 'ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'KeyD', 'ArrowLeft', 'ArrowLeft'];
@@ -65,7 +65,7 @@ describe('two players, one computer: the menu', () => {
     const one = press(pick, 'Space', 'KeyD'); expect(one.screen).toMatchObject({ at: [0, 2], ready: [true, false] });
     const both = press(one.screen, 'Enter'); expect(both.screen).toMatchObject({ trying: true, ready: [false, false] }); expect(both.effect).toBeUndefined();
     const half = press(both.screen, 'KeyW', 'KeyD', 'ArrowUp', 'Space', 'Space'); expect(half.effect).toBeUndefined();
-    expect(press(half.screen, 'Enter').effect).toEqual({ t: 'pair', pilots: [PILOTS[0], PILOTS[2]], seats: [[0], [1]] });
+    expect(press(half.screen, 'Enter').effect).toEqual({ t: 'pair', pilots: [PILOTS[0], PILOTS[2]], seats: [[0], [1]], level: 0 });
     expect(press(half.screen, 'Escape').screen).toMatchObject({ s: 'pair', trying: false, ready: [false, false], at: [0, 2] });
   });
   it('a pad takes pilot 2 with its first press, which chooses nothing yet', () => {
@@ -172,7 +172,7 @@ describe('two players: the longest names and numbers fit', () => {
   });
   it('columns, workshop and pilot screen', () => {
     expect(w2(longest)).toBeLessThan(80); expect(24 + textWidth(`Workshop: ${longest}`, 4)).toBeLessThan(526); expect(w2(`Done: ${longest} next`)).toBeLessThan(BUTTONS.fly.w - 6);
-    expect(w2(`2 ${longest}: Enter when ready`)).toBeLessThan(460); for (const s of ['Space and Enter: back to the title   Esc: leave', 'A time with added seconds is no best time']) expect(w2(s)).toBeLessThan(592);
+    expect(w2(`2 ${longest}: Enter when ready`)).toBeLessThan(460); for (const s of ['Space and Enter: to the workshop   Esc: leave', 'A time with added seconds is no best time']) expect(w2(s)).toBeLessThan(592);
     for (const lv of [...LEVELS, ...RACES]) { expect(w2(lv.name)).toBeLessThan(592); expect(textWidth(lv.name, 6), lv.name).toBeLessThan(960); }
   });
   it('the line under the map keeps clear at its longest too', () => {

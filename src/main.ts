@@ -5,6 +5,8 @@ import { TITLE_TRACK, trackOf } from './app/music';
 import { musicLabel, Sound, soundLabel, WANT_KEY } from './app/sound';
 import { AfterRace } from './app/afterRace';
 import { drawGates, drawPairRace, drawRaceHud, raceTime } from './app/raceHud';
+import { inviteLink, roomInvited, shareLink } from './app/invite';
+import { Progress } from './app/progress';
 import { TimesStore } from './app/raceTimes';
 import { drawHint, drawHostLeft, drawNotice, drawTitleCard, hostLeft, noticeOf, OTHER_VERSION } from './app/cards';
 import { calmly, copterBoxes, drawDebugActors, drawHud, drawPairHud, gearRefused, hudBoxes, hudSolid, lookedFor, pairBoxes, REFUSED } from './app/debugRender';
@@ -17,7 +19,9 @@ import { FixedStep } from './app/loop';
 import { NuggetFx } from './app/nuggetFx';
 import { PairCanvas } from './app/pairCanvas';
 import { PurseStore, PURSE_2 } from './app/purse';
-import { BACK, describe, goesBack, hitItem, keyAction, menuKey, pilotName, step, TITLE, type Action, type Effect, type Key, type Screen } from './app/menu';
+import { CareerStore, CAREER_2 } from './app/career';
+import { Ending } from './app/ending';
+import { BACK, describe, goesBack, hitItem, keyAction, menuKey, pilotName, step, SWAP, swaps, TITLE, type Action, type Effect, type Flight, type Key, type Screen } from './app/menu';
 import { describePause, drawPause, menuItems, pauseHit, soundKey, stepPause, type Volumes, withSound } from './app/pause';
 import { levelFromQuery } from './app/query';
 import { route } from './app/route';
@@ -31,7 +35,7 @@ import { spriteSet } from './app/sprites';
 import { hasStone, Touch } from './app/touch';
 import { Splash, uprightScreen } from './app/splash';
 import { spoken, using, within } from './app/using';
-import { PAD_READY, scenicLevel, TitleScene } from './app/titleScene';
+import { linkY, PAD_READY, scenicLevel, TitleScene } from './app/titleScene';
 import { IDLE } from './core/copter';
 import type { GameEvent } from './core/events';
 import { rulesOf } from './core/game';
@@ -48,8 +52,8 @@ import { trysteroTransport } from './net/trystero';
 import type { Transport } from './net/transport';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
-/** Where a solo or hosted game starts: ?level=N, or the level of a word typed on the menu. */
-let startLevel = levelFromQuery(location.search, LEVELS.length);
+/** ?level=N: the level the menu offers to continue at, whatever was reached (0: none). */
+const startLevel = levelFromQuery(location.search, LEVELS.length);
 const debug = new URLSearchParams(location.search).has('debug');
 const canvas = $<HTMLCanvasElement>('game'), g = canvas.getContext('2d')!;
 canvas.width = T.screen.w; canvas.height = T.screen.h;
@@ -57,6 +61,8 @@ const scenic = scenicLevel(LEVELS, T.screen.h), TITLE_MAP = LEVELS.indexOf(sceni
 /** The levels, then the race courses: a map's number means the same on both sides of a room. */
 const MAPS = [...LEVELS, ...RACES], MAP_FILES = [...LEVEL_FILES, ...RACE_FILES];
 const purse = new PurseStore(), purse2 = new PurseStore(undefined, PURSE_2), times = new TimesStore();
+const careers = [new CareerStore(), new CareerStore(undefined, CAREER_2)] as const, copters = () => careers.map(c => c.golden);
+const progress = new Progress(), reached = () => startLevel || progress.reached;
 const courseName = (file: string) => file.split('/').pop()!.replace('.tmj', '');
 let sprites: SpriteRenderer | null = null;
 
@@ -64,9 +70,9 @@ let sprites: SpriteRenderer | null = null;
 const sound = new Sound(), volumes = (): Volumes => [soundLabel(sound.settings), musicLabel(sound.settings)];
 sound.attach(window);
 
-const filesOf = new Map<number, string[]>();
-const ahead = new Ahead(files, map => { let f = filesOf.get(map); if (!f) filesOf.set(map, f = levelFiles(MAPS[map]!, MAP_FILES[map]!)); return f; });
-const loading = new LoadingScreen($, text => { $('menu-say').textContent = text || (menuOn ? spoken(describe(screen)) : ''); });
+const filesOf = new Map<number, string[]>(), picturesOf = (map: number) => { let f = filesOf.get(map); if (!f) filesOf.set(map, f = levelFiles(MAPS[map]!, MAP_FILES[map]!)); return f; };
+const ahead = new Ahead(files, picturesOf);
+const loading = new LoadingScreen($, text => { $('menu-say').textContent = text || (menuOn ? aloud() : ''); });
 /** The map whose pictures are still on their way, or null: until they are here nothing is drawn, simulated or answered. */
 let missing: { map: number; state: State } | null = null, sounds = false;
 /** Once a frame: may map `now` be drawn? `next`: the one to have ready after it. */
@@ -86,13 +92,15 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('click', () => { if (using.touch && missing?.state.failed) ahead.retry(missing.map); });
 
+/** Tells the player something in a running game. */
+let notify: (text: string) => void = () => {};
 /** What a game does when its page is hidden, turned to portrait or no longer the whole screen. */
 let interrupted = () => {};
 const touch = new Touch($('touch'), $('stage'), $('turn'), () => interrupted());
 const splash = new Splash($('turn'), $('poster'), $('turn-wide'), $('turn-say'), scenic, title, T);
 /** Once a frame: the upright screen, if the phone is held so; true if it is. */
 function upright(solo: boolean, now: number): boolean {
-  const kind = uprightScreen(touch.upright, menuOn, solo);
+  const kind = uprightScreen(touch.upright, menuOn, solo, 'invited' in screen && !!screen.invited);
   if (kind) splash.draw(kind, now);
   return !!kind;
 }
@@ -128,6 +136,7 @@ function play(session: Session) {
   /** A line about the sound after M, and until when it stays. */
   let soundNote = '', soundUntil = 0;
   sound.onMute = label => { soundNote = label; soundUntil = performance.now() + 1500; say(label); };
+  notify = text => { soundNote = text; soundUntil = performance.now() + 5000; say(text); };
   const did = (pick?: string) => { if (pick) sound.play({ sound: 'menu-confirm' }); if (pick === 'Restart level') session.restart(); if (pick === 'Leave') location.reload(); };
   const choose = (key: Key) => {
     if (louder(key)) return;
@@ -151,12 +160,17 @@ function play(session: Session) {
     did(s.pick === undefined ? undefined : menuItems(true)[s.pick]);
   };
   interrupted = () => { if (session.solo && pause === null && !after.on) openPause(); };
-  $('join-box').hidden = true;
+  $('join-box').hidden = linkBox.hidden = true;
   const quit = () => location.reload(), nuggets = new NuggetFx(), hints = session.crew.map(() => new Hints()), rests = session.crew.map(() => new RestHint());
   /** The help shown now; seconds left of each pilot's sign for a refused gear press. */
   let hint: readonly string[] | null = null, worn: readonly (readonly string[] | null)[] = [], refused = session.crew.map(() => 0);
+  /** The golden copters as this game began: a new one shows only as it lands at home. The other player of an online game sees a wooden one: that nothing tells them needs no change of protocol. */
+  const owned = copters(), golden = new Set(session.crew.filter((_, i) => owned[i])), chime = (s: Parameters<typeof sound.play>[0]['sound']) => sound.play({ sound: s });
   const crew: Crew | undefined = two ? { seats: () => seats, names: session.world.copters.map(c => pilotName(c.pilot)) as [string, string] } : undefined;
-  const after = session.world.level.race ? new AfterRace(session, times, courseName(MAP_FILES[session.levelIndex]!), say, quit, crew) : new AfterLevel(session, purse, LEVELS.length, say, quit, crew && { ...crew, purse: purse2 }, s => sound.play({ sound: s }));
+  const after = session.world.level.race ? new AfterRace(session, times, courseName(MAP_FILES[session.levelIndex]!), say, quit, crew) : new AfterLevel(session, purse, LEVELS.length, say, quit, crew && { ...crew, purse: purse2 }, chime, { careers, open: () => new Ending({
+    flown: session.world, levels: LEVELS, files: LEVEL_FILES, say, play: chime, quit, still: matchMedia('(prefers-reduced-motion: reduce)').matches, here: map => files.state(picturesOf(map)),
+    flyers: session.crew.map((id, i) => ({ id, name: pilotName(copterById(session.world, id)?.pilot ?? ''), career: careers[i]!, won: owned[i] === null })),
+  }), cleared: level => progress.cleared(level) });
   // Any key ends the title card; after a cleared level the keys belong to the results and the workshop.
   window.addEventListener('keydown', e => {
     const r = route(e, { pause: pause !== null, after: after.on, intro: session.intro > 0, stranded: session.stranded });
@@ -189,12 +203,13 @@ function play(session: Session) {
   let view: View = { x: 0, y: 0, w: T.screen.w, h: T.screen.h, ...(two ? { z: 1 } : {}) }, lead = 0, last = performance.now();
   const frame = (now: number) => {
     const { lost, strange } = pads.poll(rawPads(), document.hasFocus());
-    if (lost || strange !== null) { padNote = lost ? 'Gamepad unplugged' : 'Set this gamepad up first: title menu, Controls'; padLeft = 5; }
+    if (lost || strange !== null) { padNote = lost ? 'Gamepad unplugged' : 'Set this gamepad up first: title menu, Settings'; padLeft = 5; }
     if (lost && two) seats = withoutPads(seats, i => pads.has(i));
     if (lost && session.solo && pause === null && !after.on) { told = padNote; openPause(`${padNote}. `); }
     padLeft -= (now - last) / 1000;
     const i = session.levelIndex, coming = rulesOf(session.world.level).next(i), follows = MAPS[coming] && !MAPS[coming].race === !session.world.level.race ? coming : null;
-    session.loaded = ready(i, follows, now);
+    const ending = after instanceof AfterLevel ? after.ending : null;
+    session.loaded = ready(...(ending?.maps ?? [i, follows] as const), now);
     const events: GameEvent[] = [], elapsed = loop.advance((now - last) / 1000), ticks = pause !== null && session.solo ? 0 : elapsed;
     for (let n = ticks; n > 0; n--) {
       const idle = after.on || pause !== null, inp = two ? keys.read(...seats[0]) : keys.read(), mate = two ? keys.read(...seats[1]) : undefined;
@@ -210,14 +225,15 @@ function play(session: Session) {
     }
     last = now;
     refused = refused.map(s => Math.max(0, s - ticks * T.dt));
-    after.update(ticks * T.dt);
+    after.update(session.loaded && !touch.upright ? ticks * T.dt : 0); // nothing to miss behind the upright screen
     touch.show(session.loaded && !two && pause === null && !after.on && !session.stranded, tuningOf(session.world, session.ownId).active?.id ?? null, hasStone(session.world.level));
     upright(session.solo, now);
     if (!session.loaded) { requestAnimationFrame(frame); return; }
     sound.frame(session.world, events, view, ticks * T.dt, !after.on && session.intro <= 0 && !session.stranded && !(pause !== null && session.solo));
-    sound.music.want(trackOf(session.world.level), pause !== null && session.solo ? 'paused' : after.on || session.stranded ? 'soft' : 'play');
+    sound.music.want(ending?.track ?? trackOf(session.world.level), ending ? 'play' : pause !== null && session.solo ? 'paused' : after.on || session.stranded ? 'soft' : 'play');
     if (after.on || session.stranded) pause = null;
-    const notice = noticeOf(session) ?? (padLeft > 0 ? padNote : now < soundUntil ? soundNote : sound.blocked ? WANT_KEY : null);
+    const notice = (ending ? null : noticeOf(session)) ?? (padLeft > 0 ? padNote : now < soundUntil ? soundNote : sound.blocked ? WANT_KEY : null);
+    if (sprites && !ending) { sprites.marked = !!two; sprites.gold = golden; }
     if (after.covers) { after.draw(g, sprites); if (notice) drawNotice(g, notice, two ? 136 : undefined); requestAnimationFrame(frame); return; }
     const w = session.world, me = copterById(w, session.ownId);
     // layers: biome backdrop (its own canvas), the baked terrain, the sprites, the water, the grass fringe
@@ -227,7 +243,6 @@ function play(session: Session) {
     terrain.drawBelow(wg, w, mapFile, shown, ticks * T.dt, events, waterNow(w.level, w.t).map(r => r.y));
     if (race) drawGates(wg, w, session.crew, shown);
     drawWeather(wg, w, shown, me, two ? copterById(w, session.crew[1]!) : undefined); // under the sprites: passengers and bubbles stay readable
-    if (sprites) sprites.marked = !!two;
     sprites?.update(w, events, ticks * T.dt);
     const low = two ? pairBoxes(w).at(-1)! : null, under = low ? low.y + low.h : 0; // two's own notes come below the line under their map
     const banner = $('code-banner').textContent!, label = { x: Math.max(8, ...touch.over.filter(r => r.x < T.screen.w / 2 && r.y + r.h > 514).map(r => r.x + r.w + 6)), y: 514, w: textWidth(banner, 2) + 8, h: 22 };
@@ -281,11 +296,12 @@ function canvasPoint(e: MouseEvent): [number, number] {
 }
 
 let screen: Screen = TITLE, menuOn = true;
+const aloud = () => spoken(describe(screen, copters()));
 /** The room opened on the host screen, waiting for player 2. */
 let hosted: { session: HostSession; net: Transport } | null = null;
 /** The room being joined, until its host's welcome. */
 let joining: { session: GuestSession; net: Transport; code: string; since: number } | null = null;
-const codeInput = $<HTMLInputElement>('code');
+const codeInput = $<HTMLInputElement>('code'), linkBox = $<HTMLInputElement>('link');
 /** Why the co-op room cannot be reached, for the player; the game goes on trying. */
 let trouble = '';
 const setTrouble = (why: string) => { if (!menuOn || trouble === why) return; trouble = why; if (why) $('menu-say').textContent = spoken(`${why} Escape to go back.`); };
@@ -300,29 +316,32 @@ function room(code: string) {
 }
 
 /** Where a game starts in MAPS, and with which upgrades (none in a race). */
-const from = (course?: number) => course === undefined ? [startLevel, fitted(purse.get())] as const : [LEVELS.length + course, {}] as const;
+const from = ({ course, level = 0 }: Flight) => course === undefined ? [level, fitted(purse.get())] as const : [LEVELS.length + course, {}] as const;
 
 /** ?pair=<pilot>: Play alone starts for two on this computer, with that pilot as the second. For the timing scripts. */
 const friend = new URLSearchParams(location.search).get('pair');
-function playPair(pilots: [string, string], course?: number) {
-  const [start, gear] = from(course);
-  play(new PairSession(MAPS, pilots, T, start, [gear, course === undefined ? fitted(purse2.get()) : {}]));
+function playPair(pilots: [string, string], flight: Flight) {
+  const [start, gear] = from(flight);
+  play(new PairSession(MAPS, pilots, T, start, [gear, flight.course === undefined ? fitted(purse2.get()) : {}]));
 }
 
 function run(effect: Effect) {
   switch (effect.t) {
-    case 'pair': seats = effect.seats; return playPair(effect.pilots, effect.course);
-    case 'solo': if (friend) return playPair([effect.pilot, friend], effect.course);
-      return play(new HostSession(MAPS, effect.pilot, T, undefined, ...from(effect.course)));
+    case 'pair': seats = effect.seats; return playPair(effect.pilots, effect);
+    case 'solo': if (friend) return playPair([effect.pilot, friend], effect);
+      return play(new HostSession(MAPS, effect.pilot, T, undefined, ...from(effect)));
     case 'host': {
       const net = room(effect.code);
-      hosted = { session: new HostSession(MAPS, effect.pilot, T, net, ...from(effect.course)), net };
+      hosted = { session: new HostSession(MAPS, effect.pilot, T, net, ...from(effect)), net };
       $('code-banner').textContent = `Room ${effect.code}`;
       return;
     }
     case 'start': return hosted && play(hosted.session);
     case 'leave': hosted?.net.leave(); hosted = null; joining?.net.leave(); joining = null; trouble = ''; $('code-banner').textContent = ''; return;
-    case 'level': startLevel = effect.level; return;
+    case 'share': linkBox.value = inviteLink(effect.code, location); void shareLink(linkBox.value, navigator, using.touch).then(shared => act({ shared })); return;
+    case 'copter':
+      if (careers[effect.who].golden === null) return;
+      careers[effect.who].swap(); sound.play({ sound: 'menu-confirm' }); $('menu-say').textContent = aloud(); return;
     case 'sound': $('menu-say').textContent = sound.change(effect.step); return;
     case 'pad': return pads.save(effect.id, effect.map);
     case 'join': { // the game starts once the host welcomes us (menuFrame); Esc leaves
@@ -342,13 +361,15 @@ window.addEventListener('blur', () => held.clear());
 
 function act(a: Action) {
   if (!menuOn) return;
-  const was = screen.s, tried = screen.s === 'pair' && screen.trying, next = step(screen, a, undefined, window.isSecureContext);
+  const was = screen.s, tried = screen.s === 'pair' && screen.trying, next = step(screen, a, undefined, window.isSecureContext, reached());
   const heard = menuSound(screen, next, a);
   if (heard) sound.play({ sound: heard });
   screen = next.screen;
   if (screen.s === 'pair' && (was !== 'pair' || screen.trying !== tried)) changed = performance.now();
-  $('menu-say').textContent = spoken(describe(screen));
-  const boxed = screen.s === 'join' || screen.s === 'code';
+  $('menu-say').textContent = aloud();
+  const boxed = (screen.s === 'join' && !screen.invited) || screen.s === 'code', refused = screen.s === 'host' && screen.shared === 'refused';
+  linkBox.hidden = !refused; linkBox.style.top = `${linkY() / 9.6}cqw`;
+  if (refused && typeof a === 'object' && 'shared' in a) { linkBox.focus(); linkBox.select(); }
   $('join-box').hidden = !boxed;
   $('join').textContent = screen.s === 'code' ? 'Go' : 'Join';
   codeInput.setAttribute('aria-label', screen.s === 'code' ? 'Level word' : 'Room code');
@@ -370,9 +391,20 @@ codeInput.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.repeat) act({ submit: codeInput.value }); // Escape: the window handler
 });
 $('join').onclick = () => act({ submit: codeInput.value });
+/** A friend's link was opened: its code leaves the address at once, so that a reload does not knock at an old room. */
+function followInvite() {
+  const invite = roomInvited(location.hash);
+  if (location.hash.startsWith('#join=')) history.replaceState(null, '', location.pathname + location.search);
+  if (!invite) return;
+  if (menuOn) act({ invite }); else notify('Leave this game to open the link');
+}
+window.addEventListener('hashchange', followInvite);
+// back from a chat app: a complaint from before may be out of date, and time asleep was no knocking
+document.addEventListener('visibilitychange', () => { if (document.hidden || !menuOn) return; trouble = ''; if (joining) joining.since = performance.now(); });
 canvas.addEventListener('click', e => {
   if (!menuOn) return;
   if (goesBack(screen) && within(BACK, ...canvasPoint(e))) return act('back');
+  if (swaps(screen, copters()) && within(SWAP, ...canvasPoint(e))) return act('up');
   const i = hitItem(screen, ...canvasPoint(e));
   if (i !== null) act({ click: i });
 });
@@ -383,18 +415,19 @@ let menuLast = performance.now();
 const menuFrame = (now: number) => {
   if (!menuOn) return;
   const course = screen.s === 'course' ? screen.cursor : screen.s === 'race' ? screen.course : null;
-  if (!ready(TITLE_MAP, course === null ? startLevel : LEVELS.length + course, now)) { upright(true, now); menuLast = now; requestAnimationFrame(menuFrame); return; }
+  if (!ready(TITLE_MAP, course === null ? ('level' in screen ? screen.level : undefined) ?? reached() : LEVELS.length + course, now)) { upright(true, now); menuLast = now; requestAnimationFrame(menuFrame); return; }
   const raw = rawPads(), learning = screen.s === 'pad' && !isDone(screen.setup);
   const { strange } = pads.poll(raw, document.hasFocus() && !learning);
   if (!menuOn) return; // that press started a game
   if (screen.s === 'pad') { const setup = document.hasFocus() ? learn(screen.setup, raw) : screen.setup; if (setup !== screen.setup) act({ learnt: setup }); }
   else if (strange !== null && screen.s === 'title' && !offered.has(strange)) { offered.add(strange); act('pad'); }
   const best = course === null ? null : times.best(courseName(RACE_FILES[course]!));
-  const note = screen.s === 'sound' ? volumes().join('   ') : course !== null ? (best === null ? 'No time here yet' : `Your best: ${raceTime(best)}`) : screen.s === 'title' && screen.error ? screen.error : sound.blocked ? WANT_KEY : startLevel > 0 ? `Starting at level ${startLevel + 1}: ${LEVELS[startLevel]!.name}` : pads.ready === 'standard' ? PAD_READY : '';
+  const note = screen.s === 'sound' ? volumes().join('   ') : course !== null ? (best === null ? 'No time here yet' : `Your best: ${raceTime(best)}`) : sound.blocked ? WANT_KEY : pads.ready === 'standard' ? PAD_READY : '';
   const s = hosted?.session ?? joining?.session;
   if (s?.otherVersion) setTrouble(`${OTHER_VERSION}. Both: get the same one.`);
-  else if (joining && !trouble && now - joining.since > KNOCKING * 1000) setTrouble('Cannot reach that room. Check the code, or try another network.');
+  else if (joining && !trouble && now - joining.since > KNOCKING * 1000) setTrouble(screen.s === 'join' && screen.invited ? 'Nobody answers in that room. Ask your friend for a new link.' : 'Cannot reach that room. Check the code, or try another network.');
   const typed = { text: codeInput.value, from: codeInput.selectionStart ?? 0, to: codeInput.selectionEnd ?? 0, on: document.activeElement === codeInput };
+  title.copters = copters();
   if (!upright(true, now)) title.draw(g, screen, now / 1000, Math.min(0.1, (now - menuLast) / 1000), note, trouble, held, typed);
   menuLast = now;
   sound.music.want(TITLE_TRACK);
@@ -404,5 +437,6 @@ const menuFrame = (now: number) => {
   requestAnimationFrame(menuFrame);
 };
 sound.onMute = label => { $('menu-say').textContent = label; };
-$('menu-say').textContent = spoken(describe(screen));
+$('menu-say').textContent = aloud();
+followInvite();
 requestAnimationFrame(menuFrame);
