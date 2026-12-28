@@ -167,4 +167,3 @@ export function buzz(w: Pick<World, 'baskets' | 't' | 'T'>, c: Copter) {
 }
 /** Seconds of the mushroom left for a copter, 0 for none. */
 export const mixedLeft = (w: Pick<World, 'baskets' | 't'>, id: number) => Math.max(0, (w.baskets?.pranks[id]?.mixed ?? 0) - w.t);
-export const beesLeft = (w: Pick<World, 'baskets' | 't'>, id: number) => Math.max(0, (w.baskets?.pranks[id]?.bees ?? 0) - w.t);

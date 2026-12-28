@@ -375,6 +375,20 @@ describe('the baskets\' clouds', () => {
     expect(later[0]!.kind).toBe(now[0]!.kind); // the same cloud: the same key and place
     expect(at(caught + B.mixed + 1)).toEqual([]);
   });
+  it('the bees are drawn while they push and as they fly off, then no more (they stuck to the copter to the end of the level)', () => {
+    const w = withBasket('bees'), l = layer();
+    onto(w); step(w);
+    const until = w.baskets!.pranks[0]!.bees, off = lengthOf(art.anims['swarm-off']), calls: string[] = [];
+    const g = { save() {}, restore() {}, translate() {}, drawImage(_: unknown, sx: number, sy: number) { calls.push(`${sx},${sy}`); } } as unknown as CanvasRenderingContext2D;
+    const at = (t: number, still = false) => { calls.length = 0; l.still = still; w.t = t; l.drawFront(g, w, { x: 0, y: 0, w: 960, h: 540 }); return [...calls]; };
+    const of = (anim: string) => art.anims[anim]!.frames.map(f => `${f.x},${f.y}`);
+    for (const still of [false, true]) {
+      expect(of('swarm')).toContain(at(until - 1, still)[0]);
+      expect(at(until + 0.01, still)).toEqual([of('swarm-off')[0]]);
+      expect(at(until + off - 0.01, still)).toEqual([of('swarm-off').at(-1)]); // flying off, not frozen
+      for (const later of [off + 0.01, 5, 120]) expect(at(until + later, still)).toEqual([]);
+    }
+  });
   it('they keep off a passenger standing near (their own avoid boxes in the placement)', () => {
     const body = { x: 90, y: 0, w: 40, h: 84 }, item = { ax: 110, ay: 140, w: 40, h: 30 };
     const [free] = placeBubbles([{ ...item, avoid: [body] }], { x: 0, y: 0, w: 960, h: 540 });

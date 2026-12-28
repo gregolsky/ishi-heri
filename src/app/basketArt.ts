@@ -1,4 +1,4 @@
-import { beesLeft, inRock, mixedLeft, type Basket, type Prize } from '../core/baskets';
+import { inRock, mixedLeft, type Basket, type Prize } from '../core/baskets';
 import type { GameEvent } from '../core/events';
 import type { Level } from '../core/level';
 import type { World } from '../core/world';
@@ -126,9 +126,9 @@ export class BasketLayer {
     for (const p of this.pops) { const u = w.t - p.at; if (u < BURST) this.play(g, 'burst', u, p.x, p.y); }
     for (const c of w.copters) {
       if (c.dead > 0) continue;
-      const bees = beesLeft(w, c.id), mixed = mixedLeft(w, c.id), since = w.T.basket.bees - bees;
-      if (bees > 0) this.play(g, 'swarm', this.still ? since / 2 : since, c.x, c.y);
-      else { const off = -bees; if (off < 0.36 && w.baskets?.pranks[c.id]?.bees) this.play(g, 'swarm-off', off, c.x, c.y); }
+      const until = w.baskets?.pranks[c.id]?.bees ?? 0, off = w.t - until, mixed = mixedLeft(w, c.id), since = w.T.basket.bees + off;
+      if (off < 0) this.play(g, 'swarm', this.still ? since / 2 : since, c.x, c.y);
+      else if (until && off < lengthOf(A.anims['swarm-off'])) this.play(g, 'swarm-off', off, c.x, c.y);
       // stars round the pilot's head (larger in the zoomed-out view of two, to stay readable)
       const dizzy = A.anims.dizzy, k = Math.max(1, 1 / (view.z ?? 1));
       if (mixed > 0 && dizzy) {
