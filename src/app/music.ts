@@ -1,7 +1,10 @@
 import { BIOMES, type Level } from '../core/level';
-import { TRACKS, type Track } from './musicData';
 
 /** The music: which track goes with which level, and the player. Like sound.ts, whatever goes wrong here is silence. */
+
+/** The files in public/music: a biome's number, and its first (a) or second (b) song. */
+export const TRACKS = ['1a', '1b', '2a', '2b', '3a', '3b', '4a', '4b', '5a', '5b', '6a', '6b'] as const;
+export type Track = typeof TRACKS[number];
 
 /** Played by the B track of their biome: the stormy, the closed in, the last. */
 const B: readonly string[] = ['Stalactites', 'Thunderhead', 'The Chimney', 'Vine Tunnels', 'Monsoon', 'Cistern', 'Stormy Ridge', 'Haboob', 'Meltwater Shaft', 'Ice Cavern', 'Whiteout', 'Sealed Grotto', 'Ashfall', 'Caldera', 'Spider Hall', 'Rising Dark', 'Mountain Heart',
@@ -17,8 +20,8 @@ const MOODS: Record<Mood, { level: number; tones: number }> = { play: { level: 1
 const EASE = 0.25, CROSS = 0.6, GONE = 3;
 
 /**
- * Plays one track at a time from a decoded buffer: a media element streams, but cannot repeat without a gap.
- * shortcut: up to 75 MB while a long track plays, twice that in a crossfade; ship shorter loops if a small machine struggles.
+ * Plays one track at a time, whole and over again, from a decoded buffer: a media element streams, but cannot repeat without a gap.
+ * shortcut: up to 80 MB while a long track plays, twice that in a crossfade; ship shorter songs if a small machine struggles.
  */
 export class Music {
   private on: { ctx: AudioContext; volume: GainNode; mood: GainNode; tones: BiquadFilterNode } | null = null;
@@ -70,7 +73,7 @@ export class Music {
     this.playing = null;
     if (old) { old.gain.gain.setTargetAtTime(0, now, CROSS); old.source.stop(now + GONE); old.source.onended = () => old.gain.disconnect(); }
     const source = on.ctx.createBufferSource(), gain = on.ctx.createGain();
-    Object.assign(source, { buffer, loop: true, loopStart: TRACKS[track].start, loopEnd: TRACKS[track].end });
+    Object.assign(source, { buffer, loop: true });
     gain.gain.value = 0; gain.gain.setTargetAtTime(1, now, old ? CROSS : 0.1);
     source.connect(gain); gain.connect(on.tones); source.start();
     this.playing = { track, source, gain };

@@ -119,10 +119,10 @@ describe('wind on a race course', () => {
 
 describe('the fruit tree by biome (user, 2026-12-24: bare and snowy in winter)', () => {
   const m = manifest as unknown as Manifest;
-  it('every winter level with a tree grows the snowy one, every other level the green one', () => {
+  it('every winter level with a tree grows the snowy one, every cave level the mushroom, every other level the green one', () => {
     const trees = LEVELS.filter(l => l.tree);
-    expect(trees.some(l => l.biome === 'winter')).toBe(true);
-    for (const l of trees) expect(treeSprite(l.biome), l.name).toBe(l.biome === 'winter' ? 'tree-a-winter' : 'tree-a');
+    expect(trees.some(l => l.biome === 'winter') && trees.some(l => l.biome === 'caves')).toBe(true);
+    for (const l of trees) expect(treeSprite(l.biome), l.name).toBe(l.biome === 'winter' ? 'tree-a-winter' : l.biome === 'caves' ? 'shroom' : 'tree-a');
   });
   it('loose ground (sand, snow, ash) drifts over the root ends in its own colours; grass needs none', () => {
     for (const b of ['plains', 'jungle'] as const) expect(groundLip(b), b).toBeUndefined();

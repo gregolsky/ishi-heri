@@ -2,13 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { LEVELS } from '../src/level/levels';
 import { RACES } from '../src/level/races';
 import { BIOMES } from '../src/core/level';
-import { Music, TITLE_TRACK, trackOf } from '../src/app/music';
-import { TRACKS } from '../src/app/musicData';
+import { Music, TITLE_TRACK, TRACKS, trackOf } from '../src/app/music';
 
 describe('which track plays where', () => {
   it('the biome sets the number, on every level and race', () => {
     for (const l of [...LEVELS, ...RACES]) expect(trackOf(l)[0], l.name).toBe(String(BIOMES.indexOf(l.biome) + 1));
-    for (const l of [...LEVELS, ...RACES]) expect(TRACKS, l.name).toHaveProperty(trackOf(l));
+    for (const l of [...LEVELS, ...RACES]) expect(TRACKS, l.name).toContain(trackOf(l));
   });
   it('both tracks of a biome are heard, B by its fifth level at the latest, and in every storm of the biome\'s last levels', () => {
     for (const b of BIOMES) {
@@ -19,8 +18,7 @@ describe('which track plays where', () => {
     for (const name of ['Thunderhead', 'Monsoon', 'Haboob', 'Whiteout', 'Ashfall']) expect(trackOf(LEVELS.find(l => l.name === name)!)[1], name).toBe('b');
   });
   it('every track has its file, and no other is shipped', () => {
-    expect(Object.keys(import.meta.glob('../public/music/*')).map(f => f.split('/').pop()!.replace('.mp3', '')).sort()).toEqual(Object.keys(TRACKS).sort());
-    for (const t of Object.values(TRACKS)) expect(t.end - t.start).toBeGreaterThan(20);
+    expect(Object.keys(import.meta.glob('../public/music/*')).map(f => f.split('/').pop()!.replace('.mp3', '')).sort()).toEqual([...TRACKS].sort());
   });
 });
 
@@ -41,11 +39,11 @@ function player(fetcher: (url: string) => Promise<Response> = async () => new Re
 }
 
 describe('the music player', () => {
-  it('fetches nothing before there is sound, then only the track that is wanted', async () => {
+  it('fetches nothing before there is sound, then only the track that is wanted, and repeats it whole', async () => {
     const p = player(); p.music.want(TITLE_TRACK); expect(p.fetched).not.toHaveBeenCalled();
     p.on(); p.music.want(TITLE_TRACK); p.music.want(TITLE_TRACK); await flush();
     expect(p.fetched.mock.calls.map(c => c[0])).toEqual([expect.stringMatching(/music\/1a\.mp3$/)]);
-    expect(p.sources).toHaveLength(1); expect(p.sources[0]).toMatchObject({ loop: true, loopStart: TRACKS['1a'].start, loopEnd: TRACKS['1a'].end, started: 1, stopped: null });
+    expect(p.sources).toHaveLength(1); expect(p.sources[0]).toMatchObject({ loop: true, loopStart: 0, loopEnd: 0, started: 1, stopped: null });
   });
   it('the same track goes on through results and Try again; softer there, duller in a pause', async () => {
     const p = player(); p.on(); p.music.want('2a'); await flush(); const [, mood] = p.gains, open = p.filters[0]!.frequency.value, full = mood!.gain.value;
@@ -62,7 +60,7 @@ describe('the music player', () => {
     const p = player(); p.on(); let n = 0;
     for (const name of ['Whiteout', 'Glow Cave', 'Spider Hall', 'Rush Hour']) {
       const t = trackOf(LEVELS.find(l => l.name === name)!); p.music.want(t, 'soft'); p.music.want(t); await flush(); n++;
-      expect(p.sources, name).toHaveLength(n); expect(p.sources[n - 1], name).toMatchObject({ loopStart: TRACKS[t].start, loopEnd: TRACKS[t].end, stopped: null }); if (n > 1) expect(p.sources[n - 2]!.stopped).toBeGreaterThan(0);
+      expect(p.sources, name).toHaveLength(n); expect(p.sources[n - 1], name).toMatchObject({ loopStart: 0, loopEnd: 0, stopped: null }); expect(p.fetched.mock.lastCall![0]).toMatch(`/${t}.mp3`); if (n > 1) expect(p.sources[n - 2]!.stopped).toBeGreaterThan(0);
     }
   });
   it('two changes in a hurry: only the last one plays', async () => {
@@ -78,7 +76,7 @@ describe('the music player', () => {
   });
   it('a missing file with nothing playing yet: the title\'s track plays; that one missing too is silence, no endless asking', async () => {
     const p = player(async url => url.includes('2b') ? new Response(null, { status: 404 }) : new Response(new ArrayBuffer(8))); p.on(); p.music.want('2b'); await flush(); await flush();
-    expect(p.sources).toHaveLength(1); expect(p.sources[0]).toMatchObject({ loopEnd: TRACKS[TITLE_TRACK].end, started: 1 });
+    expect(p.sources).toHaveLength(1); expect(p.sources[0]).toMatchObject({ started: 1 }); expect(p.fetched.mock.lastCall![0]).toMatch(`/${TITLE_TRACK}.mp3`);
     const none = player(async () => { throw new Error('offline'); }); none.on(); for (let i = 0; i < 5; i++) { none.music.want('2b'); await flush(); }
     expect(none.sources).toHaveLength(0); expect(none.fetched).toHaveBeenCalledTimes(2);
   });

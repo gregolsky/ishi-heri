@@ -354,7 +354,14 @@ function world() {
   const idle = { ...both, frames: both.frames.slice(0, seq.length) }, fruitAt = apples.map(a => [a.cx - ax, a.cy - ay]);
   out['tree-a'] = { anims: { idle }, fruit: fruitAt, ...planted(idle, ROOTS, SINK) };
   if (wf.length) { const snow = { ...both, frames: both.frames.slice(seq.length) }; out['tree-a-winter'] = { anims: { idle: snow }, fruit: fruitAt, ...planted(idle, ROOTS, SINK) }; } // the summer tree's foot line: bare, its widest row is no longer the crown
+  // the caves' fruit tree (user, 2027-01-01): a mushroom with a face on tree-a's frame, its fruit, foot and sink; only
+  // its eyes move (pieces/world/shroom/eyes.cjs), so the strip holds the distinct frames and repeats share one image
+  const SHROOM = 'dome', S = `${ART}/pieces/world/shroom`, sj = json(`${S}/shroom.json`), take = sj.takes[SHROOM];
+  const sf = anim(strip(`${S}/${take.strip}`, sj.frameW), sj.anchor, sj.ms, true);
+  out.shroom = { anims: { idle: { loop: true, frames: take.sequence.map(i => ({ ...sf.frames[i] })) } }, fruit: fruitAt, base: sf.frames[0].ay + SINK, sink: SINK };
   out.fruit = { anims: { still: anim([P.load(`${W}/${o.fruit.still}`)], centre, 0, false) } };
+  // the caves (user, 2027-01-01): a pale ring round the fruit, so red reads on the mushroom's orange cap; same centre
+  out['fruit-cave'] = { anims: { still: anim([P.outline(P.load(`${W}/${o.fruit.still}`), [255, 236, 170])], centre, 0, false) } };
   const stone = anim([P.load(`${ART}/pieces/world/stone2/stone-e.png`)], feet, 0, false);
   out.stone = { anims: { still: stone }, ...planted(stone) }; // sits on its bottom
   // the dino's anchor is the ground under its snout tip (x 606, y 205 per world.json); `mouth` is that tip from the anchor

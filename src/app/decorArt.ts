@@ -974,36 +974,3 @@ export const crystals = (v: number, hang: boolean): Pix => crystalCluster(v, han
 /** The landmark: a tall cluster, 60 to 84 px, standing or hanging. */
 export const geode = (v: number, hang = false): Pix => crystalCluster(v, 30 + (v % 3) * 6, 5, hang);
 
-/**
- * The caves' fruit tree: a giant glowing mushroom as big as tree-a (169 x 271, anchor 85, 253; its cap is the tree's crown,
- * so the canopy, the hit area and the fruit's spots stay the rules'). Warm amber, unlike the cool decorative ones, with
- * ripe pods under the rim: the fruit itself is drawn by the game at the tree's fruit points.
- */
-export function fruitShroom(): Pix {
-  const { p, px } = art2(170, 272, 85, 254);
-  const cap: RGB = [255, 170, 70], hi = mixRgb(cap, [255, 255, 230], 0.6), lo = mixRgb(cap, [60, 20, 30], 0.55), rim = mixRgb(cap, [40, 14, 24], 0.75), gill = mixRgb(cap, [30, 10, 20], 0.82);
-  // the stem: thick, creamy, leaning a little and swelling at the foot, streaked, a frilled ring under the cap
-  for (let y = 0; y < 64; y++) {
-    const half = 8 + (y < 8 ? Math.round((8 - y) * 0.8) : 0), l = -half + Math.round(Math.sin(y / 64 * Math.PI) * 3);
-    px('#8a7a62', l, -y - 1, half * 2, 1); px('#e8dcc0', l + 2, -y - 1, half + 1, 1); px('#fff6e0', l + 4, -y - 1, 2, 1); px('#4a3c30', l, -y - 1, 1, 1); px('#4a3c30', l + half * 2 - 1, -y - 1, 1, 1);
-    if ((y * 7) % 11 < 2) px('#b8a888', l + 3 + (y % 5) * 2, -y - 1, 1, 1);
-  }
-  px('#cdbd9c', -9, -58, 22, 2); px('#f0e4c8', -8, -58, 9, 1); px('#8a7a62', -10, -56, 24, 1); px('#6a5a48', -9, -55, 4, 1); px('#6a5a48', 6, -55, 5, 1); // a skirt-like ring
-  // the cap: a round dome (a half ellipse) from y -126 (art px) down to the rim at -72, shaded as a dome lit from the upper left
-  const top = -126, rimY = -72, R = 42, deep = mixRgb(cap, [40, 10, 24], 0.7), tones = [deep, lo, cap, mixRgb(cap, hi, 0.5), hi];
-  for (let y = top; y <= rimY; y++) {
-    const e = (rimY - y) / (rimY - top), half = Math.round(R * Math.sqrt(Math.max(0, 1 - e * e)));
-    for (let x = -half; x < half; x++) {
-      const u = (x + 0.5) / R, z = Math.sqrt(Math.max(0, 1 - u * u - e * e)), d = -u * 0.55 + e * 0.5 + z * 0.67; // the dome's normal on the light
-      const band = d + (BAYER4[(y & 3) * 4 + (x & 3)]! / 16 - 0.5) * 0.12;
-      px(tones[Math.max(0, Math.min(4, Math.floor((band - 0.15) * 5)))]!, x, y);
-    }
-    px(rim, -half, y); px(rim, half - 1, y);
-    if (y > top) px(rim, -half, y - 1, 1, 1);
-  }
-  px(rim, -R, rimY + 1, R * 2, 1); px(gill, -R + 2, rimY + 2, R * 2 - 4, 2); // the rim turning under, the gills
-  for (let x = -R + 4; x < R - 4; x += 3) px(mixRgb(cap, [255, 220, 160], 0.3), x, rimY + 2);
-  const spots: [number, number, number][] = [[-20, -110, 4], [-4, -118, 3], [14, -106, 4], [-30, -92, 3], [27, -92, 3], [2, -96, 5], [-14, -82, 3], [18, -80, 3]];
-  for (const [x, y, s] of spots) { px('#fff4d8', x, y, s, s - 1); px('#ffffff', x, y, 1, 1); px(lo, x + 1, y + s - 1, s, 1); }
-  return p;
-}

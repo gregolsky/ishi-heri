@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { asleep, Bats, batsFor, BAT_REST, BAT_WAKE } from '../src/app/bats';
 import { decorFor, type Decor } from '../src/app/decor';
-import { fruitShroom } from '../src/app/decorArt';
 import { trackOf } from '../src/app/music';
-import { TRACKS } from '../src/app/musicData';
 import { keepLook, lightTorches, torchAt, TORCH_REACH, TORCH_SIGHT, SLOW_FRAME, type TorchState } from '../src/app/terrain/caveLight';
 import { textWidth, LETTERS } from '../src/app/bubble';
 import { toRoman } from '../src/app/roman';
@@ -11,7 +9,8 @@ import type { Rect } from '../src/core/geom';
 
 /** The stop signs as the bake puts them (tools/terrain/surface.mjs: a slab at each pad's left end). */
 const signRects = (level: Level): Rect[] => level.caves.map(c => { const w = textWidth(toRoman(c.n)) + 14, h = LETTERS.I!.length + 18; return { x: Math.round(c.x + 6), y: c.floor - h, w, h }; });
-import { ACTOR_LAYERS } from '../src/app/worldLook';
+import { ACTOR_LAYERS, fruitSprite, treeSprite } from '../src/app/worldLook';
+import type { Manifest } from '../src/app/sprites';
 import { testLevel, type Level } from '../src/core/level';
 import { LEVEL_CODES } from '../src/level/codes';
 import { LEVEL_FILES, LEVELS } from '../src/level/levels';
@@ -31,7 +30,6 @@ describe('the caves', () => {
     expect(LEVEL_CODES).toHaveLength(42);
   });
   it('is a sound level, its torches and landmarks on the rock', () => expect(validateLevel(cave, T)).toEqual([]));
-  it('plays the Ice Cavern\'s track until the caves have their own', () => { if (!('6a' in TRACKS)) expect(trackOf(cave)).toBe(trackOf(LEVELS.find(l => l.name === 'Ice Cavern')!)); });
 });
 
 describe('placing the caves\' pictures (validator)', () => {
@@ -140,12 +138,51 @@ describe('drawing order in the caves', () => {
 });
 
 describe('the caves\' fruit tree', () => {
-  it('is a mushroom as big as the tree: its cap covers the canopy the rules use', () => {
-    const p = fruitShroom(), solid = (x: number, y: number) => (p.px[(p.ay + y) * p.w + p.ax + x]! >>> 24) > 128;
+  const m = Object.values(import.meta.glob<Manifest>('../public/sprites/manifest.json', { eager: true, import: 'default' }))[0]!;
+  const sheets = import.meta.glob<string>('../public/sprites/*.png', { query: '?inline', import: 'default' });
+  const id = treeSprite('caves'), s = m.sprites[id]!, a = s.anims.idle!;
+  /** Each distinct frame of the mushroom, as "is (x, y) from its anchor solid". */
+  const frames = async () => {
+    const px = await decodePng(await sheets[`../public/sprites/${m.sheets[a.sheet]}`]!());
+    const seen = new Set<string>();
+    return a.frames.filter(f => !seen.has(`${f.x},${f.y}`) && seen.add(`${f.x},${f.y}`)).map(f => ({ f, solid: (x: number, y: number) =>
+      x >= -f.ax && y >= -f.ay && x < f.w - f.ax && y < f.h - f.ay && px.alpha(f.x + f.ax + x, f.y + f.ay + y) > 128 }));
+  };
+  it('is a mushroom sprite with tree-a\'s fruit points and foot, moving only a little', () => {
+    expect(id).toBe('shroom');
+    expect(s.fruit).toEqual(m.sprites['tree-a']!.fruit);
+    const sink = (k: string) => (m.sprites[k] as { sink?: number }).sink;
+    expect(sink(id)).toBe(sink('tree-a'));
+    expect(a.frames.length).toBe(28);
+    expect(new Set(a.frames.map(f => `${f.x},${f.y}`)).size, 'repeated frames share one image').toBeLessThanOrEqual(8);
+  });
+  it('its cap covers the canopy the rules use and every fruit point', async () => {
     const c = T.tree.canopy;
-    expect(solid(0, -T.tree.height + 6)).toBe(true); // the top of the crown
-    for (const x of [-c.w / 2 + 4, 0, c.w / 2 - 4]) expect(solid(x, -T.tree.height + c.h - 4), `cap at ${x}`).toBe(true);
-    expect(solid(0, -1)).toBe(true); // it stands on the ground
+    for (const { solid } of await frames()) {
+      expect(solid(0, -T.tree.height + 6), 'the top of the crown').toBe(true);
+      for (const x of [-c.w / 2 + 4, 0, c.w / 2 - 4]) expect(solid(x, -T.tree.height + c.h - 4), `cap at ${x}`).toBe(true);
+      for (const [x, y] of s.fruit!) expect(solid(x, y), `fruit at ${x},${y}`).toBe(true);
+    }
+  });
+  it('its stem is joined to its cap: an unbroken solid path from the roots to the top of the crown, and it stands on the ground', async () => {
+    for (const { f, solid } of await frames()) {
+      const ground: [number, number][] = [];
+      for (let y = -4; y < 0; y++) for (let x = -f.ax; x < f.w - f.ax; x++) if (solid(x, y)) ground.push([x, y]);
+      expect(ground.length, 'solid pixels in the rows over the foot').toBeGreaterThan(0);
+      const key = (x: number, y: number) => (y + f.ay) * f.w + x + f.ax, seen = new Set(ground.map(([x, y]) => key(x, y)));
+      let top = 0;
+      for (const q = [...ground]; q.length;) {
+        const [x, y] = q.pop()!; top = Math.min(top, y);
+        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) if (solid(nx, ny) && !seen.has(key(nx, ny))) { seen.add(key(nx, ny)); q.push([nx, ny]); }
+      }
+      expect(top, 'the highest pixel reached from the roots').toBe(-f.ay);
+    }
+  });
+  it('its fruit is ringed pale in the caves, the same fruit everywhere else', () => {
+    expect(fruitSprite('caves')).toBe('fruit-cave');
+    expect(fruitSprite('plains')).toBe('fruit');
+    const [r, p] = ['fruit-cave', 'fruit'].map(k => m.sprites[k]!.anims.still!.frames[0]!);
+    expect([r!.w, r!.h, r!.ax, r!.ay]).toEqual([p!.w + 2, p!.h + 2, p!.ax + 1, p!.ay + 1]);
   });
 });
 

@@ -26,9 +26,11 @@ export function gliding(kind: (typeof PTERO_KINDS)[number], t: number): boolean 
 /** Art faces right: flip when moving left. */
 export const facesLeft = (dir: number) => dir < 0;
 
-/** The fruit tree's art by biome (user, 2026-12-24: bare and snowy in winter, the fruit kept); the rest grow tree-a. */
-export const TREE_ART: Partial<Record<Biome, string>> = { winter: 'tree-a-winter' };
+/** The fruit tree's art by biome (user, 2026-12-24: bare and snowy in winter, the fruit kept; 2027-01-01: a mushroom with a face in the caves); the rest grow tree-a. */
+export const TREE_ART: Partial<Record<Biome, string>> = { winter: 'tree-a-winter', caves: 'shroom' };
 export const treeSprite = (biome: Biome) => TREE_ART[biome] ?? 'tree-a';
+/** The fruit's art: ringed pale in the caves, so it reads on the mushroom's orange cap, hanging, falling or carried alike. */
+export const fruitSprite = (biome: Biome) => (biome === 'caves' ? 'fruit-cave' : 'fruit');
 /** The ground's top colours (dark to light) to drift over the tree's root ends where the ground is loose: sand, snow, ash. */
 const LOOSE: readonly Biome[] = ['desert', 'winter', 'volcano'];
 export const groundLip = (biome: Biome) => (LOOSE.includes(biome) ? (BIOMES[biome].top as number[][]) : undefined);

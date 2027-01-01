@@ -157,7 +157,7 @@ function glowsOf(level: Level): Light[] {
     if (d.kind === 'crystals' && (d.v ?? 0) % 3 === 2) return [{ x: d.x, y: d.y + up * 20, sight: 30, lift: 0.4 }];
     return [];
   });
-  if (level.tree) out.push({ x: level.tree.x, y: level.tree.y - 200, sight: 70, lift: 0.55 });
+  if (level.tree) out.push({ x: level.tree.x, y: level.tree.y - 165, sight: 95, lift: 0.55 }); // the mushroom's cap and its face below it
   return out;
 }
 

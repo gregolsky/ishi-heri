@@ -3,10 +3,9 @@ import type { GameEvent } from '../core/events';
 import type { World } from '../core/world';
 import type { View } from './camera';
 import { enterView, pairPanels, pinned } from './debugRender';
-import { DecorLayer, toCanvas } from './decorLayer';
+import { DecorLayer } from './decorLayer';
 import { axolotlReach, drawLife, lifeAt, type Critter, type Reach } from './caveLife';
 import { edgesOf } from './terrain/rockEdge';
-import { fruitShroom } from './decorArt';
 import { bodyPose, drawGear, drawLeaf, drawUse, HOOK_HANG, LAMP_HOOK, onBody } from './gearArt';
 import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box, type Content, type Pic } from './bubble';
 import { placeBubbles } from './bubblePlace';
@@ -15,7 +14,7 @@ import { artSize, BADGES, drawArt, GLYPHS, type Art } from './glyphs';
 import { bubbleOf, copterLayers, type Thought, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
 import { clothOf, drawFlag, Flags, redToBlue, repainted, woodToGold, type Flag } from './pilotMarks';
 import { toRoman } from './roman';
-import { ACTOR_LAYERS, spiderClip, breath, GLIDE_AFTER, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
+import { ACTOR_LAYERS, spiderClip, breath, GLIDE_AFTER, groundLip, treeSprite, fruitSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
 import { canopy, fruitAt } from '../core/stone';
 import { ridersOf } from '../core/passengers';
 import { pteroAt } from '../core/ptero';
@@ -89,8 +88,6 @@ export class SpriteRenderer {
   private decor = new DecorLayer();
   /** The roosts of bats woken since the last call. */
   takeWoken() { return this.decor.bats.takeWoken(); }
-  /** The caves' fruit tree (decorArt.ts fruitShroom), drawn once. */
-  private shroom: HTMLCanvasElement | null = null;
   private ghosts = new Ghosts();
   /** When each spider (by its index) last touched a copter, game time. */
   private startled = new Map<number, number>();
@@ -136,7 +133,7 @@ export class SpriteRenderer {
       case 'back': this.decor.draw(g, w, view, false); this.drawLife(g, w, view, false); this.drawBack(g, w); this.drawSigns(g, w); break;
       case 'passengers': this.drawPassengers(g, w); break;
       case 'stone': this.drawStone(g, w); break;
-      case 'fruit': if (w.fruit) { const a = this.sprite('fruit').anims.still!; drawFrame(g, this.s, a, a.frames[0]!, w.fruit.x, w.fruit.y); } break;
+      case 'fruit': if (w.fruit) { const a = this.sprite(fruitSprite(w.level.biome)).anims.still!; drawFrame(g, this.s, a, a.frames[0]!, w.fruit.x, w.fruit.y); } break;
       case 'copters': for (const c of w.copters) if (c.dead <= 0) this.drawCopter(g, w, c); break;
       case 'hops': this.drawPassengers(g, w, true); break;
       case 'spiders': this.drawSpiders(g, w, false); break;
@@ -344,10 +341,9 @@ export class SpriteRenderer {
     }
     const tree = this.sprite(treeSprite(lv.biome)), leaves = canopy(lv, w.T);
     if (lv.tree && leaves) {
-      const a = tree.anims.idle!, fruit = this.sprite('fruit').anims.still!, t = lv.tree;
+      const a = tree.anims.idle!, fruit = this.sprite(fruitSprite(lv.biome)).anims.still!, t = lv.tree;
       const f = frameAt(a, w.t);
-      if (lv.biome === 'caves') { this.shroom ??= toCanvas(fruitShroom()); const c = this.shroom; drawPlanted(g, t.x, t.y, lv.solids, dy => g.drawImage(c, t.x - 85, t.y + dy - 254), undefined); } // the caves: a giant glowing mushroom
-      else drawPlanted(g, t.x, t.y, lv.solids, dy => drawFrame(g, this.s, a, f, t.x, t.y + dy), groundLip(lv.biome));
+      drawPlanted(g, t.x, t.y, lv.solids, dy => drawFrame(g, this.s, a, f, t.x, t.y + dy), groundLip(lv.biome));
       const pts = (tree.fruit ?? []).map(([x, y]) => ({ x: t.x + x, y: t.y + y }));
       for (const p of hangingFruit(pts, fruitAt(leaves), this.fallen)) drawFrame(g, this.s, fruit, fruit.frames[0]!, p.x, p.y);
     }
