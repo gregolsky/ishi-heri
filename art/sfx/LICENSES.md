@@ -89,8 +89,6 @@ Downloaded from the FSD50K dataset (https://zenodo.org/records/4060432). Licence
 | scuttling across wood floor w/reverb | wolfey1923 | CC0 | https://freesound.org/s/253638/ |
 | ratty squeaks.wav | Reitanna | CC0 | https://freesound.org/s/217767/ |
 | ratSqueak.wav | Zabuhailo | CC0 | https://freesound.org/s/143125/ |
-| Water Drops.wav | ReiyaManor | CC0 | https://freesound.org/s/351623/ |
-| Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ |
 | Windloop6sec.wav | MrLindstrom | CC0 | https://freesound.org/s/135034/ |
 | windloop.wav | warwickallison | CC-BY 3.0 | https://freesound.org/s/115759/ |
 | thunder rumble 1.wav | FenrirFangs | CC0 | https://freesound.org/s/234736/ |
@@ -103,10 +101,34 @@ Downloaded from the FSD50K dataset (https://zenodo.org/records/4060432). Licence
 | Fire Crackling | AntumDeluge | CC0 | https://freesound.org/s/188038/ |
 | Bubbling Mud with Steam | ProductionNow | CC0 | https://freesound.org/s/352904/ |
 | Tada Fanfare G | plasterbrain | CC0 | https://freesound.org/s/397353/ |
+| Water Drops.wav | ReiyaManor | CC0 | https://freesound.org/s/351623/ |
+| Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ |
+| Turdus_merula_25.wav | tinga | CC0 | https://freesound.org/s/189540/ |
+| titmouse call | Sevin7 | CC0 | https://freesound.org/s/271150/ |
+| Turdus_merula_22.wav | tinga | CC0 | https://freesound.org/s/189533/ |
+| Cricket 1.wav | Adam_N | CC0 | https://freesound.org/s/164482/ |
+| Cricket Chirp | Sojan | CC0 | https://freesound.org/s/400663/ |
+| Cricket 2.wav | Adam_N | CC0 | https://freesound.org/s/164485/ |
+| TuHú2.wav | SieuAmThanh | CC0 | https://freesound.org/s/398080/ |
+| QueenlandKookaburrra16sec.wav | visionari1 | CC0 | https://freesound.org/s/61510/ |
+| kc_animal_frog-lakeside-penticton-2013.wav | kayceemixer | CC0 | https://freesound.org/s/251495/ |
+| Frog croaking sound effect | betterchinese | CC0 | https://freesound.org/s/354132/ |
+| Cicada Insects 8_25_13 10_06 PM 2.wav | harryScary | CC0 | https://freesound.org/s/268955/ |
+| baldeagle-flap_and_cry.ogg | stackpool | CC0 | https://freesound.org/s/39338/ |
+| Egg Shaker 10.wav | totalcult | CC0 | https://freesound.org/s/388693/ |
+| WindWhistle2.wav | ciaranm758 | CC0 | https://freesound.org/s/422865/ |
+| Winter Winds | UrsaDaBear | CC0 | https://freesound.org/s/400992/ |
+| WindWhistle1.wav | ciaranm758 | CC0 | https://freesound.org/s/422866/ |
+| Ice Crack 8.wav | ecfike | CC0 | https://freesound.org/s/177214/ |
+| Ice Crack 1 | j_p_higgins | CC0 | https://freesound.org/s/262635/ |
+| Ice 1 | JarredGibb | CC0 | https://freesound.org/s/263905/ |
+| fotsteg i djupsnö 1.wav | Ryding | CC0 | https://freesound.org/s/94322/ |
+| steam_burst.wav | pengo_au | CC0 | https://freesound.org/s/90143/ |
+| pan_hiss.wav | burriss | CC0 | https://freesound.org/s/45579/ |
 
 ## Made for this game
 
-Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `rotor-loop/1-synth-rotor`, `land-perfect/3-synth-perfect`, `drown/3-synth-drown`, `boarded/3-synth-boarded`, `pay-nugget/3-synth-nugget`, `tree-shake/1-synth-rustle`, `spider-crawl/1-synth-skitter`, `bat-screech/1-synth-bats`, `cave-drip/1-synth-drip`, `cave-drip-2/1-synth-drip`, `cave-drip-3/1-synth-drip`, `dino-wind/3-synth-wind`, `water-rise/1-synth-rumble`, `sandstorm/1-synth-sand`, `blizzard/3-synth-blizzard`, `level-clear/1-synth-clear`, `count-tick/3-synth-tick`, `shop-buy/3-synth-buy`, `shop-denied/3-synth-denied`, `menu-move/1-synth-move`, `menu-confirm/1-synth-confirm`.
+Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `rotor-loop/1-synth-rotor`, `land-perfect/3-synth-perfect`, `drown/3-synth-drown`, `boarded/3-synth-boarded`, `pay-nugget/3-synth-nugget`, `tree-shake/1-synth-rustle`, `spider-crawl/1-synth-skitter`, `bat-screech/1-synth-bats`, `dino-wind/3-synth-wind`, `water-rise/1-synth-rumble`, `sandstorm/1-synth-sand`, `blizzard/3-synth-blizzard`, `level-clear/1-synth-clear`, `count-tick/3-synth-tick`, `shop-buy/3-synth-buy`, `shop-denied/3-synth-denied`, `menu-move/1-synth-move`, `menu-confirm/1-synth-confirm`, `cave-drip/1-synth-drip`, `cave-drip-2/1-synth-drip`, `cave-drip-3/1-synth-drip`, `plains-grass/1-synth-grass`, `plains-grass-2/1-synth-grass`, `jungle-cicada/1-synth-cicada`, `jungle-cicada-2/1-synth-cicada`, `desert-sand/1-synth-grit`, `desert-sand-2/1-synth-grit`, `desert-hawk/1-synth-hawk`, `desert-hawk-2/1-synth-hawk`, `desert-rattle/1-synth-snake`, `desert-rattle-2/1-synth-snake`, `winter-snow/1-synth-snow`, `winter-snow-2/1-synth-snow`, `volcano-bloop/1-synth-bloop`, `volcano-bloop-2/1-synth-bloop`, `volcano-bloop-3/1-synth-bloop`, `volcano-stones/1-synth-stones`, `volcano-stones-2/1-synth-stones`, `volcano-stones-3/1-synth-stones`.
 
 ## Every option
 
@@ -224,15 +246,6 @@ Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `roto
 | bat-screech/1-synth-bats | none (synthesised) | own script (build.py) | ours |
 | bat-screech/2-fs217767 | freesound/217767.wav | Reitanna | CC0 |
 | bat-screech/3-fs143125 | freesound/143125.wav | Zabuhailo | CC0 |
-| cave-drip/1-synth-drip | none (synthesised) | own script (build.py) | ours |
-| cave-drip/2-fs351623 | freesound/351623.wav | ReiyaManor | CC0 |
-| cave-drip/3-fs422872 | freesound/422872.wav | IPaddeh | CC0 |
-| cave-drip-2/1-synth-drip | none (synthesised) | own script (build.py) | ours |
-| cave-drip-2/2-fs351623 | freesound/351623.wav | ReiyaManor | CC0 |
-| cave-drip-2/3-fs422872 | freesound/422872.wav | IPaddeh | CC0 |
-| cave-drip-3/1-synth-drip | none (synthesised) | own script (build.py) | ours |
-| cave-drip-3/2-fs351623 | freesound/351623.wav | ReiyaManor | CC0 |
-| cave-drip-3/3-fs422872 | freesound/422872.wav | IPaddeh | CC0 |
 | dino-wind/1-fs135034 | freesound/135034.wav | MrLindstrom | CC0 |
 | dino-wind/2-fs115759 | freesound/115759.wav | warwickallison | CC-BY 3.0 |
 | dino-wind/3-synth-wind | none (synthesised) | own script (build.py) | ours |
@@ -278,6 +291,85 @@ Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `roto
 | menu-confirm/1-synth-confirm | none (synthesised) | own script (build.py) | ours |
 | menu-confirm/2-confirmation-004 | kenney_interfacesounds/confirmation_004.ogg | Kenney | CC0 |
 | menu-confirm/3-power-up-01 | 50-CC0-retro-synth-SFX/power_up_01.ogg | rubberduck | CC0 |
+| cave-drip/1-synth-drip | none (synthesised) | own script (build.py) | ours |
+| cave-drip/2-fs351623 | freesound/351623.wav | ReiyaManor | CC0 |
+| cave-drip/3-fs422872 | freesound/422872.wav | IPaddeh | CC0 |
+| cave-drip-2/1-synth-drip | none (synthesised) | own script (build.py) | ours |
+| cave-drip-2/2-fs351623 | freesound/351623.wav | ReiyaManor | CC0 |
+| cave-drip-2/3-fs422872 | freesound/422872.wav | IPaddeh | CC0 |
+| cave-drip-3/1-synth-drip | none (synthesised) | own script (build.py) | ours |
+| cave-drip-3/2-fs351623 | freesound/351623.wav | ReiyaManor | CC0 |
+| cave-drip-3/3-fs422872 | freesound/422872.wav | IPaddeh | CC0 |
+| plains-bird/1-fs189540 | freesound/189540.wav | tinga | CC0 |
+| plains-bird/2-fs271150 | freesound/271150.wav | Sevin7 | CC0 |
+| plains-bird-2/1-fs189533 | freesound/189533.wav | tinga | CC0 |
+| plains-bird-2/2-fs271150 | freesound/271150.wav | Sevin7 | CC0 |
+| plains-bird-3/1-fs189540 | freesound/189540.wav | tinga | CC0 |
+| plains-bird-3/2-fs271150 | freesound/271150.wav | Sevin7 | CC0 |
+| plains-cricket/1-fs164482 | freesound/164482.wav | Adam_N | CC0 |
+| plains-cricket/2-fs400663 | freesound/400663.wav | Sojan | CC0 |
+| plains-cricket-2/1-fs164485 | freesound/164485.wav | Adam_N | CC0 |
+| plains-cricket-2/2-fs400663 | freesound/400663.wav | Sojan | CC0 |
+| plains-cricket-3/1-fs164482 | freesound/164482.wav | Adam_N | CC0 |
+| plains-cricket-3/2-fs400663 | freesound/400663.wav | Sojan | CC0 |
+| plains-grass/1-synth-grass | none (synthesised) | own script (build.py) | ours |
+| plains-grass-2/1-synth-grass | none (synthesised) | own script (build.py) | ours |
+| jungle-bird/1-fs398080 | freesound/398080.wav | SieuAmThanh | CC0 |
+| jungle-bird/2-fs61510 | freesound/61510.wav | visionari1 | CC0 |
+| jungle-bird-2/1-fs398080 | freesound/398080.wav | SieuAmThanh | CC0 |
+| jungle-bird-2/2-fs61510 | freesound/61510.wav | visionari1 | CC0 |
+| jungle-bird-3/1-fs398080 | freesound/398080.wav | SieuAmThanh | CC0 |
+| jungle-bird-3/2-fs61510 | freesound/61510.wav | visionari1 | CC0 |
+| jungle-frog/1-fs251495 | freesound/251495.wav | kayceemixer | CC0 |
+| jungle-frog/2-fs354132 | freesound/354132.wav | betterchinese | CC0 |
+| jungle-frog-2/1-fs251495 | freesound/251495.wav | kayceemixer | CC0 |
+| jungle-frog-2/2-fs354132 | freesound/354132.wav | betterchinese | CC0 |
+| jungle-frog-3/1-fs251495 | freesound/251495.wav | kayceemixer | CC0 |
+| jungle-frog-3/2-fs354132 | freesound/354132.wav | betterchinese | CC0 |
+| jungle-cicada/1-synth-cicada | none (synthesised) | own script (build.py) | ours |
+| jungle-cicada/2-fs268955 | freesound/268955.wav | harryScary | CC0 |
+| jungle-cicada-2/1-synth-cicada | none (synthesised) | own script (build.py) | ours |
+| jungle-cicada-2/2-fs268955 | freesound/268955.wav | harryScary | CC0 |
+| desert-sand/1-synth-grit | none (synthesised) | own script (build.py) | ours |
+| desert-sand-2/1-synth-grit | none (synthesised) | own script (build.py) | ours |
+| desert-hawk/1-synth-hawk | none (synthesised) | own script (build.py) | ours |
+| desert-hawk/2-fs39338 | freesound/39338.wav | stackpool | CC0 |
+| desert-hawk-2/1-synth-hawk | none (synthesised) | own script (build.py) | ours |
+| desert-hawk-2/2-fs39338 | freesound/39338.wav | stackpool | CC0 |
+| desert-rattle/1-synth-snake | none (synthesised) | own script (build.py) | ours |
+| desert-rattle/2-fs388693 | freesound/388693.wav | totalcult | CC0 |
+| desert-rattle-2/1-synth-snake | none (synthesised) | own script (build.py) | ours |
+| desert-rattle-2/2-fs388693 | freesound/388693.wav | totalcult | CC0 |
+| winter-gust/1-fs422865 | freesound/422865.wav | ciaranm758 | CC0 |
+| winter-gust/2-fs400992 | freesound/400992.wav | UrsaDaBear | CC0 |
+| winter-gust-2/1-fs422866 | freesound/422866.wav | ciaranm758 | CC0 |
+| winter-gust-2/2-fs400992 | freesound/400992.wav | UrsaDaBear | CC0 |
+| winter-ice/1-fs177214 | freesound/177214.wav | ecfike | CC0 |
+| winter-ice/2-fs262635 | freesound/262635.wav | j_p_higgins | CC0 |
+| winter-ice-2/1-fs263905 | freesound/263905.wav | JarredGibb | CC0 |
+| winter-ice-2/2-fs262635 | freesound/262635.wav | j_p_higgins | CC0 |
+| winter-ice-3/1-fs177214 | freesound/177214.wav | ecfike | CC0 |
+| winter-ice-3/2-fs262635 | freesound/262635.wav | j_p_higgins | CC0 |
+| winter-snow/1-synth-snow | none (synthesised) | own script (build.py) | ours |
+| winter-snow/2-fs94322 | freesound/94322.wav | Ryding | CC0 |
+| winter-snow-2/1-synth-snow | none (synthesised) | own script (build.py) | ours |
+| winter-snow-2/2-fs94322 | freesound/94322.wav | Ryding | CC0 |
+| volcano-bloop/1-synth-bloop | none (synthesised) | own script (build.py) | ours |
+| volcano-bloop/2-fs352904 | freesound/352904.wav | ProductionNow | CC0 |
+| volcano-bloop-2/1-synth-bloop | none (synthesised) | own script (build.py) | ours |
+| volcano-bloop-2/2-fs352904 | freesound/352904.wav | ProductionNow | CC0 |
+| volcano-bloop-3/1-synth-bloop | none (synthesised) | own script (build.py) | ours |
+| volcano-bloop-3/2-fs352904 | freesound/352904.wav | ProductionNow | CC0 |
+| volcano-steam/1-fs90143 | freesound/90143.wav | pengo_au | CC0 |
+| volcano-steam/2-fs45579 | freesound/45579.wav | burriss | CC0 |
+| volcano-steam-2/1-fs90143 | freesound/90143.wav | pengo_au | CC0 |
+| volcano-steam-2/2-fs45579 | freesound/45579.wav | burriss | CC0 |
+| volcano-stones/1-synth-stones | none (synthesised) | own script (build.py) | ours |
+| volcano-stones/2-sfx100v2-stones-01 | 100-cc0-sfx-2/sfx100v2_stones_01.ogg | rubberduck | CC0 |
+| volcano-stones-2/1-synth-stones | none (synthesised) | own script (build.py) | ours |
+| volcano-stones-2/2-sfx100v2-stones-01 | 100-cc0-sfx-2/sfx100v2_stones_01.ogg | rubberduck | CC0 |
+| volcano-stones-3/1-synth-stones | none (synthesised) | own script (build.py) | ours |
+| volcano-stones-3/2-sfx100v2-stones-01 | 100-cc0-sfx-2/sfx100v2_stones_01.ogg | rubberduck | CC0 |
 ## In the game
 
 Written by `build.py ship`. Files: `public/sounds/<sound>.mp3`. The CC-BY rows need the credit in `src/app/soundData.ts` shown in the game.
@@ -326,9 +418,6 @@ Written by `build.py ship`. Files: `public/sounds/<sound>.mp3`. The CC-BY rows n
 | dino-snore | Fast Snore .wav | bsmacbride | CC0 | https://freesound.org/s/108519/ | its Freesound page opened 2026-12-23: title, author and licence agree |
 | spider-crawl | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
 | bat-screech | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
-| cave-drip | Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ | its Freesound page opened 2027-01-01: title, author and licence agree |
-| cave-drip-2 | Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ | its Freesound page opened 2027-01-01: title, author and licence agree |
-| cave-drip-3 | Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ | its Freesound page opened 2027-01-01: title, author and licence agree |
 | dino-wind | Windloop6sec.wav | MrLindstrom | CC0 | https://freesound.org/s/135034/ | its Freesound page opened 2026-12-23: title, author and licence agree |
 | water-rise | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
 | rain | Rain Indoor Cabin (loop) | PhilllChabbb | CC0 | https://freesound.org/s/232731/ | its Freesound page opened 2026-12-23: title, author and licence agree |
@@ -343,3 +432,43 @@ Written by `build.py ship`. Files: `public/sounds/<sound>.mp3`. The CC-BY rows n
 | shop-denied | Interface Sounds: error_006 | Kenney | CC0 | https://kenney.nl/assets/interface-sounds | CC0 in the pack's License.txt (from a GitHub mirror, read 2026-12-23); kenney.nl refuses automated visits, so its page was NOT opened |
 | menu-move | Impact Sounds: impactWood_light_000 | Kenney | CC0 | https://kenney.nl/assets/impact-sounds | CC0 in the pack's License.txt (from a GitHub mirror, read 2026-12-23); kenney.nl refuses automated visits, so its page was NOT opened |
 | menu-confirm | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| cave-drip | Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| cave-drip-2 | Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| cave-drip-3 | Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| plains-bird | Turdus_merula_25.wav | tinga | CC0 | https://freesound.org/s/189540/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| plains-bird-2 | Turdus_merula_22.wav | tinga | CC0 | https://freesound.org/s/189533/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| plains-bird-3 | Turdus_merula_25.wav | tinga | CC0 | https://freesound.org/s/189540/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| plains-cricket | Cricket 1.wav | Adam_N | CC0 | https://freesound.org/s/164482/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| plains-cricket-2 | Cricket 2.wav | Adam_N | CC0 | https://freesound.org/s/164485/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| plains-cricket-3 | Cricket 1.wav | Adam_N | CC0 | https://freesound.org/s/164482/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| plains-grass | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| plains-grass-2 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| jungle-bird | TuHú2.wav | SieuAmThanh | CC0 | https://freesound.org/s/398080/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| jungle-bird-2 | TuHú2.wav | SieuAmThanh | CC0 | https://freesound.org/s/398080/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| jungle-bird-3 | TuHú2.wav | SieuAmThanh | CC0 | https://freesound.org/s/398080/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| jungle-frog | kc_animal_frog-lakeside-penticton-2013.wav | kayceemixer | CC0 | https://freesound.org/s/251495/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| jungle-frog-2 | kc_animal_frog-lakeside-penticton-2013.wav | kayceemixer | CC0 | https://freesound.org/s/251495/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| jungle-frog-3 | kc_animal_frog-lakeside-penticton-2013.wav | kayceemixer | CC0 | https://freesound.org/s/251495/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| jungle-cicada | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| jungle-cicada-2 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| desert-sand | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| desert-sand-2 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| desert-hawk | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| desert-hawk-2 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| desert-rattle | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| desert-rattle-2 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| winter-gust | WindWhistle2.wav | ciaranm758 | CC0 | https://freesound.org/s/422865/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| winter-gust-2 | WindWhistle1.wav | ciaranm758 | CC0 | https://freesound.org/s/422866/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| winter-ice | Ice Crack 8.wav | ecfike | CC0 | https://freesound.org/s/177214/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| winter-ice-2 | Ice 1 | JarredGibb | CC0 | https://freesound.org/s/263905/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| winter-ice-3 | Ice Crack 8.wav | ecfike | CC0 | https://freesound.org/s/177214/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| winter-snow | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| winter-snow-2 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| volcano-bloop | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| volcano-bloop-2 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| volcano-bloop-3 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| volcano-steam | steam_burst.wav | pengo_au | CC0 | https://freesound.org/s/90143/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| volcano-steam-2 | steam_burst.wav | pengo_au | CC0 | https://freesound.org/s/90143/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| volcano-stones | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| volcano-stones-2 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| volcano-stones-3 | Synthesised for this game | own script (build.py) | ours | - | made by build.py |

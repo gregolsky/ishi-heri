@@ -5,10 +5,11 @@ import type { Level } from '../src/core/level';
 import { TUNING as T } from '../src/core/tuning';
 import { sendUp } from '../src/core/spider';
 import { newWorld, stepWorld, type Passenger, type World } from '../src/core/world';
-import { strikesOf } from '../src/core/weather';
+import { strikesOf, weatherAt } from '../src/core/weather';
 import { EMPTY_PURSE, UPGRADES } from '../src/core/upgrades';
 import { Bats } from '../src/app/bats';
-import { Ears, hear, menuSound, OF_EVENT, shopSound } from '../src/app/cues';
+import { BACKGROUND, filesOf, takesOf } from '../src/app/background';
+import { Ears, hear, type Cue, menuSound, OF_EVENT, shopSound } from '../src/app/cues';
 import { Limiter, MIX, musicOf, parseSound, Sound, SoundStore, volumeOf } from '../src/app/sound';
 import { CREDITS, LEAD, LOOPS, SOUNDS } from '../src/app/soundData';
 import { CAST, castOf, PILOT_SPRITES } from '../src/app/look';
@@ -165,19 +166,32 @@ describe('loops', () => {
     expect(pedal(two, b, [0, 1]).level).toBeCloseTo(pedal(one, a, [0]).level, 5);
   });
   // the picture's middle is (480, 730); each rests at its top for 1.2 s, then slides down 200 px in 2 s
-  it('the caves: a drop now and then in a pool near the picture, never the same one twice running; none elsewhere', () => {
-    const water = [{ x: 0, y: 950, w: 900, h: 50 }, { x: 9000, y: 950, w: 900, h: 50 }], w = world({ biome: 'caves', water }), ears = new Ears(), at: number[] = [], heard: string[] = [];
-    for (let i = 0; i < 6000; i++) for (const c of ears.cave(w, VIEW, [], 0.1)) { at.push(i / 10); heard.push(c.sound); expect(c.at!.y).toBe(950); expect(c.at!.x).toBeGreaterThanOrEqual(0); expect(c.at!.x).toBeLessThanOrEqual(900); }
-    expect(new Set(heard).size).toBe(3); heard.forEach((s, i) => { if (i) expect(s).not.toBe(heard[i - 1]); });
-    const gaps = at.slice(1).map((t, i) => t - at[i]!); expect(Math.min(...gaps)).toBeGreaterThan(1.9); expect(Math.max(...gaps)).toBeLessThan(7.2); expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(2);
-    for (const other of [world({ water }), world({ biome: 'caves' })]) expect(Array.from({ length: 200 }, () => new Ears().cave(other, VIEW, [], 9)).flat()).toEqual([]);
+  const hearAll = (w: World, secs: number, others: Cue[] = [], rnd = Math.random) => { const ears = new Ears(rnd), out: { t: number; c: Cue }[] = []; for (let i = 0; i < secs * 10; i++) for (const c of ears.background(w, VIEW, others, 0.1)) out.push({ t: i / 10, c }); return out; };
+  const POOLS = [{ x: 0, y: 950, w: 900, h: 50 }, { x: 9000, y: 950, w: 900, h: 50 }];
+  it.each(Object.entries(BACKGROUND))('the background of the %s: each sound in all its versions, never the same one twice running, at its own times', (biome, list) => {
+    const all = hearAll(world({ biome: biome as Level['biome'], water: POOLS }), 3000);
+    expect(new Set(all.map(a => a.c.sound))).toEqual(new Set(filesOf(biome as Level['biome'])));
+    all.forEach((a, i) => { if (i) expect(a.t - all[i - 1]!.t).toBeGreaterThan(1.9); });
+    for (const b of list) {
+      const own = all.filter(a => takesOf(b.sound).includes(a.c.sound)); expect(takesOf(b.sound).length).toBeGreaterThan(1);
+      own.forEach((a, i) => { expect(a.c.gain).toBe(b.level); if (b.place === 'pool') { expect(a.c.at!.y).toBe(950); expect(a.c.at!.x).toBeLessThanOrEqual(900); } else expect(hear(a.c.at, VIEW).gain).toBeGreaterThanOrEqual(0.7); if (i) { expect(a.c.sound).not.toBe(own[i - 1]!.c.sound); expect(a.t - own[i - 1]!.t).toBeGreaterThan(b.every[0] - 0.2); } });
+      expect(b.level).toBeLessThan(MIX['ptero-flap']!); // the quietest thing that warns
+    }
+  });
+  it('the background keeps quiet in weather, near other sounds, while someone swims, without a pool and in real wind', () => {
+    const wet = { water: POOLS }, heard = (w: World, others: Cue[] = []) => new Set(hearAll(w, 600, others).map(a => a.c.sound.replace(/-\d$/, '')));
+    const storm = world({ biome: 'plains', weather: { kind: 'storm', start: 0 } }); storm.t = 30; while (!weatherAt(storm.level, T, storm.t)!.amount) storm.t++;
+    expect(heard(storm).size).toBe(0); expect(heard(world({ biome: 'plains' }), [{ sound: 'call-taxi-f' }]).size).toBe(0); expect(heard(world({ biome: 'plains' }), [{ sound: 'pedal' }]).size).toBe(3);
+    const swim = world({ biome: 'jungle', ...wet }); swim.passengers = [who({ state: 'swimming' })]; expect(heard(swim).size).toBe(0);
+    expect(heard(world({ biome: 'caves' })).size).toBe(0); expect(heard(world({ biome: 'jungle' }))).not.toContain('jungle-frog');
+    expect(heard(world({ biome: 'winter', wind: [{ area: { x: 300, y: 500, w: 300, h: 300 }, ax: 100, ay: 0 }] as unknown as Level['wind'] }))).toEqual(new Set(['winter-ice', 'winter-snow']));
   });
   it('bats screech once where their roost woke, and softer while a spider is heard', () => {
-    const roost = { kind: 'roost', x: 500, y: 500, left: 500, right: 500, v: 3, mount: 'ceiling' } as const, bats = new Bats(), w = world({ biome: 'caves' }), ears = new Ears(() => 0);
-    const fly = (x: number) => { w.copters[0]!.x = x; w.copters[0]!.y = 560; bats.update(w.level, [roost], w.copters, T.dt); return ears.cave(w, VIEW, bats.takeWoken(), T.dt).map(c => [c.sound, c.at, c.gain]); };
+    const roost = { kind: 'roost', x: 500, y: 500, left: 500, right: 500, v: 3, mount: 'ceiling' } as const, bats = new Bats(), w = world({ biome: 'caves' }), ears = new Ears();
+    const fly = (x: number) => { w.copters[0]!.x = x; w.copters[0]!.y = 560; bats.update(w.level, [roost], w.copters, T.dt); return ears.bats(w, VIEW, bats.takeWoken()).map(c => [c.sound, c.at, c.gain]); };
     expect(fly(5000)).toEqual([]); expect(fly(520)).toEqual([['bat-screech', { x: 500, y: 500 }, 1]]); expect(fly(520)).toEqual([]);
     const s = world({ biome: 'caves', spiders: [{ x: 480, top: 500, high: 600, low: 800, speed: 100, phase: 0 }] }); s.t = 2.2;
-    expect(new Ears().cave(s, VIEW, [{ x: 500, y: 500 }], T.dt)[0]!.gain).toBeLessThan(0.5);
+    expect(new Ears().bats(s, VIEW, [{ x: 500, y: 500 }])[0]!.gain).toBeLessThan(0.5);
   });
   const crawl = (xs: number[], change: (w: World) => void = () => undefined, t = 2.2, y = 600) => {
     const w = world({ spiders: xs.map(x => ({ x, top: y - 100, high: y, low: y + 200, speed: 100, phase: 0 })) }); w.t = t; change(w);
@@ -337,6 +351,12 @@ describe('the player', () => {
   it('a browser without Web Audio is silence', () => {
     const s = new Sound({ context: () => { throw new Error('none'); }, fetch, store: new SoundStore(() => { throw new Error('x'); }), page: new EventTarget() as unknown as Document }), win = new EventTarget();
     s.attach(win as unknown as Window); expect(() => win.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyW' }))).not.toThrow(); expect(() => s.play({ sound: 'crash' })).not.toThrow();
+  });
+  it('a biome\'s background is fetched when it starts, once, and not on other screens', async () => {
+    const urls: string[] = [], b = fakeBrowser(async url => { urls.push(url); return new Response(new ArrayBuffer(8)); }); await b.on();
+    const got = (biome: Level['biome']) => filesOf(biome).map(f => urls.filter(u => u.endsWith(`/${f}.mp3`)).length), run = (biome: Level['biome'], live: boolean) => b.sound.frame(world({ biome }), [], VIEW, T.dt, live);
+    for (const biome of ['plains', 'caves'] as const) expect(new Set(got(biome))).toEqual(new Set([0]));
+    run('plains', false); expect(new Set(got('plains'))).toEqual(new Set([0])); run('plains', true); run('plains', true); expect(new Set(got('plains'))).toEqual(new Set([1])); expect(new Set(got('caves'))).toEqual(new Set([0]));
   });
   it('a loop runs seamlessly between its marks, once, and ends when the level does', async () => {
     const b = fakeBrowser(); await b.on(); const w = world();

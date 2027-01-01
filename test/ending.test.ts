@@ -217,7 +217,7 @@ describe('gold', () => {
 // user, 2026-12-27: a page thanking the makers of the free sounds, kept in step with art/sfx/LICENSES.md
 describe('the thanks for the sounds', () => {
   it('names everyone whose sound ships, as LICENSES.md spells it, and nobody else; read out too', () => {
-    const rows = LICENSES.split('## In the game')[1]!.split('\n').filter(l => /^\| [a-z-]+ \|/.test(l)).map(l => l.split('|').map(x => x.trim()));
+    const rows = LICENSES.split('## In the game')[1]!.split('\n').filter(l => /^\| [a-z\d-]+ \|/.test(l)).map(l => l.split('|').map(x => x.trim()));
     const shipped = new Set(rows.filter(r => r[4] !== 'ours').map(r => r[3]!.replace(' (account deleted)', '')));
     expect(shipped.size).toBeGreaterThan(10);
     expect([...shipped].sort()).toEqual([...SOUND_MAKERS].sort());
@@ -227,6 +227,6 @@ describe('the thanks for the sounds', () => {
   it('fits the screen in the game\'s letters, big enough for a phone', () => {
     const rows = makerRows();
     for (const r of rows) { expect(textWidth(r, 3), r).toBeLessThanOrEqual(880); for (const ch of r.toUpperCase()) expect(FONT[ch], ch).toBeDefined(); }
-    expect(170 + rows.length * 44).toBeLessThan(540 - 40); // clear of the hint row
+    expect(160 + rows.length * 36).toBeLessThan(540 - 40); // clear of the hint row
   });
 });

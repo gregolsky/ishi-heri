@@ -209,10 +209,23 @@ describe('drawing the dark', () => {
 it('the lantern hangs at the nose, not the tail: it faces the way the copter is drawn, also while drifting backwards', () => {
   const at = (ang: number, vx: number, ground = false) => ({ ang, vx, ground }) as unknown as Copter;
   let look: 1 | -1 = 1;
-  const l: Lamp = { face: 1, swing: 0, v: 0, sight: 300 };
+  const l: Lamp = { face: 1, swing: 0, v: 0, sight: 300, vx: 0 };
   // braking hard to the right while still sliding left, skidding on the ground, drifting level
   for (const c of [at(-12, -300), at(12, -300), at(0, -200, true), at(0, -200), at(0, 10)]) {
     look = facingOf(c, look); swingLamp(l, c, 1 / 60, false);
     expect(l.face).toBe(look);
   }
+});
+
+// 2027-01-01: it leaned forward, into the wind, the faster the copter flew
+it.each([1, -1])('the lantern hangs by gravity: left behind when its copter speeds up, on ahead when it brakes, straight again at rest (flying %i)', dir => {
+  const l: Lamp = { face: 1, swing: 0, v: 0, sight: 300, vx: 0 }, c = { ang: 0, vx: 0, ground: false } as unknown as Copter;
+  const ahead = () => -Math.sin(l.swing) * dir; // how far its foot is ahead of its hook
+  const fly = (s: number, acc: number) => { for (let i = 0; i < s * 60; i++) { c.vx += acc * dir / 60; swingLamp(l, c, 1 / 60, false); } };
+  fly(0.5, 600); expect(ahead()).toBeLessThan(-0.15);
+  fly(4, 0); expect(ahead()).toBeLessThan(-0.03); expect(ahead()).toBeGreaterThan(-0.2); // steady: trails a little
+  fly(0.4, -750); expect(ahead()).toBeGreaterThan(0.1);
+  fly(5, 0); expect(Math.abs(l.swing)).toBeLessThan(0.02);
+  c.vx = 450 * dir; swingLamp(l, c, 1 / 60, false); c.vx = -450 * dir; // knocked about: it never goes over the top
+  for (let i = 0; i < 60; i++) { swingLamp(l, c, 1 / 60, false); expect(Math.abs(l.swing)).toBeLessThanOrEqual(1); }
 });

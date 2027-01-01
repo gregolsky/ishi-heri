@@ -46,6 +46,10 @@ def f(pack, file, note, start=0, dur=None, pitch=1.0): return dict(pack=pack, fi
 def fs(i, note, start=0, dur=None, pitch=1.0): return f('fs', f'{i}.wav', note, start, dur, pitch)
 def syn(fn, note): return dict(synth=fn, note=note, pitch=1.0)
 
+def takes(group, need, title, when, n, *opts):
+    """A sound in `n` versions (need, need-2, ...), so that it never repeats like a clock. `opts`: option by version."""
+    return [(group, need + (f'-{k + 1}' if k else ''), title + (f', take {k + 1}' if k else ''), when, 2, 0, [dict(o(k), take=k) for o in opts]) for k in range(n)]
+
 # (group, need, title, when it plays / GameEvent, priority 1-3, loop, options; the first option is the recommended one)
 N = [
  ('Copter', 'pedal', 'Pedalling (one crank turn)', 'while pedalling; repeat it faster or slower with the speed', 1, 0, [
@@ -144,10 +148,6 @@ N = [
    syn('bats', 'Thin chirps sliding down, five bats at once, over fast wings.'),
    fs(217767, 'Real pet rats begging for food, made smaller: raspy, over our wings.') | dict(flock=[(6.38, .17), (4.46, .24), (3.63, .2), (8.16, .22), (10.19, .22), (7.24, .15), (1.9, .15)], up=1.55),
    fs(143125, 'Another real rat, squeaking clearly, made smaller: rounder and more like birds, over our wings.') | dict(flock=[(7.84, .21), (7.36, .19), (6.9, .17), (9.34, .21), (9.79, .2), (8.53, .16), (6.38, .13)], up=1.7)]),
- *(('Caves', 'cave-drip' + n, 'Water drop in a cave' + n.replace('-', ', take '), 'now and then at a pool', 2, 0, [
-   syn('drip', 'A clear round "plink" with a cave echo.') | dict(take=k),
-   fs(351623, 'Real drops, wetter and softer; the cave echo is ours.', *[(1.66, .15), (3.36, .2), (2.09, .2)][k]) | dict(cave=.5),
-   fs(422872, 'A real drip in a cave, low and dark, with its own echo.', *[(2.4, 1.3), (3.87, 1.5), (2.4, 1.3)][k], [1, 1, 1.25][k])]) for k, n in enumerate(['', '-2', '-3'])),
  ('Animals', 'dino-wind', 'Dinosaur breath / side wind', 'inside a wind area', 1, 1, [
    fs(135034, 'Steady wind, made as a 6 s loop.'), fs(115759, 'Very short; change its speed to get gusts. CC-BY.'), syn('wind', 'Wind that swells and fades.')]),
  ('Weather', 'water-rise', 'Rising water rumble', 'warning, 3 s before a rise and while it lasts', 1, 1, [
@@ -179,6 +179,41 @@ N = [
    syn('move', 'One marimba tap.'), f('k-imp', 'impactWood_light_000.ogg', 'Light wooden tap.'), f('k-ui', 'select_006.ogg', 'Soft double tap.')]),
  ('Menus', 'menu-confirm', 'Menu: confirm', 'choice made', 1, 0, [
    syn('confirm', 'Two rising marimba notes; a pair with "move".'), f('k-ui', 'confirmation_004.ogg', 'Electronic chime.'), f('retro', 'power_up_01.ogg', 'Rising synth run.')]),
+]
+
+# now and then, by biome (src/app/background.ts)
+NOW = 'now and then, quietly'
+N += [
+  *takes('Caves', 'cave-drip', 'Water drop in a cave', 'now and then at a pool', 3, lambda k: syn('drip', 'A clear round "plink" with a cave echo.'),
+    lambda k: fs(351623, 'Real drops, wetter and softer; the cave echo is ours.', *[(1.66, .15), (3.36, .2), (2.09, .2)][k]) | dict(cave=.5),
+    lambda k: fs(422872, 'A real drip in a cave, low and dark, with its own echo.', *[(2.4, 1.3), (3.87, 1.5), (2.4, 1.3)][k], [1, 1, 1.25][k])),
+  *takes('Plains', 'plains-bird', 'A bird sings', NOW, 3, lambda k: fs([189540, 189533, 189540][k], 'A real blackbird, a short phrase.', *[(0, 1.02), (0, .85), (.55, .9)][k]),
+    lambda k: fs(271150, 'A titmouse: one high note, four times.', *[(0, 1.3), (.27, 1.0), (0, .75)][k])),
+  *takes('Plains', 'plains-cricket', 'A cricket', NOW, 3, lambda k: fs([164482, 164485, 164482][k], 'A single real cricket.') | ([{}, {}, dict(twice=.55)][k]),
+    lambda k: fs(400663, 'Two quick chirps.', *[(.2, .8), (.25, .3), (.68, .3)][k])),
+  *takes('Plains', 'plains-grass', 'A light gust through the grass', NOW, 2, lambda k: syn('grass', 'Dry stalks brushing each other for a second; all high and soft, no wind in it.')),
+  *takes('Jungle', 'jungle-bird', 'A strange bird', NOW, 3, lambda k: fs(398080, 'A real koel from Vietnam, calling twice from far off.', *[(0, .75), (1.88, .8), (3.6, .8)][k]) | dict(cave=.5) | ([{}, {}, dict(twice=.95)][k]),
+    lambda k: fs(61510, 'A kookaburra laughing, far off.', *[(13.38, .95), (14.3, .7), (5.0, 1.6)][k]) | dict(cave=.4)),
+  *takes('Jungle', 'jungle-frog', 'A frog', 'now and then at the water', 3, lambda k: fs(251495, 'A real lake frog, one or two croaks.', *[(1.5, .45), (6.21, .45), (9.19, .45)][k]) | ([dict(twice=.42), {}, dict(twice=.5)][k]),
+    lambda k: fs(354132, 'A rounder, more comic croak.', .62, .3) | ([dict(twice=.4), {}, dict(twice=.55)][k])),
+  *takes('Jungle', 'jungle-cicada', 'Insects', NOW, 2, lambda k: syn('cicada', 'A cicada rasping up and dying away. Not a bee: those do something in the game.'),
+    lambda k: fs(268955, 'Real cicadas at night.', *[(3, 1.6), (9, 1.8)][k]) | dict(swell=1)),
+  *takes('Desert', 'desert-sand', 'A thin gust with sand', NOW, 2, lambda k: syn('grit', 'Sand hissing over stone for a second, no wind in it.')),
+  *takes('Desert', 'desert-hawk', 'A hawk far off', NOW, 2, lambda k: syn('hawk', 'A thin falling whistle, far away.'),
+    lambda k: fs(39338, 'A young bald eagle. Nearer to the pterodactyl.', *[(3.13, .72), (4.18, .75)][k]) | dict(cave=.5)),
+  *takes('Desert', 'desert-rattle', 'A dry rattle', NOW, 2, lambda k: syn('snake', 'A rattlesnake somewhere: a quick dry buzz that swells and stops.'),
+    lambda k: fs(388693, 'A home-made seed shaker.', *[(0, .55), (.58, .6)][k])),
+  *takes('Winter', 'winter-gust', 'A cold whistling gust', NOW, 2, lambda k: fs([422865, 422866][k], 'Real wind whistling through a gap: one thin note.', *[(.5, 2.0), (1.0, 2.0)][k]) | dict(swell=1),
+    lambda k: fs(400992, 'A lower whistle, made with the mouth.', *[(1.2, 1.7), (3.5, 1.6)][k]) | dict(swell=1)),
+  *takes('Winter', 'winter-ice', 'Ice creaking', NOW, 3, lambda k: fs([177214, 263905, 177214][k], 'Real ice cracking, far across a lake.', *[(1.28, .85), (.55, .9), (.95, .6)][k]) | dict(cave=.6, slow=[.75, .8, .6][k]),
+    lambda k: fs(262635, 'Two sharp cracks inside melting ice.', *[(.08, .6), (.48, .5), (.08, 1)][k]) | dict(cave=.6, slow=.8)),
+  *takes('Winter', 'winter-snow', 'Snow slides off', NOW, 2, lambda k: syn('snow', 'A soft slide and a soft thump.'), lambda k: fs(94322, 'A step in deep snow.', *[(2.17, 1.0), (7.1, .7)][k]) | dict(high=70)),
+  *takes('Volcano', 'volcano-bloop', 'A thick bubble of lava bursts', 'now and then at a pool', 3, lambda k: syn('bloop', 'A fat bloop that rises and pops, high enough for a phone.'),
+    lambda k: fs(352904, 'Real boiling mud, made quicker so that a phone can play it.', *[(1.62, .2), (4.92, .17), (13.6, .26)][k]) | dict(slow=1.7, high=320)),
+  *takes('Volcano', 'volcano-steam', 'A short puff of steam', 'now and then, not in real wind', 2, lambda k: fs(90143, 'A burst of steam from a pot. Short and high; the wind that pushes is long and low.', 0, [.85, .7][k]) | dict(high=900, slow=[1, .78][k]),
+    lambda k: fs(45579, 'A hot pan dipped in water.', *[(6.75, .7), (.16, .6)][k]) | dict(high=900)),
+  *takes('Volcano', 'volcano-stones', 'Cooling rock cracks and small stones trickle', NOW, 3, lambda k: syn('stones', 'One dry crack, then small stones hopping down.'),
+    lambda k: f('sfx2', 'sfx100v2_stones_01.ogg', 'Real pebbles, with the echo of a crater.') | dict(cave=.6, slow=[.9, .72, 1.1][k], high=300)),
 ]
 
 # ---- small synth, all seeded so a rebuild gives the same sound
@@ -228,6 +263,36 @@ def drip(k):
     """A drop closes a bubble under the water: a short note that rises as the bubble comes up. Each take its own size, one with a second, smaller bubble."""
     b = lambda h, d: (lambda a: np.sin(2*np.pi*h*(a + 3.2*a*a))*np.exp(-a*32)*np.minimum(1, a/.0015))(t(d)); h = (980, 1240, 820)[k]
     return cave(mix(.25, (0, b(h, .16)), (0, .12*noise(int(.01*SR), 1500, 6000, k + 50)), *(((.095, .4*b(h*1.5, .1)),) if k == 2 else ())), .45)
+def puff(k, lo, hi, d, seed, grains):
+    """One breath of something dry: hissing that swells and goes, with single grains or stalks in it. All high: the wind that pushes is low."""
+    r = np.random.default_rng(seed + k); a = t(d); body = noise(len(a), lo, hi, seed + k)*np.sin(np.pi*(a/d)**(.7 + .5*k))**2*(1 + .6*noise(len(a), 1, 9, seed + 9 + k))
+    return mix(d, (0, body), *((x, g*np.sin(np.pi*x/d)*noise(int(.02*SR), lo, hi, int(1e4*x))*np.exp(-t(.02)*260)) for x, g in zip(r.uniform(.05, d - .05, grains), r.uniform(.2, .8, grains))))
+def grass(k): return puff(k, 2200, 6000, [1.2, 1.5][k], 90, 26)
+def grit(k): return puff(k, 3800, 8000, [1.0, 1.4][k], 94, 60)
+def cicada(k):
+    d = [1.5, 1.9][k]; a = t(d); saw = np.abs(np.sin(np.pi*(92 + 14*np.sin(np.pi*a/d))*a))**6
+    return noise(len(a), 3900, 6200, 97 + k)*saw*np.sin(np.pi*(a/d)**1.5)**1.3*(1 + .35*np.sin(2*np.pi*(6 + k)*a))
+def hawk(k):
+    d = [1.05, .8][k]; a = t(d); h = [3050, 2850][k]*(1 - .3*(a/d)**1.6 + .06*np.minimum(1, a/.08)); ph = 2*np.pi*np.cumsum(h)/SR; env = np.minimum(1, a/.05)*(1 - a/d)**.8
+    return cave((np.sin(ph) + .18*np.sin(2*ph))*env*(1 + .35*noise(len(a), 40, 160, 98 + k)), .9)
+def snake(k):
+    d = [.75, 1.05][k]; r = np.random.default_rng(99 + k); tick = lambda s: noise(int(.014*SR), 2600, 7500, s)*np.exp(-t(.014)*330); at = np.cumsum(1/(52 - 12*np.linspace(0, 1, 70) + r.uniform(-3, 3, 70))); at = at[at < d - .03]
+    return mix(d, *((x, tick(k*100 + i % 7)*min(1, x/.15)*(1 - (x/d)**4)*r.uniform(.6, 1)) for i, x in enumerate(at)))
+def snow(k):
+    d, hit = [1.3, 1.0][k], [.75, .5][k]; n = int(hit*SR); a = t(hit); slide = noise(n, 500, 3000, 70 + k)*(a/hit)**2*(1 + .5*noise(n, 5, 30, 72 + k))
+    b = t(.35); thump = noise(len(b), 70, 500, 74 + k)*np.exp(-b*16) + .25*noise(len(b), 800, 3500, 76 + k)*np.exp(-b*9)
+    return mix(d, (0, .5*slide), (hit - .02, 1.1*thump))
+def bloop(k):
+    """A bubble in thick lava: the skin stretches, the note jumps up as it opens, then a wet pop. Its overtones are what a phone plays."""
+    lo, hi, d = [(330, 820, .24), (270, 640, .3), (400, 980, .2)][k]; a = t(d); ph = 2*np.pi*np.cumsum(lo + (hi - lo)*(a/d)**2.2)/SR
+    body = np.tanh(2.2*np.sin(ph) + .5*np.sin(2*ph))*np.minimum(1, a/.02)*(1 - (a/d)**6); b = t(.07); pop = noise(len(b), 700, 3200, 110 + k)*np.exp(-b*60)
+    return mix(d + .3, (0, body), (d - .02, .9*pop), *(((d + .06, .45*body[::2]),) if k != 1 else ()))
+def stones(k):
+    """A dry crack, then small stones that hop down, each with its own ring, closer together and softer toward the end."""
+    r = np.random.default_rng(120 + k); b = t(.05); crack = noise(len(b), 900, 5500, 121 + k)*np.exp(-b*90)
+    def stone(h, g): a = t(.045); return g*((np.sin(2*np.pi*h*a) + .6*np.sin(2*np.pi*h*1.62*a))*np.exp(-a*150) + .5*noise(len(a), 1200, 6000, int(h))*np.exp(-a*300))
+    n = [11, 15, 8][k]; at = .16 + np.cumsum(r.uniform(.03, .13, n)*np.linspace(1.3, .6, n))
+    return cave(mix(at[-1] + .1, (0, crack), (.028, .6*crack), *((x, stone(r.uniform(1100, 3300), (.75 - .5*i/n)*r.uniform(.6, 1))) for i, x in enumerate(at))), .35)
 def wings(d, seed):
     """Small leathery wings, several pairs beating about 14 times a second and scattering."""
     r = np.random.default_rng(seed); flap = lambda s: noise(int(.05*SR), 350, 1700, s)*np.sin(np.pi*t(.05)/.05)**2
@@ -250,7 +315,7 @@ def clear():
     tune = [(0,62),(.16,64),(.32,66),(.48,69),(.8,66),(.96,69),(1.12,74)]
     return mix(2.6, *((a, marimba(m+12, 1.2)) for a, m in tune), *((a, .5*marimba(m, 1.2)) for a, m in tune), (1.12, .6*marimba(78, 1.4)), (1.12, .6*marimba(81, 1.4)),
                *((a, drum(h, .4, .9)) for a, h in [(0,90),(.32,90),(.48,130),(.8,90),(.96,130),(1.12,75),(1.28,110),(1.36,110),(1.44,75)]))
-SYNTH = dict(rotor=rotor, crank=crank, drown=drown, rustle=rustle, skitter=skitter, wind=wind, rumble=rumble, sand=sand, drip=drip, bats=bats, blizzard=blizzard, clear=clear,
+SYNTH = dict(rotor=rotor, crank=crank, drown=drown, rustle=rustle, skitter=skitter, wind=wind, rumble=rumble, sand=sand, drip=drip, bats=bats, grass=grass, grit=grit, cicada=cicada, hawk=hawk, snake=snake, snow=snow, bloop=bloop, stones=stones, blizzard=blizzard, clear=clear,
   perfect=lambda: mix(.9, *((i*.07, marimba(m, .6)) for i, m in enumerate([74, 78, 81, 86]))), boarded=lambda: mix(.5, (0, marimba(69, .4)), (.1, marimba(74, .4))),
   nugget=lambda: mix(.5, (0, .8*bell(86, .1)), (.07, bell(91, .42))), tick=lambda: knock(1100, .06), buy=lambda: mix(.6, (0, knock(300)), (.11, bell(88, .1)), (.18, bell(93, .4))),
   denied=lambda: mix(.4, (0, drum(130, .18)), (.13, drum(98, .27))), move=lambda: marimba(81, .16), confirm=lambda: mix(.45, (0, marimba(81, .3)), (.08, marimba(86, .37))))
@@ -300,6 +365,10 @@ def source(i, o, meta, orig, dl=None):
             hi = lambda y: np.fft.irfft(np.fft.rfft(y)*(np.fft.rfftfreq(len(y), 1/SR) > 1500), len(y)); one = [hi(cut(*c)) for c in o['flock']]
             x = mix(.85, *((.02 + .105*i, y/np.abs(y).max()*(1 - .09*i)) for i, y in enumerate(one))) + .55*wings(.85, 60)
         else: x = x[int(o['start']*SR): int((o['start'] + o['dur'])*SR) if o['dur'] else None]
+        if 'high' in o: x = np.fft.irfft(np.fft.rfft(x)*(1/(1 + (o['high']/np.maximum(np.fft.rfftfreq(len(x), 1/SR), .1))**6)), len(x)) # no shaking too low to hear
+        if 'slow' in o: x = np.interp(np.arange(0, len(x) - 1, o['slow']), np.arange(len(x)), x) # slower and lower, as a tape
+        if 'swell' in o: n = int(len(x)*.45*o['swell']); x = x*np.minimum(1, np.minimum(np.arange(len(x))/n, (len(x) - np.arange(len(x)))/(len(x)*.45)))**1.5
+        if 'twice' in o: x = mix(o['twice'] + len(x)/SR, (0, fade(x)), (o['twice'], .8*fade(x)))
         if 'cave' in o: x = cave(fade(x, .001, .03), o['cave'])
         stem = os.path.splitext(os.path.basename(o['file']))[0]; slug = f'{i}-' + ''.join(c if c.isalnum() else '-' for c in (('fs' if fsd else '') + stem).lower())
         if fsd:
@@ -343,10 +412,10 @@ def ship():
     """Writes the picked sounds in both versions to game/, the STYLE one to public/sounds, and src/app/soundData.ts."""
     orig = os.path.join(HERE, 'originals'); meta = json.load(open(f'{orig}/freesound.json')); root = os.path.join(HERE, '..', '..')
     picks = dict(line.split(': ') for line in open(f'{HERE}/picks.txt').read().split('\n') if line)
-    picks = {n: picks.get(n) or picks[re.sub(r'-\d$', '', n)] for n in (r[1] for r in N)} # one pick for every take
+    first = set(picks); picks = {n: picks.get(n) or picks[re.sub(r'-\d$', '', n)] for n in (r[1] for r in N)} # one pick for every take
     loops, credits, table = {}, [], []; shutil.rmtree(f'{HERE}/game', ignore_errors=True)
     for _, need, _, _, _, loop, opts in N:
-        i = int(picks[need].split('-')[0]); o = opts[i - 1]; x, slug, src = source(i, o, meta, orig); assert slug == picks[need], (slug, picks[need])
+        i = int(picks[need].split('-')[0]); o = opts[i - 1]; x, slug, src = source(i, o, meta, orig); assert slug == picks[need] or need not in first, (slug, picks[need])
         for style, sr, y in zip(('clean', '16bit'), (SR, LO), render(x, o, loop)):
             if loop:
                 if style == STYLE: loops[need] = round(len(y) / sr, 5)
@@ -364,13 +433,14 @@ def ship():
       f'export const LEAD = {LEAD};', f'export const LOOPS = {js(loops)} as const;', '',
       '/** The credits CC BY asks for: the game must show them. */',
       'export const CREDITS: readonly { sound: Sound; title: string; author: string; url: string; licence: string; licenceUrl: string; changes: string }[] = [', *(f'  {js(c)},' for c in credits), '];', '']))
-    note = lambda n, s: 'made by build.py' if s['lic'] == 'ours' else CHECKED['fs'].replace('2026-12-23', '2027-01-01' if '/422872/' in s['url'] else '2026-12-23') if 'freesound' in s['url'] else CHECKED[s['author']]
+    note = lambda n, s: 'made by build.py' if s['lic'] == 'ours' else CHECKED['fs'].replace('2026-12-23', '2027-01-01' if int(s['url'].split('/')[-2]) in OPENED_2027 else '2026-12-23') if 'freesound' in s['url'] else CHECKED[s['author']]
     text = open(f'{HERE}/LICENSES.md').read().split(MARK)[0]
     open(f'{HERE}/LICENSES.md', 'w').write(text + MARK + '\n'.join(['', '', 'Written by `build.py ship`. Files: `public/sounds/<sound>.mp3`. The CC-BY rows need the credit in `src/app/soundData.ts` shown in the game.', '',
       '| Sound | Original | Author | Licence | Source | How it was checked |', '|---|---|---|---|---|---|',
       *(f'| {n} | {s["name"]} | {s["author"]} | {s["lic"]} | {s["url"] or "-"} | {note(n, s)} |' for n, s in sorted(table, key=lambda r: 'BY' not in r[1]['lic'])), '']))
     print(len(picks), STYLE, {st: sum(os.path.getsize(f'{HERE}/game/{st}/{f}') for f in os.listdir(f'{HERE}/game/{st}')) for st in ('clean', '16bit')}, 'bytes')
 
+OPENED_2027 = {352904, 90143, 45579, 422872, 189540, 189533, 164482, 164485, 398080, 251495, 422865, 422866, 177214, 263905, 271150, 400663, 61510, 354132, 268955, 39338, 388693, 400992, 262635, 94322}
 MARK = '## In the game'
 CHECKED = {
   'fs': 'its Freesound page opened 2026-12-23: title, author and licence agree',

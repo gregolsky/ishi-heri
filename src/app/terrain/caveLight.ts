@@ -59,7 +59,7 @@ export function lampAt(c: Pick<Copter, 'x' | 'y' | 'ang'>, face: number) {
 }
 
 /** `sight`: the eased reach of its light (px). */
-export interface Lamp { face: 1 | -1; swing: number; v: number; sight: number }
+export interface Lamp { face: 1 | -1; swing: number; v: number; sight: number; /** the copter's vx a tick ago */ vx: number }
 /**
  * `wall`: on a rock's side, the rock to its left (1) or right (-1): it stands on a peg out of the face; 0 on a floor. `rock`:
  * the solid it is on; `sink` (px): how far the painted rock lies inside that box there (fitTorch): a wall torch's peg is
@@ -91,11 +91,12 @@ export function lightTorches(torches: TorchState[], lamps: readonly { x: number;
   return now;
 }
 
-/** The lantern hangs at the nose its copter is drawn with, and swings as a damped pendulum pushed by its speed (still: hangs straight). */
+/** The lantern hangs at the nose its copter is drawn with, and swings as a damped pendulum: left behind as its copter speeds up, on ahead as it brakes, trailing a little in the wind (still: hangs straight). A positive swing puts its foot to the left. */
 export function swingLamp(l: Lamp, c: Copter, dt: number, still: boolean) {
   l.face = facingOf(c, l.face);
+  const gained = c.vx - l.vx; l.vx = c.vx;
   if (still) { l.swing = 0; l.v = 0; return; }
-  l.v += (-l.swing * 30 - l.v * 2.5 - c.vx * 0.02) * dt; l.swing += l.v * dt;
+  l.v += (-l.swing * 30 - l.v * 2.5 + c.vx * 0.008) * dt + gained * 0.01; l.swing = Math.max(-1, Math.min(1, l.swing + l.v * dt));
 }
 
 /** The full look stays while the median frame of a window is at most SLOW_FRAME ms. */
@@ -193,7 +194,7 @@ export class CaveLight {
     for (const c of w.copters) {
       let l = this.lamps.get(c.id);
       const want = lampSight(Math.hypot(c.vx, c.vy), w.T);
-      if (!l) this.lamps.set(c.id, l = { face: 1, swing: 0, v: 0, sight: want });
+      if (!l) this.lamps.set(c.id, l = { face: 1, swing: 0, v: 0, sight: want, vx: c.vx });
       swingLamp(l, c, dt, this.still); l.sight = easeSight(l.sight, want, dt);
     }
     this.torches.forEach((t, i) => { if (w.lit?.includes(i)) t.lit = true; }); // online: lit before we came
@@ -281,7 +282,7 @@ export class CaveLight {
     const { slow, fast } = DARK;
     for (const c of w.copters) {
       if (c.dead > 0) continue;
-      const l = this.lamps.get(c.id) ?? { face: 1, swing: 0, v: 0, sight: slow }, k = Math.max(0, Math.min(1, (l.sight - fast) / (slow - fast)));
+      const l = this.lamps.get(c.id) ?? { face: 1, swing: 0, v: 0, sight: slow, vx: 0 }, k = Math.max(0, Math.min(1, (l.sight - fast) / (slow - fast)));
       const at = this.hook?.(w, c), p = at ? { x: at[0], y: at[1] } : lampAt(c, l.face);
       const r = Math.round(7 + 9 * k), h = this.sprite(`h${r}`, () => cutSprite(r, 1, WARM, 0.6));
       g.globalCompositeOperation = 'lighter'; g.drawImage(h, p.x - r * 2, p.y + PEG + 18 - r * 2, r * 4, r * 4); g.globalCompositeOperation = 'source-over';

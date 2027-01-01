@@ -30,8 +30,8 @@ function row(g: CanvasRenderingContext2D, s: SpriteSet | null, who: readonly { s
  * Everyone whose sounds are in the game, as art/sfx/LICENSES.md "In the game" names them (a deleted account's note left out), A to Z.
  * A test keeps it in step with that file; the CC BY ones are credited in full on the page before.
  */
-export const SOUND_MAKERS = ['Adam_N', 'akennedybrewer', 'alanmckinney', 'AntumDeluge', 'balloonhead', 'Ben Burnes (Abstraction)', 'bertiehs', 'bsmacbride', 'dauser',
-  'Deathstardude', 'EpicWizard', 'IPaddeh', 'jppi_Stu', 'Kenney', 'MrLindstrom', 'PhilllChabbb', 'Reitanna', 'rubberduck', 'The Motion Monkey', 'TheWoodlandNomad'];
+export const SOUND_MAKERS = ['Adam_N', 'akennedybrewer', 'alanmckinney', 'AntumDeluge', 'balloonhead', 'Ben Burnes (Abstraction)', 'bertiehs', 'bsmacbride', 'ciaranm758', 'dauser', 'Deathstardude', 'ecfike', 'EpicWizard',
+  'IPaddeh', 'JarredGibb', 'jppi_Stu', 'kayceemixer', 'Kenney', 'MrLindstrom', 'pengo_au', 'PhilllChabbb', 'Reitanna', 'rubberduck', 'SieuAmThanh', 'The Motion Monkey', 'TheWoodlandNomad', 'tinga'];
 export const SOUND_THANKS = 'With thanks to';
 /** The makers in rows as wide as the screen allows at 3x, a dot between them. */
 export const makerRows = (max = 880) => SOUND_MAKERS.reduce<string[]>((rows, n) => {
@@ -45,7 +45,7 @@ export const PAGES: readonly Page[] = [
   (g, s) => { drawText(g, 'The pilots', W / 2, 90, 4, GOLD); row(g, s, PILOTS.map((p, i) => ({ sprite: pilotSprite(p), name: PILOT_NAMES[i]! })), 380, 200); },
   (g, s) => { drawText(g, 'The passengers', W / 2, 16, 4, GOLD); row(g, s, crowd(0, 6), 256, 154); row(g, s, crowd(6, 12), 488, 154); },
   g => { drawText(g, 'Sounds', W / 2, 150, 4, GOLD); CREDIT_LINES.forEach((l, i) => drawText(g, l, W / 2, 220 + i * 40, 2, i < CREDIT_LINES.length - 1 ? PLAIN : DIM)); },
-  g => { drawText(g, SOUND_THANKS, W / 2, 100, 4, GOLD); makerRows().forEach((l, i) => drawText(g, l, W / 2, 170 + i * 44, 3, PLAIN)); },
+  g => { drawText(g, SOUND_THANKS, W / 2, 100, 4, GOLD); makerRows().forEach((l, i) => drawText(g, l, W / 2, 160 + i * 36, 3, PLAIN)); },
   g => { drawText(g, THANKS, W / 2, 230, 5, STONE); },
 ];
 

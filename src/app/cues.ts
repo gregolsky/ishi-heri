@@ -7,6 +7,7 @@ import { tuningOf, type Purse } from '../core/upgrades';
 import { inWater, riseEnd, rumbling, waterNow } from '../core/water';
 import { strikeNear, weatherAt } from '../core/weather';
 import type { Passenger, World } from '../core/world';
+import { BACKGROUND, takesOf } from './background';
 import type { View } from './camera';
 import { castOf, LOOK, moodOf } from './look';
 import type { Action, Screen, Step } from './menu';
@@ -56,8 +57,8 @@ const NEAR = 380;
 /** Spiders, in half pictures: full up to `full`, silent from `gone`, so heard before their eyes come into the picture. At most `most` at once; `flee`: how much faster the legs of one sent up. */
 const CRAWL = { full: 0.3, gone: 1.8, most: 2, flee: 1.6 };
 
-/** Drops in the caves' pools: seconds between two, at the least and the most. Each is one of the takes, never the same twice running. */
-const DRIP = { least: 2, most: 7 }, DRIPS = ['cave-drip', 'cave-drip-2', 'cave-drip-3'] as const;
+/** The background waits so long (s) after any other sound, and after one of its own, but not for those that go on all the time. */
+const HUSH = 2, STEADY: readonly Sound[] = ['pedal', 'ptero-flap', 'dino-snore'];
 
 interface Flight { vx: number; vy: number; stamina: number; ground: boolean; dead: number; wet: boolean; air: number; flew: number; pedal: number; crank: number }
 interface Person { state: Passenger['state']; mood: string; next: number; stroke: number }
@@ -74,7 +75,7 @@ export class Ears {
   private struck = -1;
   private done = false;
   private wing = 0; private cry = 0; private snore = 0;
-  private drip = DRIP.least; private take = 0;
+  private place: World['level'] | null = null; private waits: number[] = []; private hush = 0; private last = new Map<Sound, Sound>();
 
   constructor(private rnd: () => number = Math.random) {}
 
@@ -178,20 +179,29 @@ export class Ears {
     this.done = w.done;
   }
 
-  /** The caves' own: a drop now and then in a pool in or near the picture, and the bats of a roost that woke (`woken`: where). Only heard, so each computer has its own. */
-  cave(w: World, view: View, woken: readonly Point[], dt: number): Cue[] {
-    if (w.level.biome !== 'caves') return [];
+  /** The bats of the roosts that just woke (`woken`: where). */
+  bats(w: World, view: View, woken: readonly Point[]): Cue[] {
     const gain = woken.length && this.loops(w, view)['spider-crawl'] ? 0.4 : 1; // a crawling spider is a warning: the bats must not cover it
-    const cues: Cue[] = woken.map(at => ({ sound: 'bat-screech', at: pos(at), gain }));
-    if ((this.drip -= dt) > 0) return cues;
-    this.drip = DRIP.least + this.rnd() * (DRIP.most - DRIP.least);
-    const x0 = view.x - view.w / 2, x1 = view.x + view.w * 1.5, pools = waterNow(w.level, w.t).filter(p => p.x < x1 && p.x + p.w > x0 && p.y > view.y - view.h / 2 && p.y < view.y + view.h * 1.5);
-    const p = pools[Math.floor(this.rnd() * pools.length)];
-    if (!p) return cues;
-    const a = Math.max(p.x, x0), b = Math.min(p.x + p.w, x1);
-    this.take = (this.take + 1 + Math.floor(this.rnd() * (DRIPS.length - 1))) % DRIPS.length;
-    cues.push({ sound: DRIPS[this.take]!, at: { x: a + this.rnd() * (b - a), y: p.y } });
-    return cues;
+    return woken.map(at => ({ sound: 'bat-screech', at: pos(at), gain }));
+  }
+
+  /** The biome's background (background.ts), one sound at a time. `others`: this tick's cues; it keeps out of their way, and out of a swimmer's calls and the weather's. */
+  background(w: World, view: View, others: readonly Cue[], dt: number): Cue[] {
+    if (w.level !== this.place) { this.place = w.level; this.waits = BACKGROUND[w.level.biome].map(b => b.every[0] + this.rnd() * (b.every[1] - b.every[0])); this.hush = 0; }
+    this.hush = others.some(c => !STEADY.includes(c.sound)) ? HUSH : this.hush - dt;
+    this.waits = this.waits.map(s => s - dt);
+    if (this.hush > 0 || weatherAt(w.level, w.T, w.t)?.amount || w.passengers.some(p => p.state === 'swimming' || p.state === 'drowning')) return [];
+    const i = this.waits.findIndex(s => s <= 0), b = BACKGROUND[w.level.biome][i];
+    if (!b) return [];
+    this.waits[i] = b.every[0] + this.rnd() * (b.every[1] - b.every[0]);
+    if (b.not === 'wind' && this.loops(w, view)['dino-wind']) return [];
+    const x0 = view.x - view.w / 2, x1 = view.x + view.w * 1.5, y0 = view.y - view.h / 2, y1 = view.y + view.h * 1.5;
+    const spots = b.place === 'pool' ? waterNow(w.level, w.t).filter(p => p.x < x1 && p.x + p.w > x0 && p.y > y0 && p.y < y1) : [{ x: view.x, y: view.y + view.h / 2, w: view.w }];
+    const p = spots[Math.floor(this.rnd() * spots.length)];
+    if (!p) return [];
+    const from = Math.max(p.x, x0), to = Math.min(p.x + p.w, x1), takes = takesOf(b.sound).filter(s => s !== this.last.get(b.sound)), sound = takes[Math.floor(this.rnd() * takes.length)]!;
+    this.last.set(b.sound, sound); this.hush = HUSH;
+    return [{ sound, at: { x: from + this.rnd() * (to - from), y: p.y }, gain: b.level }];
   }
 
   /** The loops that should be running now, how loud, how fast and on which side; those left out should not. */
