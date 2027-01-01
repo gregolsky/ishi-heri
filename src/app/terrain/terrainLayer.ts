@@ -7,6 +7,7 @@ import { drawSurround } from '../surround';
 import { terrainFiles } from './key';
 import { TerrainImages } from './terrainImages';
 import { WaterPainter } from './water';
+import { CaveLight } from './caveLight';
 
 /**
  * The world behind the sprites: the biome backdrop on its own canvas (Canvas2D), then the level's baked back walls, the
@@ -18,6 +19,8 @@ export class TerrainLayer {
   private backdrop = new Backdrop(true); // on the #back canvas, which only it draws on
   private images = new TerrainImages();
   private water = new WaterPainter();
+  /** The caves' light and dark (only for levels of the caves biome). */
+  readonly cave = new CaveLight();
   private back: CanvasRenderingContext2D;
   /** What drawBelow saw this frame, for the water drawn over the sprites. */
   private wet: { w: World; dt: number; tops?: readonly number[] } | null = null;
@@ -42,11 +45,14 @@ export class TerrainLayer {
     const used = view.z !== undefined; // two pilots' canvas is big: only used tiles, not the empty air
     behind?.(g);
     // back walls and cave heaps, then most of the water's body and its fish, then the rock in front of the water
+    const cave = w.level.biome === 'caves' ? this.cave : null; // the caves' torches and lanterns (caveLight.ts); main.ts draws the dark
+    cave?.update(w, dt);
     if (back) this.images.draw(g, back, view, w.level.width, used);
     for (const e of events) this.splashFor(w, e);
     this.water.drawUnder(g, w.level, view, waterTops, w.t);
     this.images.draw(g, png, view, w.level.width, used);
     if (view.z !== undefined) { enterView(g, view); drawSurround(g, w.level, view); g.restore(); }
+    cave?.drawProps(g, w, view);
     this.wet = { w, dt, tops: waterTops };
   }
 
@@ -56,6 +62,7 @@ export class TerrainLayer {
     const { w, dt, tops } = this.wet;
     this.wet = null;
     this.water.draw(g, w.level, view, dt, tops, w.t);
+    if (w.level.biome === 'caves') this.cave.drawLanterns(g, w, view);
     this.images.draw(g, terrainFiles(mapFile).fringe, view, w.level.width, true);
   }
 

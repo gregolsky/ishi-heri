@@ -148,8 +148,8 @@ describe('water, a taken spot, and the end of the level', () => {
 describe('in the shop and online', () => {
   const chute = UPGRADES.find(u => u.id === 'chute')!;
   it('40, then 76, sold back at the same; an old save loads, and one with it', () => {
-    const one = buy({ nuggets: 116, gear: {} }, chute)!, two = buy(one, chute)!; expect([one, two]).toEqual([{ nuggets: 76, gear: { chute: 1 } }, { nuggets: 0, gear: { chute: 2 } }]); expect(buy({ ...two, nuggets: 999 }, chute)).toBeNull();
-    expect([sell(two, chute)!, sell(one, chute)!]).toEqual([one, { nuggets: 116, gear: {} }]);
+    const one = buy({ nuggets: 136, gear: {} }, chute)!, two = buy(one, chute)!; expect([one, two]).toEqual([{ nuggets: 88, gear: { chute: 1 } }, { nuggets: 0, gear: { chute: 2 } }]); expect(buy({ ...two, nuggets: 999 }, chute)).toBeNull();
+    expect([sell(two, chute)!, sell(one, chute)!]).toEqual([one, { nuggets: 136, gear: {} }]);
     const saved = (gear: object) => parsePurse(JSON.stringify({ v: 1, nuggets: 5, gear })).gear; expect([saved({ hook: 1 }), saved({ hook: 1, chute: 2 }), saved({ chute: 9 })]).toEqual([{ hook: 1 }, { hook: 1, chute: 2 }, { chute: 2 }]);
     expect([isGear({ chute: 2 }), isGear({ chute: 3 })]).toEqual([true, false]);
   });
@@ -166,7 +166,8 @@ describe('in the shop and online', () => {
     const w = world(cliff(), { chute: 1 }), snap = (stats: object, p: object = {}) => { const s = snapshotOf(w, 0, 0, []); return decode({ t: 'snap', s: { ...s, stats: { ...s.stats, ...stats }, passengers: s.passengers.map(q => ({ ...q, ...p })) } }); };
     for (const state of ['floating', 'landed']) expect(snap({ floated: 1 }, { state })).not.toBeNull();
     for (const floated of [undefined, -1, 0.5, 'x']) expect(snap({ floated })).toBeNull(); expect(snap({}, { state: 'flying' })).toBeNull();
-    expect(PROTOCOL).toBe(6); expect(decode({ t: 'hello', v: 5, pilot: 'hero-b', gear: {} })).toEqual({ t: 'otherVersion' });
+    expect(PROTOCOL).toBe(7); expect(decode({ t: 'hello', v: 5, pilot: 'hero-b', gear: {} })).toEqual({ t: 'otherVersion' });
+    expect(decode({ t: 'hello', v: 6, pilot: 'hero-b', gear: {} })).toEqual({ t: 'otherVersion' }); // the 35 levels before the caves: the same number would mean another map
   });
 });
 

@@ -26,33 +26,33 @@ const active = (id: NonNullable<Tuning['active']>['id'], wait: number, time: num
 
 /** Prices against earnings: docs/DESIGN.md, checked by test/economy.test.ts. */
 export const UPGRADES: readonly Upgrade[] = [
-  { id: 'pillows', name: 'Pillow skids', line: 'No more hard landings, short of a crash.', prices: [72],
+  { id: 'pillows', name: 'Pillow skids', line: 'No more hard landings, short of a crash.', prices: [84],
     apply: T => { T.softLanding = T.crashSpeed; } },
-  { id: 'plates', name: 'Bone bumpers', line: 'Each bumper takes one crash per level for you.', prices: [44, 84],
+  { id: 'plates', name: 'Bone bumpers', line: 'Each bumper takes one crash per level for you.', prices: [52, 96],
     apply: (T, n) => { T.plates = n; } },
-  { id: 'frame', name: 'Light frame', line: 'Pedalling tires you slower.', prices: [20, 44, 76],
+  { id: 'frame', name: 'Light frame', line: 'Pedalling tires you slower.', prices: [24, 52, 88],
     apply: (T, n) => { T.stamina.tire *= 1 - 0.15 * n; } },
-  { id: 'rudder', name: 'Wind rudder', line: 'Side winds push you less.', prices: [24, 56],
+  { id: 'rudder', name: 'Wind rudder', line: 'Side winds push you less.', prices: [28, 64],
     apply: (T, n) => { T.windPush = 1 - 0.3 * n; } },
-  { id: 'pontoons', name: 'Log pontoons', line: 'Float higher and leave the water sooner.', prices: [32],
+  { id: 'pontoons', name: 'Log pontoons', line: 'Float higher and leave the water sooner.', prices: [36],
     apply: T => { T.water.buoyancy = 2.8; T.water.drag = 1.5; } },
-  { id: 'seat', name: 'Second seat', line: 'Carry two passengers at once.', prices: [140],
+  { id: 'seat', name: 'Second seat', line: 'Carry two passengers at once.', prices: [164],
     apply: T => { T.seats = 2; } },
-  { id: 'cushions', name: 'Fur cushions', line: 'Passengers stay patient longer, so they pay more.', prices: [32, 64],
+  { id: 'cushions', name: 'Fur cushions', line: 'Passengers stay patient longer, so they pay more.', prices: [36, 76],
     apply: (T, n) => { T.fare.ridePatience = 1 + n; } },
-  { id: 'pouch', name: 'Fruit pouch', line: 'Packed with a fruit, eaten when you run out of breath.', prices: [52],
+  { id: 'pouch', name: 'Fruit pouch', line: 'Packed with a fruit, eaten when you run out of breath.', prices: [60],
     apply: T => { T.pouch = 1; } },
-  { id: 'hook', name: 'Hook line', line: 'Hover over a passenger to pull them up.', prices: [108],
+  { id: 'hook', name: 'Hook line', line: 'Hover over a passenger to pull them up.', prices: [124],
     apply: T => { T.hook.length = 110; } },
-  { id: 'snorkel', name: 'Reed snorkels', line: 'Passengers in the water drown slower.', prices: [12, 32],
+  { id: 'snorkel', name: 'Reed snorkels', line: 'Passengers in the water drown slower.', prices: [12, 36],
     apply: (T, n) => { T.overboard.drown += 6 * n; } },
-  { id: 'sling', name: 'Better sling', line: 'Scoop stones up in flight, carry light, throw far.', prices: [24],
+  { id: 'sling', name: 'Better sling', line: 'Scoop stones up in flight, carry light, throw far.', prices: [28],
     apply: T => { T.stone.scoop = 60; T.stone.throw *= 1.5; T.weight.stone /= 2; } },
-  { id: 'chute', name: 'Leaf parachutes', line: 'Those who fall off a cliff float down unhurt.', prices: [40, 76],
+  { id: 'chute', name: 'Leaf parachutes', line: 'Those who fall off a cliff float down unhurt.', prices: [48, 88],
     apply: (T, n) => { T.chutes = n; } },
-  { ...active('turbo', 12, 1.5), name: 'Turbo pedals', line: 'A short burst of lift, even when worn out.', prices: [64] },
-  { ...active('whistle', 30, 8), name: 'Timer whistle', line: 'Those waiting stay patient for 8 seconds.', prices: [52] },
-  { ...active('horn', 40, 8), name: 'Bone horn', line: 'Scares a pterodactyl away for 8 seconds.', prices: [32] },
+  { ...active('turbo', 12, 1.5), name: 'Turbo pedals', line: 'A short burst of lift, even when worn out.', prices: [76] },
+  { ...active('whistle', 30, 8), name: 'Timer whistle', line: 'Those waiting stay patient for 8 seconds.', prices: [60] },
+  { ...active('horn', 40, 8), name: 'Bone horn', line: 'Scares a pterodactyl away for 8 seconds.', prices: [36] },
 ];
 
 /** A small reward for `at` steps on one shelf (a step is one level of one upgrade); its effect, like an upgrade's, is on the pilot's own tuning. */
@@ -79,11 +79,11 @@ export const SHELVES: readonly Shelf[] = [
  * them for the retry; a race neither uses nor spends them. One of each at most (one price), returned for the full price.
  */
 export const SUPPLIES: readonly Upgrade[] = [
-  { id: 'cake', name: 'Honey cake', line: 'Stamina comes back faster.', prices: [4],
+  { id: 'cake', name: 'Honey cake', line: 'Stamina comes back faster.', prices: [5],
     apply: T => { T.stamina.rest *= 1.5; } },
-  { id: 'drum', name: 'Drum song', line: 'Those waiting stay patient longer.', prices: [5], shared: true,
+  { id: 'drum', name: 'Drum song', line: 'Those waiting stay patient longer.', prices: [6], shared: true,
     apply: T => { T.fare.waitPatience *= 1.5; } },
-  { id: 'feather', name: 'Lucky feather', line: 'One more passenger may be lost.', prices: [5], shared: true,
+  { id: 'feather', name: 'Lucky feather', line: 'One more passenger may be lost.', prices: [6], shared: true,
     apply: T => { T.spareLoss = 1; } },
 ];
 /** Everything the workshop sells. */

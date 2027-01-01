@@ -3,6 +3,7 @@ import type { GameEvent } from '../src/core/events';
 import { hostSystems } from '../src/core/game';
 import type { Level } from '../src/core/level';
 import { TUNING as T } from '../src/core/tuning';
+import { sendUp } from '../src/core/spider';
 import { newWorld, stepWorld, type Passenger, type World } from '../src/core/world';
 import { strikesOf } from '../src/core/weather';
 import { EMPTY_PURSE, UPGRADES } from '../src/core/upgrades';
@@ -161,6 +162,29 @@ describe('loops', () => {
     const one = world(), two = world({}, ['hero-b', 'hero-c']), a = new Ears(), b = new Ears();
     two.copters[1]!.x = one.copters[0]!.x; a.listen(one, [], T.dt); b.listen(two, [], T.dt);
     expect(pedal(two, b, [0, 1]).level).toBeCloseTo(pedal(one, a, [0]).level, 5);
+  });
+  // the picture's middle is (480, 730); each rests at its top for 1.2 s, then slides down 200 px in 2 s
+  const crawl = (xs: number[], change: (w: World) => void = () => undefined, t = 2.2, y = 600) => {
+    const w = world({ spiders: xs.map(x => ({ x, top: y - 100, high: y, low: y + 200, speed: 100, phase: 0 })) }); w.t = t; change(w);
+    return new Ears().loops(w, VIEW)['spider-crawl'];
+  };
+  it('a spider is heard only while it moves', () => {
+    expect(crawl([480], undefined, 0.6)).toBeUndefined(); expect(crawl([480], undefined, 3.8)).toBeUndefined(); // at the top, at the bottom
+    expect(crawl([480], undefined, 1.3)).toBeDefined(); expect(crawl([480], undefined, 5)).toBeDefined(); // setting off down, going up
+    expect(crawl([])).toBeUndefined();
+  });
+  it('a spider is quieter further off, heard from outside the picture but not from afar, and on its side', () => {
+    const at = (x: number) => crawl([x])!; expect(at(480)).toEqual({ level: 1, rate: 1, pan: 0 });
+    expect(at(860).level).toBeLessThan(at(700).level); expect(at(1060).level).toBeGreaterThan(0.2); expect(crawl([1400])).toBeUndefined(); expect(crawl([480], undefined, 2.2, 1300)).toBeUndefined();
+    expect(at(700).pan).toBeGreaterThan(0); expect(at(260).pan).toBeCloseTo(-at(700).pan);
+  });
+  it('of many spiders only the nearest two count, and they are no louder than one', () => {
+    const two = crawl([600, 200])!; expect(two.level).toBe(crawl([600])!.level); expect(two.pan).toBeLessThan(crawl([600])!.pan); expect(two.pan).toBeGreaterThan(crawl([200])!.pan);
+    expect(crawl([900, 200, 600, 930, 1000, 1100, 1200, 940])).toEqual(two);
+  });
+  it('a spider sent up patters faster, and is silent once it hides', () => {
+    expect(crawl([480], w => { sendUp(w, 0, 6); w.t += 0.3; })!.rate).toBeGreaterThan(1.3);
+    expect(crawl([480], w => { sendUp(w, 0, 6); w.t += 5; })).toBeUndefined();
   });
   it('a crashed copter has no rotor', () => { const w = world(); w.copters[0]!.dead = 1; expect(new Ears().loops(w, VIEW)['rotor-loop']).toBeUndefined(); });
   it('weather, wind and rising water, only while they last', () => {

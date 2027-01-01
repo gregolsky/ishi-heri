@@ -1,6 +1,6 @@
 # Ishi-heri Flying Taxi!
 
-A stone-age pedal-copter taxi game for the browser, inspired by the 1992 game Ugh!: 35 levels, alone or with a friend over
+A stone-age pedal-copter taxi game for the browser, inspired by the 1992 game Ugh!: 42 levels, alone or with a friend over
 WebRTC (no server of our own).
 
 **Play it: https://gregolsky.pl/ishi-heri/** (a computer with a keyboard or gamepad, in Firefox or Chromium, or a phone held sideways).

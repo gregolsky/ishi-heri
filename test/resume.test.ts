@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { describe as say, itemLabels, itemSubs, PILOTS, startItems, step, TITLE, titleFor, titleItems, TITLE_ITEMS, type Action, type Resume, type Screen } from '../src/app/menu';
-import { Progress } from '../src/app/progress';
-import { LEVELS } from '../src/level/levels';
+import { Progress, PROGRESS_KEY } from '../src/app/progress';
+import { LEVEL_FILES, LEVELS } from '../src/level/levels';
 
 // user, 2026-12-27: "we want to save last played level" and "allow to continue from main menu"
 const box = (text: string | null = null) => { let t = text; return { storage: () => ({ getItem: () => t, setItem: (_: string, v: string) => { t = v; } }) }; };
@@ -31,6 +31,66 @@ describe('the last level played', () => {
   it('a refused or full store is no crash: it lasts until the page closes', () => {
     const refused = new Progress(() => { throw new Error('refused'); }); refused.played(4, 'hero-c'); expect([refused.last, refused.pilot]).toEqual([4, 'hero-c']);
     const full = new Progress(() => ({ getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } })); full.cleared(2); expect([full.last, full.reached]).toEqual([3, 3]);
+  });
+});
+
+// 2026-12-31: seven cave levels came in before the volcano, so every volcano level's index went up by seven
+describe('a save from before the caves', () => {
+  /** The 35 levels as they stood then. */
+  const OLD = LEVEL_FILES.filter(f => !/\/24[c-i]-/.test(f)), nameOld = (i: number) => LEVELS[LEVEL_FILES.indexOf(OLD[i]!)]!.name;
+  const OLD_KEY = 'ugh2.progress', text = (save: object) => JSON.stringify({ v: 1, ...save });
+  /** Storage with the old key, the new one, or both. */
+  const open = (old: object | null, now?: string) => {
+    const m = new Map<string, string>(); if (old) m.set(OLD_KEY, text(old)); if (now !== undefined) m.set(PROGRESS_KEY, now);
+    const storage = () => ({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } });
+    return { m, storage, p: new Progress(storage), again: () => { const q = new Progress(storage); return [q.reached, q.last]; } };
+  };
+  it('every level is still the same one by name, the last played and the furthest, played alone or by two', () => {
+    expect(OLD).toHaveLength(35);
+    OLD.forEach((_, i) => {
+      if (i === 28) return; // the next test
+      const { p } = open({ reached: i, last: i, pilot: 'hero-c', two: true, pair: ['hero-c', 'heroine-b'] });
+      expect([LEVELS[p.reached]!.name, LEVELS[p.last!]!.name, p.two, p.pair, p.pilot], OLD[i]).toEqual([nameOld(i), nameOld(i), true, ['hero-c', 'heroine-b'], 'hero-c']);
+      if (i) expect(LEVELS[open({ reached: i }).p.last!]!.name).toBe(nameOld(i)); // older still: no last level
+    });
+  });
+  it('who had only just cleared the winter gets the caves next, not Rush Hour', () => {
+    for (const save of [{ reached: 28, last: 28 }, { reached: 28 }]) expect(open(save).again(), JSON.stringify(save)).toEqual([28, 28]);
+    expect(LEVELS[28]!.name).toBe('Glow Cave');
+    expect(open({ reached: 28, last: 3 }).again()).toEqual([28, 3]);
+    expect(LEVELS[open({ reached: 29, last: 28 }).p.last!]!.name).toBe('Rush Hour'); // been past it: a replay
+  });
+  it('the furthest and the last move each by itself: a replay of the plains stays there', () => {
+    expect(open({ reached: 30, last: 2 }).again()).toEqual([37, 2]);
+  });
+  it('once only, and the old key is never written', () => {
+    const { m, p, again } = open({ reached: 30, last: 29 }), was = m.get(OLD_KEY);
+    expect([again(), again()]).toEqual([[37, 36], [37, 36]]);
+    p.played(36, 'hero-b'); for (let i = 0; i < 3; i++) { expect(again()).toEqual([37, 36]); p.played(p.last!); }
+    expect(m.get(OLD_KEY)).toBe(was);
+  });
+  it('an old build still open, writing after the new one, moves nothing', () => {
+    const { m, p, again } = open({ reached: 30, last: 29 }); p.played(36);
+    for (const old of [{ reached: 37, last: 36 }, { reached: 5, last: 5 }]) { m.set(OLD_KEY, text(old)); expect([again(), [p.reached, p.last]]).toEqual([[37, 36], [37, 36]]); }
+  });
+  it('with both keys the new one counts; a broken new one falls back to the old, and two broken ones start afresh', () => {
+    expect(open({ reached: 33, last: 31 }, text({ reached: 29, last: 28 })).again()).toEqual([29, 28]);
+    for (const bad of ['', '{', 'null', '7', '{"v":2,"reached":3}']) { expect(open({ reached: 30, last: 29 }, bad).again(), bad).toEqual([37, 36]); expect(open(null, bad).again(), bad).toEqual([0, null]); }
+  });
+  it('one the caves\' first builds wrote under the old key (`caves`) is not moved', () => expect(open({ reached: 30, last: 29, caves: true }).again()).toEqual([30, 29]));
+  it('a save of this version means what it says: in the caves and past them', () => {
+    const { p, again } = open(null); p.cleared(27); expect(again()).toEqual([28, 28]); expect(LEVELS[28]!.biome).toBe('caves');
+    p.cleared(34); expect(again()).toEqual([35, 35]); expect(LEVELS[35]!.name).toBe('Rush Hour');
+  });
+  it('who had finished the game still has: the last level is the furthest, and the caves can be played without losing it', () => {
+    const { p, again } = open({ reached: 34, last: 34 }); expect(again()).toEqual([LAST, LAST]);
+    p.played(28); p.cleared(28); expect(again()).toEqual([LAST, 29]);
+  });
+  it('garbage and saves of a later game are no crash, and nothing leaves the list of levels', () => {
+    for (const mark of [1, 'yes', null, {}]) expect(open({ reached: 34, caves: mark }).p.reached, String(mark)).toBe(LAST);
+    expect(open({ reached: 1e300, last: 999 }).again()).toEqual([LAST, LAST]);
+    expect(open({ reached: '30', last: -1 }).again()).toEqual([0, null]);
+    expect(open({ v: 2, reached: 30, last: 30 }).again()).toEqual([0, null]);
   });
 });
 

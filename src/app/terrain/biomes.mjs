@@ -80,5 +80,19 @@ const BIOMES = {
     waterHi: hex('#e8e4c8'), flower: R(['#ff9a30']),
     lava: R(['#3a0a04', '#6a1606', '#a02a08', '#d0460c', '#f27418', '#ffa630', '#ffd870']), // kept for a later hazard; not for water
   },
+  // the glowing caves: violet shadows, teal mids, a wet pale highlight; dripping ledges, no plants (light: caveLight.ts)
+  caves: {
+    ...base, haze: hex('#38736f'), ambient: 0.32, tufts: 0, flowers: 0, roots: 0, vine: 0, moss: 0.25, strata: 0.5, drip: 1.4, settle: '', topMin: 3, topVar: 3, fringe: 0.3,
+    rocks: ['slabs', 'rounded', 'blocky'], ledges: ['drip', 'drip', 'chunky'],
+    rock: R(['#0c0c1c', '#121a2a', '#172634', '#1c343c', '#264846', '#346052', '#4c7c6a', '#86b4a4']),
+    soil: R(['#0c1012', '#141c1e', '#1e2a2a', '#2a3a38', '#3a4e4a']),
+    top: R(['#162626', '#203834', '#2c4c44', '#3c6656', '#548870', '#78ac8c', '#a8d4b4']),
+    moss_: R(['#0e2a26', '#12423a', '#1a6450', '#288e70', '#4ac49a']),
+    pebble: R(['#10181a', '#1a2628', '#283a3a', '#3a5050', '#52706a']),
+    flag: R(['#2a3a3c', '#3e5456', '#5a7472', '#7a9690', '#a0b8b0', '#c8dcd2', '#e4f2ea']), // the stop signs: pale slabs, so the dark numerals read in the cave's gloom
+    cave: R(['#040808', '#081010', '#0e1818', '#162222']),
+    water: R(['#061418', '#0a2226', '#0e3438', '#124c4c', '#24806e', '#48b494', '#6ed0ac']), // the top three a step up: the surface line reads in the gloom
+    waterHi: hex('#c4ffe6'), flower: R(['#ffffff']),
+  },
 };
 export { BIOMES };

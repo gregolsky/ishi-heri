@@ -27,6 +27,16 @@ describe('terrain layer', () => {
     expect(draws(g)).toEqual(['water under', './terrain/race-plains.png', 'water veil', './terrain/race-plains-fringe.png']);
     under.mockRestore(); veil.mockRestore();
   });
+  it('in the caves the lanterns hang over the sprites and the water, under the fringe; elsewhere there are none', async () => {
+    const { CaveLight } = await import('../src/app/terrain/caveLight'), log: string[] = [], note = (s: string) => () => { log.push(s); };
+    const spies = [vi.spyOn(CaveLight.prototype, 'update').mockImplementation(() => {}), vi.spyOn(CaveLight.prototype, 'drawProps').mockImplementation(note('torches')), vi.spyOn(CaveLight.prototype, 'drawLanterns').mockImplementation(note('lanterns')),
+      vi.spyOn(WaterPainter.prototype, 'drawUnder').mockImplementation(() => {}), vi.spyOn(WaterPainter.prototype, 'draw').mockImplementation(note('water'))];
+    const go = (biome: string) => { log.length = 0; const g = ctx(), t = new TerrainLayer(back); (g.drawImage as ReturnType<typeof vi.fn>).mockImplementation((p: { src: string }) => log.push(p.src));
+      t.drawBelow(g, { ...world as object, level: { biome, water: [], width: 1440 } } as never, 'levels/01-a.tmj', view, 1 / 60, []); log.length = 0; t.drawAbove(g, 'levels/01-a.tmj', view); return [...log]; };
+    expect(go('caves')).toEqual(['water', 'lanterns', './terrain/01-a-fringe.png']);
+    expect(go('plains')).toEqual(['water', './terrain/01-a-fringe.png']);
+    for (const s of spies) s.mockRestore();
+  });
   it('a level loads its back picture, a course none', async () => {
     const { levelFiles } = await import('../src/app/levelFiles'), { LEVELS, LEVEL_FILES } = await import('../src/level/levels'), { RACES, RACE_FILES } = await import('../src/level/races');
     expect(levelFiles(LEVELS[0]!, LEVEL_FILES[0]!)).toContain(`./terrain/${LEVEL_FILES[0]!.split('/').pop()!.replace('.tmj', '')}-back.png`);

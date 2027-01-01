@@ -2,6 +2,7 @@ import { isAlive, type Copter } from '../core/copter';
 import type { GameEvent } from '../core/events';
 import { clamp, type Point } from '../core/geom';
 import { pteroAt } from '../core/ptero';
+import { spidersNow } from '../core/spider';
 import { tuningOf, type Purse } from '../core/upgrades';
 import { inWater, riseEnd, rumbling, waterNow } from '../core/water';
 import { strikeNear, weatherAt } from '../core/weather';
@@ -33,10 +34,16 @@ export const OF_EVENT: Record<GameEvent['type'], Sound | null> = {
   fruitFell: 'tree-shake', fruitEaten: 'eat', fruitKept: null, snack: 'eat', gearUsed: null, zapped: null /* the thunder */, basketCaught: 'shop-buy', levelClear: 'level-clear', levelFailed: 'level-fail',
 };
 
+/** From the middle of the picture, in half pictures: how far to the side, and how far at all (1: at its edge). */
+function off(at: Point, view: View): { dx: number; r: number } {
+  const dx = (at.x - view.x - view.w / 2) / (view.w / 2), dy = (at.y - view.y - view.h / 2) / (view.h / 2);
+  return { dx, r: Math.max(Math.abs(dx), Math.abs(dy)) };
+}
+
 /** How loud and on which side something at `at` is: full in the middle of the picture, quieter off it, silent a picture and a half away. */
 export function hear(at: Point | undefined, view: View): { gain: number; pan: number } {
   if (!at) return { gain: 1, pan: 0 };
-  const dx = (at.x - view.x - view.w / 2) / (view.w / 2), dy = (at.y - view.y - view.h / 2) / (view.h / 2), r = Math.max(Math.abs(dx), Math.abs(dy));
+  const { dx, r } = off(at, view);
   return { gain: r <= 1 ? 1 - 0.3 * r : Math.max(0, 0.6 * (1 - (r - 1) / 2)), pan: clamp(dx, -1, 1) * 0.6 };
 }
 
@@ -46,6 +53,8 @@ const BUMP = LOOK.bounceSpeed, SPLASH = 60, AIRBORNE = 0.4;
 const EVERY = { help: 3.5, stroke: 0.7, sigh: 12, crank: 0.55, flap: 0.8, cry: 10, snore: 4 };
 /** How near (px) a pterodactyl cries at a copter. */
 const NEAR = 380;
+/** Spiders, in half pictures: full up to `full`, silent from `gone`, so heard before their eyes come into the picture. At most `most` at once; `flee`: how much faster the legs of one sent up. */
+const CRAWL = { full: 0.3, gone: 1.8, most: 2, flee: 1.6 };
 
 interface Flight { vx: number; vy: number; stamina: number; ground: boolean; dead: number; wet: boolean; air: number; flew: number; pedal: number; crank: number }
 interface Person { state: Passenger['state']; mood: string; next: number; stroke: number }
@@ -174,6 +183,10 @@ export class Ears {
       const a = v.area, h = hear({ x: clamp(view.x + view.w / 2, a.x, a.x + a.w), y: clamp(view.y + view.h / 2, a.y, a.y + a.h) }, view);
       if (h.gain > (out['dino-wind']?.level ?? 0)) add('dino-wind', h.gain, h.pan);
     }
+    // the nearest moving spiders are one patter: as loud as the louder, and between them, nearer to it
+    const legs = spidersNow(w).filter(p => p.dir !== 0).map(p => { const { dx, r } = off({ x: p.x, y: p.y + w.T.spider.h / 2 }, view); return { level: clamp((CRAWL.gone - r) / (CRAWL.gone - CRAWL.full), 0, 1), pan: clamp(dx, -1, 1) * 0.6, up: p.up }; })
+      .filter(l => l.level > 0).sort((a, b) => b.level - a.level).slice(0, CRAWL.most), weight = legs.reduce((a, l) => a + l.level ** 2, 0);
+    if (legs.length) add('spider-crawl', legs[0]!.level, legs.reduce((a, l) => a + l.pan * l.level ** 2, 0) / weight, legs.some(l => l.up) ? CRAWL.flee : 1);
     const now = weatherAt(w.level, w.T, w.t), k = now?.amount ?? 0;
     if (now?.kind === 'storm') { add('rain', 0.6 * k); add('dino-wind', Math.max(out['dino-wind']?.level ?? 0, 0.6 * k)); }
     if (now?.kind === 'downpour') add('rain', k);

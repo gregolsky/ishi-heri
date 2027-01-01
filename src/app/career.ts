@@ -18,8 +18,8 @@ const MOST = 9_999_999, count = (v: unknown, most = MOST) => typeof v === 'numbe
 
 /** What was saved, as far as it is valid: each bad part starts afresh. Never a crash. */
 export function parseCareer(text: string | null): Career {
-  const v = savedObject(text) ?? {}, day = typeof v.since === 'string' && /^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(v.since) ? v.since : '';
-  return { ...Object.fromEntries(CAREER_KEYS.map(k => [k, count(v[k])])) as Record<typeof CAREER_KEYS[number], number>, since: day, from: Math.max(1, Math.floor(count(v.from))), gold: v.gold === true, wood: v.wood === true };
+  const v = savedObject(text) ?? {}, from = Math.max(1, Math.floor(count(v.from))), day = typeof v.since === 'string' && /^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(v.since) ? v.since : '';
+  return { ...Object.fromEntries(CAREER_KEYS.map(k => [k, count(v[k])])) as Record<typeof CAREER_KEYS[number], number>, since: day, from, gold: v.gold === true, wood: v.wood === true };
 }
 
 /** The most one level can add to a number: in co-op they come from the host's browser. */

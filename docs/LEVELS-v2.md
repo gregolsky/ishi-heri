@@ -1,6 +1,6 @@
 # Levels, version 2 (2026-12-22; weather levels added the same day)
 
-All 35 maps are built by `tools/make-levels.ts` (`node tools/make-levels.ts levels --force`), checked by
+All 42 maps are built by `tools/make-levels.ts` (`node tools/make-levels.ts levels --force`), checked by
 `src/level/validate.ts` and flown by the test autopilot (`test/flyable.test.ts`), including a rescue run for every
 pad a passenger can be knocked off into water. Contact sheet: `docs/levels-v2.png` (`node tools/levels-sheet.mjs levels docs/levels-v2.png`).
 Water rules: `docs/WATER.md`.
@@ -238,6 +238,58 @@ roots stand on rock (2026-12-26): 09, 20, 24, 27.
 - Old level codes open the same maps.
 - The weather test now flies each fare at its real weight, heavy included, from the moment a spell breaks (`tripAt`
   takes the weight).
+
+## Caves (2026-12-31)
+
+Seven levels between winter and the volcano, files 24c to 24i (they sort after 24b-whiteout, so no older file or level
+code moved). Darkness is the one new thing: the lantern sees less the faster the copter goes (src/app/terrain/caveLight.ts),
+so each level is built round sight against stopping distance. Every strip has a torch within 160 px (`torchToStrip`); most
+torches start dark and stay lit once a lantern passes. No sky weather: the biome's weather slot is Rising Dark's flood.
+No pterodactyl: it has no glowing eyes, and at lantern range (about 300 px still) it arrives inside a second.
+24c is the old trial map `levels/trials/caves.tmj`, unchanged.
+
+| # | Name | Size px | The one idea | Pads | Fares | Torches lit/dark | Spiders | Difficulty |
+|---|---|---|---|---|---|---|---|---|
+| 24c | Glow Cave | 2160×1440 | first cave: lantern, torches, a spider; big hall, pool round a pillar, a dark side chamber | 6 | 1-3 2-4@0 3-6 6-5H 4-1@20 5-2H 4-6 | 3/9 | 2 | 0.49 |
+| 24d | The Low Road | 2260×1360 | two long low galleries joined at both ends, teeth from roof and floor; nearly every torch dark, so the way out lights the way back | 6 | 1-4 5-2@0 4-6 2-5H 6-1@24 3-5 4-1 | 2/8 | 0 | 0.47 |
+| 24e | Black Lake | 2200×1320 | a lake under two rock curtains that hang to 220 px over the water; the tree and stone on the island between them; the easiest of the deep caves | 5 | 1-2 4-5@0 2-3 5-1H 3-4@20 1-5 2-4H | 2/7 | 0 | 0.47 |
+| 24f | Crystal Well | 1080×2880 | a tall shaft of staggered ledges and two pockets, crystals on the ledge edges, a pool at the foot: coming down with a rider | 6 | 6-2 5-1@0 1-4H 2-6 4-3@20 3-5H 6-1 | 3/6 | 0 | 0.47 |
+| 24g | Spider Hall | 2270×1370 | three spiders of different lengths and rhythms across the hall, lit floor spots between them to wait on; the long way round is down the side shafts and through the tunnel | 6 | 1-3 2-4@0 3-5 6-2H 4-1@20 5-6 6-3 | 4/8 | 3 | 0.47 |
+| 24h | Rising Dark | 1360×2280 | WEATHER slot: the bottom chamber floods (2140 to 1620 at 4 px/s after 30 s) and drives the work up through shelves open on alternate sides | 6 | 3-1 2-5@0 1-6 5-2H 6-3@24 4-5 1-4 6-3H | 2/7 | 0 | 0.49 |
+| 24i | Mountain Heart | 1840×1680 | finale: a hub hall, tunnels off both sides (the east middle one blind), a vent down to a hot pool, heavy riders, two spiders | 6 | 5-3 2-6@0 3-1H 6-4 1-5@20 4-2H 5-6 3-4H | 5/7 | 2 | 0.49 |
+
+Rising Dark's torches all stand above the water's last height (the two that serve the flooded ledges hang on the walls
+just over it). Landmarks differ per level (crystals on Crystal Well's ledges, mushrooms in the galleries, none on Black Lake).
+
+**Waiting at the ledge tip (2026-12-31, after a play-through).** A waiting passenger stands at the right end of their strip
+(passengers.ts `waitX`). On a ledge whose tip is on the right (off a left wall, a left pocket, a shelf open to the right) that
+is the side the copter comes in from, and skimming in at landing height it knocked 1 to 5 of them off per flight. The caves
+fix it in the maps, not the rule, so the older levels play as before: such strips end 80 to 140 px short of the tip behind a
+rock lip 40×80 (Crystal Well's pocket has its floor lowered instead, since its roof cannot go higher without closing the way past pad IV), which makes
+the copter come in over their heads. Each strip whose sign stands at the far wall has a torch on that wall; the three found
+late in play (Crystal Well III, Rising Dark IV, Mountain Heart II) start lit.
+
+**Checked (scratch harness, not in the suite).** The play-through harness (test autopilot in the real world; ordinary
+pilot, fast pilot at 420/330/260 px/s, and both with 0.1–0.2 s of input lag), 60 runs each. Knocks per flight for the
+ordinary and the fast pilot: 0 on every cave (before: Low Road 4, Rising Dark 4–5, Crystal Well and Black Lake 2, Spider
+Hall and Mountain Heart 1). With lag 0 to 0.9 (Low Road 0.85, Rising Dark 0.4–0.9, Crystal Well 0.65–0.8). Clear time
+(mean s, ordinary / fast): Glow Cave 254/268, The Low Road 225/255, Black Lake 188/188, Crystal Well 220/280, Spider
+Hall 230/185, Rising Dark 180/174, Mountain Heart 245/251 (before: Spider Hall 287/371, Mountain Heart 212/390). Glow
+Cave's spiders now hang midway in their gaps (x 910 and 1290, the second slower): crashes per flight 0.05 → 0.02, with
+lag 0.53 → 0.03, at the cost of more harmless touches (1.5 a flight). Spider Hall's spiders hang lower (to 500–540) and
+its seventh trip is a short hop down the east wall (the test flight takes 267 s); Crystal Well III's knocks with lag 0.65 → 0.05; Mountain Heart's ledge VI is a single slab under a
+roof 60 px higher over it, its tunnel pads have lips and pad V stands clear of the tree.
+
+**Spider shoves.** A shove adds 405 px/s away from the spider; a wall crash is 495 px/s, so a copter already moving away
+at more than about 90 px/s crashes into rock within reach. Two drafts had such a spot and were moved: Mountain Heart's
+spider by the upper east tunnel (100 px from its floor face) and one tight under the west ledge. In Glow Cave the test
+pilot climbed right under the rising spider at the side chamber and was shoved into the hanging rock: that was the pilot
+(it now holds under a climbing spider), not the map.
+
+**Blind check.** Falling at speed v with a heavy rider and pedalling flat out, the copter stops within 137 px from 380 px/s;
+the lantern shows 204 px below its skids at that speed (81 px empty). Sideways the 380 px/s cap is the measured limit. So
+a pilot at the safe speed always sees rock in time. Not safe: a free fall (600 px/s) or an exhausted copter, as anywhere.
+Spiders show their eyes at least 1 s before they reach (`spiderWarn`).
 
 ## Weather levels
 

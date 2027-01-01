@@ -14,7 +14,7 @@ import { itemAt } from './pause';
 import type { PurseStore } from './purse';
 import { shopSound } from './cues';
 import type { Sound } from './soundData';
-import { COUNT_UP, drawResults, RESULT_TILES } from './results';
+import { COUNT_UP, drawResults, flightRows, RESULT_TILES } from './results';
 import { using, within } from './using';
 import { asked, missing, MOUSE, stepShared, stoneKey, whoPressed, type Crew, type Shared } from './seats';
 import type { SpriteRenderer } from './spriteRender';
@@ -267,6 +267,6 @@ export class AfterLevel {
     if (!this.covers) { this.kept = w; this.behind = new Layer(); }
     this.behind.keep(g);
     if (isFailed(w)) { drawFailed(g, w, LEVEL_CODES[s.levelIndex]!, this.cursor, this.sure, wait, crew && asked(FAILED_ITEMS, this.choice, crew.seats())); return; }
-    drawResults(g, { levelNo: s.levelIndex + 1, name: w.level.name, stats: w.stats, found: w.baskets?.found, ownId: s.ownId, fares: fareCount(w), T: w.T, purse: purse.nuggets, nextCode: LEVEL_CODES[s.levelIndex + 1] ?? null, sure: this.sure, ...(crew ? { pair: { names: crew.names, purses: [purse.nuggets, crew.purse.get().nuggets] as const, foot: this.foot(crew) } } : {}) }, this.t);
+    drawResults(g, { levelNo: s.levelIndex + 1, name: w.level.name, stats: w.stats, found: w.baskets?.found, ownId: s.ownId, fares: fareCount(w), T: w.T, purse: purse.nuggets, nextCode: LEVEL_CODES[s.levelIndex + 1] ?? null, sure: this.sure, flying: flightRows(w.level), ...(crew ? { pair: { names: crew.names, purses: [purse.nuggets, crew.purse.get().nuggets] as const, foot: this.foot(crew) } } : {}) }, this.t);
   }
 }

@@ -85,6 +85,8 @@ Downloaded from the FSD50K dataset (https://zenodo.org/records/4060432). Licence
 | Wing Flap (Flag Flapping) 4a | ani_music | CC0 | https://freesound.org/s/244976/ |
 | Slow Snore.wav | bsmacbride | CC0 | https://freesound.org/s/108522/ |
 | Fast Snore .wav | bsmacbride | CC0 | https://freesound.org/s/108519/ |
+| Tapping nails off table_louder.wav | tlcolbe | CC0 | https://freesound.org/s/406661/ |
+| scuttling across wood floor w/reverb | wolfey1923 | CC0 | https://freesound.org/s/253638/ |
 | Windloop6sec.wav | MrLindstrom | CC0 | https://freesound.org/s/135034/ |
 | windloop.wav | warwickallison | CC-BY 3.0 | https://freesound.org/s/115759/ |
 | thunder rumble 1.wav | FenrirFangs | CC0 | https://freesound.org/s/234736/ |
@@ -100,7 +102,7 @@ Downloaded from the FSD50K dataset (https://zenodo.org/records/4060432). Licence
 
 ## Made for this game
 
-Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `rotor-loop/1-synth-rotor`, `land-perfect/3-synth-perfect`, `drown/3-synth-drown`, `boarded/3-synth-boarded`, `pay-nugget/3-synth-nugget`, `tree-shake/1-synth-rustle`, `dino-wind/3-synth-wind`, `water-rise/1-synth-rumble`, `sandstorm/1-synth-sand`, `blizzard/3-synth-blizzard`, `level-clear/1-synth-clear`, `count-tick/3-synth-tick`, `shop-buy/3-synth-buy`, `shop-denied/3-synth-denied`, `menu-move/1-synth-move`, `menu-confirm/1-synth-confirm`.
+Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `rotor-loop/1-synth-rotor`, `land-perfect/3-synth-perfect`, `drown/3-synth-drown`, `boarded/3-synth-boarded`, `pay-nugget/3-synth-nugget`, `tree-shake/1-synth-rustle`, `spider-crawl/1-synth-skitter`, `dino-wind/3-synth-wind`, `water-rise/1-synth-rumble`, `sandstorm/1-synth-sand`, `blizzard/3-synth-blizzard`, `level-clear/1-synth-clear`, `count-tick/3-synth-tick`, `shop-buy/3-synth-buy`, `shop-denied/3-synth-denied`, `menu-move/1-synth-move`, `menu-confirm/1-synth-confirm`.
 
 ## Every option
 
@@ -212,6 +214,9 @@ Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `roto
 | dino-snore/1-fs108522 | freesound/108522.wav | bsmacbride | CC0 |
 | dino-snore/2-fs108519 | freesound/108519.wav | bsmacbride | CC0 |
 | dino-snore/3-snore-02 | 80-CC0-creature-sfx-2/snore_02.ogg | rubberduck | CC0 |
+| spider-crawl/1-synth-skitter | none (synthesised) | own script (build.py) | ours |
+| spider-crawl/2-fs406661 | freesound/406661.wav | tlcolbe | CC0 |
+| spider-crawl/3-fs253638 | freesound/253638.wav | wolfey1923 | CC0 |
 | dino-wind/1-fs135034 | freesound/135034.wav | MrLindstrom | CC0 |
 | dino-wind/2-fs115759 | freesound/115759.wav | warwickallison | CC-BY 3.0 |
 | dino-wind/3-synth-wind | none (synthesised) | own script (build.py) | ours |
@@ -303,6 +308,7 @@ Written by `build.py ship`. Files: `public/sounds/<sound>.mp3`. The CC-BY rows n
 | ptero-flap | Fabric Flap.wav | akennedybrewer | CC0 | https://freesound.org/s/389170/ | its Freesound page opened 2026-12-23: title, author and licence agree |
 | ptero-hit | 80 CC0 creature SFX: hurt_02 | rubberduck | CC0 | https://opengameart.org/content/80-cc0-creature-sfx | CC0 read on the OpenGameArt page 2026-12-22; not opened again, the site bars automated visits |
 | dino-snore | Fast Snore .wav | bsmacbride | CC0 | https://freesound.org/s/108519/ | its Freesound page opened 2026-12-23: title, author and licence agree |
+| spider-crawl | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
 | dino-wind | Windloop6sec.wav | MrLindstrom | CC0 | https://freesound.org/s/135034/ | its Freesound page opened 2026-12-23: title, author and licence agree |
 | water-rise | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
 | rain | Rain Indoor Cabin (loop) | PhilllChabbb | CC0 | https://freesound.org/s/232731/ | its Freesound page opened 2026-12-23: title, author and licence agree |

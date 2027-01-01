@@ -26,9 +26,12 @@ describe.skipIf(!painter)(painter ? 'the painter' : 'the painter: SKIPPED, the c
         if (S.haze[i] === 1 && cb >>> 24 === 255) { back.push(lum(cb)); dBack += dist(cb); }
         if (S.kind[i] === KINDS.K_TERRAIN && ct >>> 24) { rock.push(lum(ct)); dRock += dist(ct); }
       }
-      expect(back.length).toBeGreaterThan(1000);
-      expect(stats(back).sd, 'back wall contrast').toBeLessThan(stats(rock).sd * 0.6);
-      if (b !== 'volcano') expect(dBack / back.length, 'back walls nearer the backdrop').toBeLessThan(dRock / rock.length); // the volcano's sky is as dark as its rock: there the ember rim tells them apart
+      if (b === 'caves') expect(back.length, 'no slabs out of the walls in a cave: its backdrop is the far wall').toBeLessThan(1000);
+      else {
+        expect(back.length).toBeGreaterThan(1000);
+        expect(stats(back).sd, 'back wall contrast').toBeLessThan(stats(rock).sd * 0.6);
+      }
+      if (b !== 'volcano' && b !== 'caves') expect(dBack / back.length, 'back walls nearer the backdrop').toBeLessThan(dRock / rock.length); // the volcano's sky is as dark as its rock: there the ember rim tells them apart
       // the pillar in the pool: opaque rock in the rock layer from its top to its foot, and a base below it down to the bed
       for (let y = 425; y < 560; y++) { let solid = 0; for (let x = 315; x < 345; x++) if (P.terrain.px[y * 700 + x]! >>> 24 === 255) solid++; expect(solid, `row ${y}`).toBeGreaterThan(20); }
     });

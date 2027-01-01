@@ -31,7 +31,7 @@ describe('steps and bonuses', () => {
     expect(t(all(legs)).dragX).toBeCloseTo(T.dragX * 0.92); expect(t(near(all(legs), 'turbo')).dragX).toBe(T.dragX);
   });
   it('selling below the mark ends it; gear bought before there were bonuses counts at once', () => {
-    const u = UPGRADES.find(u => u.id === 'frame')!, p: Purse = { nuggets: 76, gear: { frame: 2 } }, three = buy(p, u)!;
+    const u = UPGRADES.find(u => u.id === 'frame')!, p: Purse = { nuggets: 88, gear: { frame: 2 } }, three = buy(p, u)!;
     expect(tune(T, fitted(three)).stamina.rest).toBeGreaterThan(T.stamina.rest);
     expect(tune(T, fitted(sell(three, u)!)).stamina.rest).toBe(T.stamina.rest);
   });
@@ -107,7 +107,7 @@ describe('online', () => {
     const wire = wireGear(gear);
     expect(isGear(wire.gear)).toBe(true); expect(Object.keys(wire.gear)).not.toContain('turbo');
     expect(wire.spare!.sort()).toEqual(['turbo', 'whistle']); expect(fromWire(wire)).toEqual(gear);
-    expect(PROTOCOL).toBe(6);
+    expect(PROTOCOL).toBe(7);
     const w = newWorld(lv, ['a', 'b'], T, [{ frame: 1 }, gear]), s = snapshotOf(w, 0, 0, []);
     expect(decode({ t: 'snap', s })).not.toBeNull(); expect(gearOf(s)).toEqual(w.gear);
   });

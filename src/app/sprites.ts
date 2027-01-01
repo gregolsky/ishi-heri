@@ -25,7 +25,7 @@ export interface CopterView {
   tilt?: [deg: number, tx: number, ty: number];
 }
 /** Copter layer anims are named '<layer>:<view>'. */
-export interface Sprite { anims: Record<string, Anim>; views?: Record<string, CopterView>; /** dino-a: its snout tip from the anchor. */ mouth?: Pt; /** tree-a: fruit hang points from the anchor. */ fruit?: Pt[]; /** dino-a: repeatable neck columns [x, w] in the frame. */ neck?: Pt }
+export interface Sprite { anims: Record<string, Anim>; views?: Record<string, CopterView>; /** dino-a: its snout tip from the anchor. */ mouth?: Pt; /** tree-a: fruit hang points from the anchor. */ fruit?: Pt[]; /** dino-a: repeatable neck columns [x, w] in the frame. */ neck?: Pt; /** spider: its thread, drawn from the rock down to the anchor. */ thread?: { color: string; alpha: number; width: number } }
 /** `backdrop`: an optional painted sky behind the title menu's level (public/sprites/title-bg.png), listed only when that file exists. */
 export interface Manifest { copter: string; sheets: string[]; sprites: Record<string, Sprite>; backdrop?: string }
 
@@ -48,8 +48,10 @@ export function playBetween(a: Anim, n: number, b: Anim | undefined, t: number):
   return u < la ? { anim: a, frame: frameAt(a, u) } : { anim: b, frame: frameAt({ ...b, loop: false }, u - la) };
 }
 
+/** An anim's length, s. */
+export const animLength = (a: Anim) => a.frames.reduce((s, f) => s + f.ms, 0) / 1000;
 /** Has a one-shot anim played through by time t? (A thank-you bow then gives way to the standing still.) */
-export const animOver = (a: Anim, t: number) => !a.loop && t * 1000 >= a.frames.reduce((s, f) => s + f.ms, 0);
+export const animOver = (a: Anim, t: number) => !a.loop && t >= animLength(a);
 
 /** The k-th frame, wrapping: for anims the game times itself (rotor, wings, turn). */
 export const frameNo = (a: Anim, k: number): Frame => a.frames[((Math.floor(k) % a.frames.length) + a.frames.length) % a.frames.length]!;

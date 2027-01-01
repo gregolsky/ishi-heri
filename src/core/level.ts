@@ -18,10 +18,21 @@ export interface Cave { n: number; x: number; w: number; floor: number }
 
 export interface Wind { area: Rect; ax: number; ay: number }
 
+/** A torch in a cave (x, y: its foot on the floor); `lit`: burning from the start, else a copter's lantern lights it. Only a picture. */
+export interface Torch { x: number; y: number; lit: boolean }
+/** A big landmark of the caves (x, y: on the rock: a floor, a wall, or the underside a crystal hangs from). Only a picture. */
+export interface Mark { kind: 'crystal' | 'mushroom'; x: number; y: number }
+
 export interface PteroPath { points: Point[]; speed: number }
 
-/** The game's five biomes, six levels each, in play order: they set the backdrop and the art. */
-export const BIOMES = ['plains', 'jungle', 'desert', 'winter', 'volcano'] as const;
+/**
+ * A big spider (the caves; user, 2026-12-31): it hangs by a thread from the rock at (x, top) and slides down and up, its
+ * thread's end (the top of its body) between `high` and `low`, at `speed` px/s on average, `phase` s into its round at time 0.
+ */
+export interface Spider { x: number; top: number; high: number; low: number; speed: number; phase: number }
+
+/** The game's six biomes, seven levels each: they set the backdrop and the art. In the order they came; the caves are played between winter and volcano. */
+export const BIOMES = ['plains', 'jungle', 'desert', 'winter', 'volcano', 'caves'] as const;
 export type Biome = (typeof BIOMES)[number];
 
 /** A fare; `at`: seconds after the start when the passenger comes out of their cave (missing: scheduled automatically). */
@@ -55,6 +66,12 @@ export interface Level {
   /** A race course instead of a level with fares. */
   race?: Course;
   scenes?: Scene[];
+  /** Spiders (the caves); none when missing. */
+  spiders?: readonly Spider[];
+  /** Torches (the caves); none when missing. */
+  torches?: readonly Torch[];
+  /** Big crystals and giant mushrooms (the caves); none when missing. */
+  marks?: readonly Mark[];
   /** Pacing plan, checked by the level validator: one intensity (0..1) per fare. */
   beats: number[];
 }

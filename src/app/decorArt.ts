@@ -909,3 +909,101 @@ export function mirror(src: Pix): Pix {
   for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) p.px[y * src.w + (src.w - 1 - x)] = src.px[y * src.w + x]!;
   return p;
 }
+
+// ---------------------------------------------------------------- caves: glowing mushrooms and crystals, in art pixels of 2x2
+// (the sprites' pixel size), so they stand beside the copter and people as their kin. The caves' dark falls on them as on all
+// else, but most are faint lights in it (caveLight.ts glowsOf).
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+type RGB = readonly [number, number, number];
+export const CAVE_GLOW: RGB = [80, 236, 196], CAVE_VIOLET: RGB = [176, 132, 255];
+const mixRgb = (a: RGB, b: RGB, k: number): RGB => [0, 1, 2].map(i => a[i]! + (b[i]! - a[i]!) * k) as unknown as RGB;
+const toInt = (c: RGB | string) => typeof c === 'string' ? rgb(c) : ((255 << 24) | (Math.round(Math.min(255, Math.max(0, c[2]))) << 16) | (Math.round(Math.min(255, Math.max(0, c[1]))) << 8) | Math.round(Math.min(255, Math.max(0, c[0])))) >>> 0;
+const scaled = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+/** A buffer drawn in 2x2 art pixels round its anchor (ax, ay in px); `px(c, x, y, w, h)` in art pixels from the anchor. */
+function art2(w: number, h: number, ax: number, ay: number) {
+  const p = pix(w, h, ax, ay);
+  const px = (c: RGB | string, x: number, y: number, ww = 1, hh = 1) => { const n = toInt(c); for (let j = 0; j < hh * 2; j++) for (let i = 0; i < ww * 2; i++) put(p, ax + x * 2 + i, ay + y * 2 + j, n); };
+  return { p, px };
+}
+
+/** Glowing mushrooms: a clump of mixed sizes, or (big) one large cap with two small ones; anchor: the floor point. */
+function shroomClump(v: number, s: number, n: number): Pix {
+  const glow = CAVE_GLOW, hi = mixRgb(glow, [255, 255, 255], 0.6), lo = mixRgb(glow, [10, 20, 40], 0.5), gill = scaled(glow, 0.28), body = scaled(glow, 0.95);
+  const W = Math.ceil(s * (0.75 * n + 1.4)) * 2 + 8, H = Math.ceil(s * 1.3 + 6) * 2;
+  const { p, px } = art2(W, H, W >> 1, H);
+  for (let k = n - 1; k >= 0; k--) {
+    const cw = Math.max(3, Math.round(s * (1 - k * 0.3))) | 1, r = cw / 2, dome = Math.max(2, Math.round(cw / 2.4)), h = Math.round(cw * 0.75) + 2;
+    const mx = Math.round((k - (n - 1) / 2) * s * 0.75) + ((k + v) % 2) * 2, sw = Math.max(1, Math.round(cw / 5)), cy = -h - dome;
+    for (let i = 0; i < h; i++) { const bw = sw + (i < 2 ? 1 : 0); px('#7a8a86', mx - (bw >> 1), -i - 1, bw, 1); px('#dce8e2', mx - (bw >> 1), -i - 1, 1, 1); } // stem, a little foot
+    for (let i = 0; i < dome; i++) { // the cap: a dome, glowing on top, darker toward the rim, a highlight up left
+      const f = (dome - i) / dome, rw = Math.max(1, Math.round(2 * r * Math.sqrt(1 - f * f * 0.85))), l = mx - (rw >> 1);
+      px(lo, l, cy + i, rw, 1); if (rw > 2) px(body, l + 1, cy + i, rw - 2 - (i > dome / 2 ? 1 : 0), 1);
+      if (i < dome / 2 && rw > 4) px(hi, l + 1 + (rw >> 3), cy + i, Math.max(1, rw >> 2), 1);
+    }
+    if (cw >= 9) for (let sp = 0; sp < cw / 5; sp++) { const sx = mx - (cw >> 1) + 3 + sp * 5, sy = cy + 1 + Math.round(dome * 0.4) + (sp % 2) * 2; px(hi, sx, sy, 2, 2); px(lo, sx, sy + 2, 2, 1); } // pale spots, each with a shadow
+    px(lo, mx - (cw >> 1), cy + dome - 1, cw, 1); // the rim turning under
+    px(gill, mx - (cw >> 1) + 1, cy + dome, cw - 2, 1); // the gills, dark, ticked with light
+    if (cw >= 9) { for (let gx = mx - (cw >> 1) + 2; gx < mx + (cw >> 1) - 1; gx += 2) px(scaled(glow, 0.55), gx, cy + dome, 1, 1); px(gill, mx - (cw >> 1) + 3, cy + dome + 1, cw - 6, 1); }
+  }
+  return p;
+}
+export const shroom = (v: number): Pix => shroomClump(v, 4 + (v % 3) * 2, 2 + (v % 3));
+export const bigshroom = (v: number): Pix => shroomClump(v, 18 + (v % 3) * 3, v % 2 ? 2 : 1);
+
+/** A cluster of faceted crystals, blue-green or (odd v) violet: up from a floor, or hanging (anchor at the ceiling).
+ *  Each prism: a shaded face with a darkest edge, a lit face, a ridge, slanting bands where the facets turn, a bright tip. */
+function crystalCluster(v: number, H: number, n: number, hang: boolean): Pix {
+  const glow = v % 2 ? CAVE_VIOLET : CAVE_GLOW, up = hang ? 1 : -1;
+  const deep = scaled(glow, 0.2), dark = scaled(glow, 0.38), mid = scaled(glow, 0.66), lit = mixRgb(glow, [255, 255, 255], 0.25), shine = mixRgb(glow, [255, 255, 255], 0.7);
+  const W = (H + n * 6 + 8) * 2, Hh = (H + 3) * 2, { p, px } = art2(W, Hh, W >> 1, hang ? 0 : Hh);
+  const order = Array.from({ length: n }, (_, k) => k).sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2)); // the tall middle one last, in front
+  for (const k of order) {
+    const off = k - (n - 1) / 2, h = Math.max(4, Math.round(H * (1 - Math.abs(off) * 0.32))), w = Math.max(2, Math.round(h / 4.5)), lean = off * 0.35, bx = Math.round(off * (w + 1));
+    for (let i = 0; i < h; i++) {
+      const yy = up * i - (hang ? 0 : 1), tip = i > h - w - 1, ww = tip ? Math.max(1, Math.round(w * (h - i) / (w + 1))) : w, l = Math.round(bx + i * lean);
+      const band = w >= 3 && (i + k * 3 + v) % 9 < 2; // a facet turning: shade and light swap for two rows
+      px(band ? mid : dark, l - ww, yy, ww, 1); px(deep, l - ww, yy, 1, 1);
+      px(band ? dark : mid, l, yy, ww, 1); if (ww > 2) px(lit, l + 1, yy, ww - 2, 1);
+      px(tip ? shine : lit, l, yy, 1, 1);
+      if ((i + k) % 7 === 4 && ww > 1) px(shine, l + ww - 1, yy, 1, 1);
+    }
+  }
+  return p;
+}
+export const crystals = (v: number, hang: boolean): Pix => crystalCluster(v, hang ? 10 + (v % 3) * 5 : 8 + (v % 3) * 3, 2 + (v % 3), hang);
+/** The landmark: a tall cluster, 60 to 84 px, standing or hanging. */
+export const geode = (v: number, hang = false): Pix => crystalCluster(v, 30 + (v % 3) * 6, 5, hang);
+
+/**
+ * The caves' fruit tree: a giant glowing mushroom as big as tree-a (169 x 271, anchor 85, 253; its cap is the tree's crown,
+ * so the canopy, the hit area and the fruit's spots stay the rules'). Warm amber, unlike the cool decorative ones, with
+ * ripe pods under the rim: the fruit itself is drawn by the game at the tree's fruit points.
+ */
+export function fruitShroom(): Pix {
+  const { p, px } = art2(170, 272, 85, 254);
+  const cap: RGB = [255, 170, 70], hi = mixRgb(cap, [255, 255, 230], 0.6), lo = mixRgb(cap, [60, 20, 30], 0.55), rim = mixRgb(cap, [40, 14, 24], 0.75), gill = mixRgb(cap, [30, 10, 20], 0.82);
+  // the stem: thick, creamy, leaning a little and swelling at the foot, streaked, a frilled ring under the cap
+  for (let y = 0; y < 64; y++) {
+    const half = 8 + (y < 8 ? Math.round((8 - y) * 0.8) : 0), l = -half + Math.round(Math.sin(y / 64 * Math.PI) * 3);
+    px('#8a7a62', l, -y - 1, half * 2, 1); px('#e8dcc0', l + 2, -y - 1, half + 1, 1); px('#fff6e0', l + 4, -y - 1, 2, 1); px('#4a3c30', l, -y - 1, 1, 1); px('#4a3c30', l + half * 2 - 1, -y - 1, 1, 1);
+    if ((y * 7) % 11 < 2) px('#b8a888', l + 3 + (y % 5) * 2, -y - 1, 1, 1);
+  }
+  px('#cdbd9c', -9, -58, 22, 2); px('#f0e4c8', -8, -58, 9, 1); px('#8a7a62', -10, -56, 24, 1); px('#6a5a48', -9, -55, 4, 1); px('#6a5a48', 6, -55, 5, 1); // a skirt-like ring
+  // the cap: a round dome (a half ellipse) from y -126 (art px) down to the rim at -72, shaded as a dome lit from the upper left
+  const top = -126, rimY = -72, R = 42, deep = mixRgb(cap, [40, 10, 24], 0.7), tones = [deep, lo, cap, mixRgb(cap, hi, 0.5), hi];
+  for (let y = top; y <= rimY; y++) {
+    const e = (rimY - y) / (rimY - top), half = Math.round(R * Math.sqrt(Math.max(0, 1 - e * e)));
+    for (let x = -half; x < half; x++) {
+      const u = (x + 0.5) / R, z = Math.sqrt(Math.max(0, 1 - u * u - e * e)), d = -u * 0.55 + e * 0.5 + z * 0.67; // the dome's normal on the light
+      const band = d + (BAYER4[(y & 3) * 4 + (x & 3)]! / 16 - 0.5) * 0.12;
+      px(tones[Math.max(0, Math.min(4, Math.floor((band - 0.15) * 5)))]!, x, y);
+    }
+    px(rim, -half, y); px(rim, half - 1, y);
+    if (y > top) px(rim, -half, y - 1, 1, 1);
+  }
+  px(rim, -R, rimY + 1, R * 2, 1); px(gill, -R + 2, rimY + 2, R * 2 - 4, 2); // the rim turning under, the gills
+  for (let x = -R + 4; x < R - 4; x += 3) px(mixRgb(cap, [255, 220, 160], 0.3), x, rimY + 2);
+  const spots: [number, number, number][] = [[-20, -110, 4], [-4, -118, 3], [14, -106, 4], [-30, -92, 3], [27, -92, 3], [2, -96, 5], [-14, -82, 3], [18, -80, 3]];
+  for (const [x, y, s] of spots) { px('#fff4d8', x, y, s, s - 1); px('#ffffff', x, y, 1, 1); px(lo, x + 1, y + s - 1, s, 1); }
+  return p;
+}

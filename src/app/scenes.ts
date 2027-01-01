@@ -16,7 +16,7 @@ export interface Figure { sprite: string; x: number; y: number; pose: Pose; face
 const LOG: Tree = ['decor:fallentree', 64, 49, 33]; // the small one, where a standing tree has no room
 type Tree = [sprite: string, trunk: number, halfWidth: number, height: number];
 const TREE: Record<Level['biome'], Tree[]> = { // by biome, the biggest first
-  plains: [['tree-a', 44, 85, 253], LOG], jungle: [['tree-a', 44, 85, 253], LOG], desert: [LOG], winter: [['decor:deadtree', 34, 49, 103], LOG], volcano: [['decor:chartree', 30, 43, 114], LOG],
+  plains: [['tree-a', 44, 85, 253], LOG], jungle: [['tree-a', 44, 85, 253], LOG], desert: [LOG], winter: [['decor:deadtree', 34, 49, 103], LOG], volcano: [['decor:chartree', 30, 43, 114], LOG], caves: [LOG],
 };
 const PEOPLE = [...CAST.light, ...CAST.normal, ...CAST.heavy]; // 12: stepping by 5 never repeats within a scene
 

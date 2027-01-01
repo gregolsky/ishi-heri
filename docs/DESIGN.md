@@ -91,8 +91,8 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - Host-run and synced like every passenger state. Stats: pushed off, fell, rescued from water, drowned.
 - Art for now: a swimmer is their still cut at the water line, bobbing 1–2 px, with ripple pixels; the pose asks for a
   'swim' anim first, so a real swim animation only needs adding to the sprites.
-- **Biomes.** Five biomes, six levels each, in play order: plains (1–6), jungle (7–12), desert (13–18), winter (19–24),
-  volcano (25–30). A `biome` map property in Tiled (plains when missing); level names and codes are unchanged.
+- **Biomes.** Six biomes, seven levels each, in play order: plains (1–7), jungle (8–14), desert (15–21), winter (22–28),
+  caves (29–35), volcano (36–42). A `biome` map property in Tiled (plains when missing); level names and codes are unchanged.
 
 ## Passenger schedule, 2026-12-22 ("default" marks a number open to tuning)
 - Passengers come out of their caves on their own clock, or early when a pilot would have nobody to fetch (below): each walks out of the door to their
@@ -297,12 +297,12 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   Simulated on all 35 levels (`test/earnings.ts`; economy.test.ts keeps it): the drum earns a normal pilot 3.7 nuggets a level more
   (good: 3.9), close to its price but never above it; the cake saves 6 s a level (good: 8 s, up to 33 s on a long one) and pays nothing
   much; the feather changes nothing for a pilot who loses no one, as it should. No level is cleared only with them. A normal pilot who
-  buys all three (14 nuggets) before every level from level 2 spends 476 and earns 130 more, and can still buy 3, 6, 10 and 16 of the
+  buys all three (14 nuggets then, 17 since 2026-12-31) before every level from level 2 spends 476 and earns 130 more, and can still buy 3, 6, 10 and 16 of the
   22 steps by levels 5, 10, 20 and 35 (5, 9, 14, 20 without them); a good one 5, 10, 15 and 22 (7, 12, 18, 22 without).
 - **Left out: stone net** (a spare stone). It would work in 8 levels only, where the sling already saves the landing for the stone
   and the horn does its main job.
 
-  Everything costs 1180 (1475 until 2026-12-27, when the user lowered every price by another 20 %). The first eight together paid 14 % more over the 35 levels, everything with the whistle 26 % more, so upgrades help without
+  Everything costs 1368 since 2026-12-31: every price went up 16 % (upgrades to the nearest 4 nuggets, supplies 5/6/6; 16 % is what keeps a good pilot under 1.5 workshops) once the caves made 42 levels and a normal pilot earned 1.01 of the old 1180 over them all. Before: 1180 (1475 until 2026-12-27, when the user lowered every price by another 20 %). The first eight together paid 14 % more over the 35 levels, everything with the whistle 26 % more, so upgrades help without
   carrying the game; two heavy riders plus the stone in full rain are too heavy to climb until the stone is dropped.
 - **Earnings behind the prices** (simulated on all 35 levels, `test/earnings.ts`; test/economy.test.ts keeps the balance). Good:
   the autopilot, which never dawdles and always lands perfectly. Normal: the same, standing 4 s after each pick-up and delivery,
@@ -319,7 +319,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   22 steps by levels 5, 10, 20 and 35 (was 4, 8, 12, 18); a good one 7, 12, 18 and all 22 (was 6, 11, 16, 22).
 - **Saving** (default): nuggets, upgrades and the active item in use (optional, so older saves load) in localStorage, versioned. Invalid nuggets count as 0, an upgrade the game no longer has is
   dropped (a level it no longer has becomes the highest), the rest is kept; another version is a fresh start. The save is
-  read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The furthest level reached is saved too (`progress.ts`, `ugh2.progress`; two pilots at one computer share it): the next level once one is cleared, never lower, and the last one stays after Caldera; so is the last level played (see The menu).
+  read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The furthest level reached is saved too (`progress.ts`, `ugh2.progress.2`; two pilots at one computer share it): the next level once one is cleared, never lower, and the last one stays after Caldera; so is the last level played (see The menu).
 - **Replays pay**: replaying a finished level in a later visit (by its level code) pays its nuggets again, on purpose.
 - **Co-op** (default): each pilot has their own purse and upgrades. Both visit the workshop at once; the next level starts when
   both are ready, or when the guest leaves. If the host leaves, the guest is told and goes back to the title. A peer's upgrades
@@ -424,7 +424,11 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **Where to start** is one screen (`start`) for alone, host and two here: Continue (the last level played, chosen already),
   Highest level (only when the furthest reached is higher, so a replay never hides it), New game, Enter a level code. The level travels
   with the screens (`Flight`) to the game. `?level=N` offers level N as Continue.
-- **Last played** (`progress.ts`, the same `ugh2.progress` object, fields `last` and `pilot` beside `reached`): starting any level
+- **Saves from before the caves** (2026-12-31) number the volcano's levels seven lower. The furthest and last level
+  are kept under a key of their own since (`ugh2.progress.2`); while it is missing or broken the old one (`ugh2.progress`) is read with
+  the levels moved (`progress.ts` `levelNow`), and it is never written, so an old build in an open tab moves nothing. Who had only just
+  cleared the winter (furthest 28) goes on in Glow Cave, not Rush Hour. The career's "from level N" is not moved: words only.
+- **Last played** (`progress.ts`, the same `ugh2.progress.2` object, fields `last` and `pilot` beside `reached`): starting any level
   of the game saves it (a race never), clearing one saves the next. Older saves without `last` continue at the furthest. Like the
   furthest, it is saved by an online guest and with `?level=N` too, since clearing a level already counts there. Read values are
   checked (whole level numbers, clamped; a known pilot) and a refused or full store only forgets at the page's end.

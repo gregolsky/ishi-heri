@@ -3,7 +3,10 @@ import type { GameEvent } from '../core/events';
 import type { World } from '../core/world';
 import type { View } from './camera';
 import { enterView, pairPanels, pinned } from './debugRender';
-import { DecorLayer } from './decorLayer';
+import { DecorLayer, toCanvas } from './decorLayer';
+import { axolotlReach, drawLife, lifeAt, type Critter, type Reach } from './caveLife';
+import { edgesOf } from './terrain/rockEdge';
+import { fruitShroom } from './decorArt';
 import { bodyPose, drawGear, drawLeaf, drawUse, HOOK_HANG } from './gearArt';
 import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box, type Content, type Pic } from './bubble';
 import { placeBubbles } from './bubblePlace';
@@ -12,12 +15,14 @@ import { artSize, BADGES, drawArt, GLYPHS, type Art } from './glyphs';
 import { bubbleOf, copterLayers, type Thought, hopPath, nearest, newLook, passengerPose, pilotSprite, poseOf, riderAnim, stepLook, type CopterLook, type CopterPose } from './look';
 import { clothOf, drawFlag, Flags, redToBlue, repainted, woodToGold, type Flag } from './pilotMarks';
 import { toRoman } from './roman';
-import { ACTOR_LAYERS, breath, GLIDE_AFTER, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
+import { ACTOR_LAYERS, spiderClip, breath, GLIDE_AFTER, groundLip, treeSprite, breathMouths, dinoSpot, facesLeft, hangingFruit, pteroKind } from './worldLook';
 import { canopy, fruitAt } from '../core/stone';
 import { ridersOf } from '../core/passengers';
 import { pteroAt } from '../core/ptero';
+import { spiderBox, spidersNow } from '../core/spider';
+import { boxAt, grow, overlaps } from '../core/geom';
 import { tuningOf } from '../core/upgrades';
-import { animOver, drawFrame, drawPlanted, frameAt, frameNo, playBetween, type CopterView, type Frame, type Pt, type Sprite, type SpriteSet } from './sprites';
+import { animLength, animOver, drawFrame, drawPlanted, frameAt, frameNo, playBetween, type CopterView, type Frame, type Pt, type Sprite, type SpriteSet } from './sprites';
 /** Breaths before each peek (see playBetween). */
 const PEEK_AFTER = 3;
 
@@ -77,7 +82,11 @@ export class SpriteRenderer {
   private fallen = 0;
   private world: World | null = null;
   private decor = new DecorLayer();
+  /** The caves' fruit tree (decorArt.ts fruitShroom), drawn once. */
+  private shroom: HTMLCanvasElement | null = null;
   private ghosts = new Ghosts();
+  /** When each spider (by its index) last touched a copter, game time. */
+  private startled = new Map<number, number>();
   /** Two pilots on this computer: each with a numbered flag, the second one's reds made blue. */
   marked = false;
   /** Are the pilots' panels at the top of the screen, for the flags to keep clear of? */
@@ -95,8 +104,13 @@ export class SpriteRenderer {
 
   /** Advances the looks by `dt` seconds of game time, with every event those ticks raised. */
   update(w: World, events: readonly GameEvent[], dt: number) {
+    if (w !== this.world) { this.world = w; this.fallen = 0; this.startled.clear(); } // a new world, also when the same level starts again
+    // a touch: the spider whose box the shoved copter is at (a pterodactyl's touch finds none)
+    for (const e of events) if (e.type === 'pteroHit') {
+      const c = w.copters.find(k => k.id === e.copter), box = c && grow(boxAt(c, w.T.copter.w, w.T.copter.h), 24);
+      spidersNow(w).forEach((p, i) => { if (box && overlaps(box, spiderBox(p.x, p.y, w.T))) this.startled.set(i, w.t); });
+    }
     for (const c of w.copters) this.looks.set(c.id, stepLook(this.looks.get(c.id) ?? newLook(), c, events, dt, w.T));
-    if (w !== this.world) { this.world = w; this.fallen = 0; } // a new world, also when the same level starts again
     this.decor.update(w, dt);
     this.ghosts.update(w, events, dt);
     this.fallen += events.filter(e => e.type === 'fruitFell').length;
@@ -104,19 +118,21 @@ export class SpriteRenderer {
 
   /**
    * `hud`: what is drawn over the picture (screen px), which the bubbles keep clear of. `over`: where clouds, marks and flags
-   * go, at screen size whatever the view's: a canvas of its own when the view is shown smaller.
+   * go, at screen size whatever the view's: a canvas of its own when the view is shown smaller. `later`: the clouds are left
+   * for drawThoughts (the caves draw their dark in between).
    */
-  draw(g: CanvasRenderingContext2D, w: World, view: View, hud: readonly Box[] = [], over = g) {
+  draw(g: CanvasRenderingContext2D, w: World, view: View, hud: readonly Box[] = [], over = g, later = false) {
     g.imageSmoothingEnabled = (view.s ?? 1) < 1;
     this.view = view;
     enterView(g, view);
     for (const layer of ACTOR_LAYERS) switch (layer) {
-      case 'back': this.decor.draw(g, w, view, false); this.drawBack(g, w); this.drawSigns(g, w); break;
+      case 'back': this.decor.draw(g, w, view, false); this.drawLife(g, w, view, false); this.drawBack(g, w); this.drawSigns(g, w); break;
       case 'passengers': this.drawPassengers(g, w); break;
       case 'stone': this.drawStone(g, w); break;
       case 'fruit': if (w.fruit) { const a = this.sprite('fruit').anims.still!; drawFrame(g, this.s, a, a.frames[0]!, w.fruit.x, w.fruit.y); } break;
       case 'copters': for (const c of w.copters) if (c.dead <= 0) this.drawCopter(g, w, c); break;
       case 'hops': this.drawPassengers(g, w, true); break;
+      case 'spiders': this.drawSpiders(g, w, false); break;
       case 'ptero': if (w.level.ptero && w.ptero && w.ptero.out <= 0) {
         const p = pteroAt(w.level.ptero, w.t, w.T), bird = this.sprite(pteroKind(w.level.name)), { anim, frame } = playBetween(bird.anims.fly!, GLIDE_AFTER, bird.anims.glide, w.t);
         drawFrame(g, this.s, anim, frame, p.x, p.y, facesLeft(p.dir));
@@ -124,7 +140,49 @@ export class SpriteRenderer {
     }
     this.decor.draw(g, w, view, true);
     this.ghosts.draw(g, this.s, view);
-    if (over !== g) { const z = view.z ?? 1; g.restore(); enterView(over, { ...view, x: view.x * z, y: view.y * z }); }
+    g.restore();
+    if (!later) this.drawThoughts(w, view, hud, over);
+  }
+
+  /**
+   * The spiders: each its thread from the rock down to its body, then the body; `eyes`: only their glowing eyes, drawn
+   * again over the caves' dark (the same pixels as in the body's frame, so in the light nothing changes).
+   */
+  drawSpiders(g: CanvasRenderingContext2D, w: World, eyes: boolean) {
+    const body = this.s.m.sprites.spider, look = this.s.m.sprites[eyes ? 'spider-eyes' : 'spider'];
+    const th = body?.thread;
+    if (!th || !look) return;
+    const startle = animLength(body.anims.startled!);
+    spidersNow(w).forEach((p, i) => {
+      const clip = spiderClip(p, w.t - (this.startled.get(i) ?? -99), startle), a = look.anims[clip]!;
+      const at = clip === 'startled' ? w.t - this.startled.get(i)! : w.t + i * 0.37; // each its own step
+      if (!eyes) { g.globalAlpha = th.alpha; g.fillStyle = th.color; g.fillRect(Math.round(p.x), w.level.spiders![i]!.top, th.width, Math.round(p.y) - w.level.spiders![i]!.top); g.globalAlpha = 1; }
+      drawFrame(g, this.s, a, frameAt(a, at), p.x, p.y);
+    });
+  }
+
+  /** The spiders' eyes and the small creatures' glow over the caves' dark, in the world's view. */
+  drawSpiderEyes(g: CanvasRenderingContext2D, w: World, view: View) {
+    if (w.level.biome !== 'caves') return;
+    enterView(g, view); g.imageSmoothingEnabled = (view.s ?? 1) < 1;
+    if (w.level.spiders?.length) this.drawSpiders(g, w, true);
+    this.drawLife(g, w, view, true);
+    g.restore();
+  }
+
+  /** The caves' small creatures (caveLife.ts), worked out once a frame; `glow`: only their glowing pixels. */
+  private drawLife(g: CanvasRenderingContext2D, w: World, view: View, glow: boolean) {
+    if (w.level.biome !== 'caves') return;
+    if (this.life.w !== w || this.life.t !== w.t) this.life = { w, t: w.t, cs: lifeAt(w.level, w.t, w.copters.filter(c => c.dead <= 0), this.still, this.axo ??= axolotlReach(this.s), edgesOf(w.level)) };
+    drawLife(g, this.s, this.life.cs, view, glow);
+  }
+  private life: { w: World | null; t: number; cs: Critter[] } = { w: null, t: -1, cs: [] };
+  private axo: Reach | undefined;
+
+  /** The thought clouds, marks and flags, over everything (foreground plants included), at screen size. */
+  drawThoughts(w: World, view: View, hud: readonly Box[], over: CanvasRenderingContext2D) {
+    const z = view.z ?? 1;
+    enterView(over, { ...view, x: view.x * z, y: view.y * z });
     if (this.marked) this.placeFlags(w, view);
     if (this.thoughts) this.drawBubbles(over, w, view, hud); // over everything, foreground plants included
     over.restore();
@@ -281,7 +339,8 @@ export class SpriteRenderer {
     if (lv.tree && leaves) {
       const a = tree.anims.idle!, fruit = this.sprite('fruit').anims.still!, t = lv.tree;
       const f = frameAt(a, w.t);
-      drawPlanted(g, t.x, t.y, lv.solids, dy => drawFrame(g, this.s, a, f, t.x, t.y + dy), groundLip(lv.biome));
+      if (lv.biome === 'caves') { this.shroom ??= toCanvas(fruitShroom()); const c = this.shroom; drawPlanted(g, t.x, t.y, lv.solids, dy => g.drawImage(c, t.x - 85, t.y + dy - 254), undefined); } // the caves: a giant glowing mushroom
+      else drawPlanted(g, t.x, t.y, lv.solids, dy => drawFrame(g, this.s, a, f, t.x, t.y + dy), groundLip(lv.biome));
       const pts = (tree.fruit ?? []).map(([x, y]) => ({ x: t.x + x, y: t.y + y }));
       for (const p of hangingFruit(pts, fruitAt(leaves), this.fallen)) drawFrame(g, this.s, fruit, fruit.frames[0]!, p.x, p.y);
     }

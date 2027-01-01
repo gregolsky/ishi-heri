@@ -3,6 +3,7 @@ import { fruit } from './fruit';
 import { goal } from './goal';
 import { loads, passengers } from './passengers';
 import { ptero } from './ptero';
+import { spiders } from './spider';
 import { guestRaceSystems, raceSystems } from './race';
 import { stats } from './stats';
 import { stone } from './stone';
@@ -14,7 +15,7 @@ import { flyCopters, type System } from './world';
  * then the world's rules. Order matters: passengers read this tick's crash and landing events, stats read everything, and the goal ends the level by them.
  */
 export const hostSystems = (localCopters: readonly number[], fly = flyCopters(localCopters)): System[] =>
-  [loads, fly, ptero, stone, fruit, baskets, passengers, stats, goal];
+  [loads, fly, ptero, spiders, stone, fruit, baskets, passengers, stats, goal];
 
 /** A guest only flies its own copter; the rest of the world comes from the host. */
 export const guestSystems = (ownCopter: number): System[] => [flyCopters([ownCopter])];

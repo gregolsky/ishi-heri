@@ -375,6 +375,34 @@ function world() {
     look: anim(cs('look'), [48, 64], [400, 140, 140, 500, 140, 140, 500, 140, 300], false),
     peck: anim(cs('peck'), [48, 64], [120, 100, 100, 110, 160, 90, 160, 220, 110, 100, 100, 200], false),
   } };
+  // the caves' spider (art/pieces/world/spider/spider.json): anchored where its thread ends (the abdomen tip), the game draws
+  // the thread down to it; `spider-eyes` is each frame's glowing eyes alone, cut with the same crop and anchor, drawn again
+  // over the cave's dark (the same pixels: in the light they change nothing)
+  const SP = `${ART}/pieces/world/spider`;
+  if (existsSync(`${SP}/spider.json`)) {
+    const sj = json(`${SP}/spider.json`), body = {}, eyes = {};
+    for (const [k, c] of Object.entries(sj.clips)) {
+      const both = anim([...c.files, ...c.eyes].map(f => P.load(`${SP}/${f}`)), sj.anchor, [...c.ms, ...c.ms], c.loop);
+      body[k] = { ...both, frames: both.frames.slice(0, c.files.length) };
+      eyes[k] = { ...both, frames: both.frames.slice(c.files.length) };
+    }
+    out.spider = { anims: body, thread: sj.thread };
+    out['spider-eyes'] = { anims: eyes };
+  }
+  // the caves' small life (art/pieces/world/cavelife/cavelife.json): each creature and its `-glow` (only the glowing
+  // pixels), cut together like the spider's eyes. Crawlers' anchor is under their feet, the axolotls' is their middle;
+  // the centipede is three pieces the game chains every `pitch` px
+  const CL = `${ART}/pieces/world/cavelife`;
+  if (existsSync(`${CL}/cavelife.json`)) for (const [id, s] of Object.entries(json(`${CL}/cavelife.json`).sprites)) {
+    const body = {}, glow = {};
+    for (const [k, c] of Object.entries(s.clips)) {
+      const both = anim([...c.files, ...c.glow].map(f => P.load(`${CL}/${f}`)), s.anchor, [...c.ms, ...c.ms], c.loop);
+      body[k] = { ...both, frames: both.frames.slice(0, c.files.length) };
+      glow[k] = { ...both, frames: both.frames.slice(c.files.length) };
+    }
+    out[id] = { anims: body, ...(s.pitch && { pitch: s.pitch }) };
+    out[`${id}-glow`] = { anims: glow };
+  }
   return out;
 }
 

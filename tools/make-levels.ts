@@ -1,4 +1,4 @@
-// Writes the 30 levels (v2, docs/LEVELS-v2.md) as Tiled maps. Run: node tools/make-levels.ts <out dir> [--force] [names...]
+// Writes the 42 levels (v2, docs/LEVELS-v2.md) as Tiled maps. Run: node tools/make-levels.ts <out dir> [--force] [names...]
 // After this, the .tmj files are the source: edit them in Tiled. Without --force an existing file is never overwritten.
 // Water follows docs/WATER.md: basins with stepped beds (surface rect first, deeper nested rects after), shores of rock masses.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -12,6 +12,10 @@ class L {
   wind: { r: R; ax: number; ay: number }[] = []; things: Record<string, [number, number]> = {};
   ptero: { pts: [number, number][]; speed: number } | null = null; fareList: Fare[] = []; beatList: number[] = [];
   extra: Record<string, number | string> = {};
+  /** Cave biome: torches [x, y, lit] on ground or wall, and landmarks (big crystals, giant mushrooms) [kind, x, y], drawn only. */
+  torches: [number, number, boolean][] = []; marks: [string, number, number][] = [];
+  /** Spiders (src/core/spider.ts): [x, top, high, low, speed, phase]: hung from the rock at (x, top), sliding between high and low. */
+  spiders: [number, number, number, number, number, number][] = [];
   W: number; H: number; file: string; name: string; biome: string;
   constructor(file: string, name: string, biome: string, w: number, h: number, idea: string) { this.file = file; this.name = name; this.biome = biome; this.W = w; this.H = h; this.extra.water = idea; }
   rock(x: number, y: number, w: number, h: number) { if (w > 0 && h > 0) this.rocks.push([x, y, w, h]); return this; }
@@ -75,6 +79,9 @@ class L {
   bird(speed: number, ...pts: [number, number][]) { this.ptero = { pts, speed }; return this; }
   fares(f: Fare[], beats: number[]) { this.fareList = f; this.beatList = beats; return this; }
   prop(name: string, v: number | string) { this.extra[name] = v; return this; }
+  torch(x: number, y: number, lit: boolean) { this.torches.push([x, y, lit]); return this; }
+  mark(kind: 'crystal' | 'mushroom', x: number, y: number) { this.marks.push([kind, x, y]); return this; }
+  spider(x: number, top: number, high: number, low: number, speed: number, phase = 0) { this.spiders.push([x, top, high, low, speed, phase]); return this; }
   /** Weather in spells (src/core/weather.ts): the kind, its first warning (s) and strength (1 full, less for light weather). */
   weather(kind: string, start = 20, strength = 1) { this.extra.weather = kind; this.extra.weatherStart = start; if (strength !== 1) this.extra.weatherStrength = strength; return this; }
   toTiled() {
@@ -90,7 +97,10 @@ class L {
         return obj('', x, y, w, h, k ? { properties: [f('riseTo', k[0]), f('riseSpeed', k[1]), f('riseDelay', k[2])] } : {}); })),
       layer(3, 'wind', this.wind.map(({ r: [x, y, w, h], ax, ay }) => obj('', x, y, w, h, { properties: [f('ax', ax), f('ay', ay)] }))),
       layer(4, 'caves', this.caves.map(c => obj(String(c.n), c.x, c.floor - 100, c.w, 100))),
-      layer(5, 'things', Object.entries(this.things).map(([n, [x, y]]) => obj(n, x, y, 0, 0, { point: true }))),
+      layer(5, 'things', [...Object.entries(this.things).map(([n, [x, y]]) => obj(n, x, y, 0, 0, { point: true })),
+        ...this.torches.map(([x, y, lit]) => obj('torch', x, y, 0, 0, { point: true, properties: [{ name: 'lit', type: 'bool', value: lit }] })),
+        ...this.marks.map(([kind, x, y]) => obj(kind, x, y, 0, 0, { point: true })),
+        ...this.spiders.map(([x, y, high, low, speed, phase]) => obj('spider', x, y, 0, 0, { point: true, properties: [f('high', high), f('low', low), f('speed', speed), f('phase', phase)] }))]),
       layer(6, 'ptero', this.ptero ? [obj('', 0, 0, 0, 0, { polyline: this.ptero.pts.map(([x, y]) => ({ x, y })), properties: [f('speed', this.ptero.speed)] })] : []),
     ];
     const s = (name: string, value: string) => ({ name, type: 'string', value });
@@ -398,6 +408,136 @@ add(new L('24b-whiteout', 'Whiteout', 'winter', 1440, 2000, 'a lake at the foot 
   .cave(1, 40, 1760, 360).start(200, 1150)
   .weather('blizzard', 20)
   .fares(['3-1', '1-2', '2-5@30', '5-4', '4-1:heavy@70', '1-5'], [0.2, 0.4, 0.5, 0.4, 0.6, 0.5]);
+
+
+// ---------------------------------------------------------------- caves: the dark (src/app/terrain/caveLight.ts), between winter and volcano
+// Sight against stopping distance: each lantern sees less the faster it goes. Every strip has a torch within reach; the
+// unlit ones light from a passing lantern and stay lit. Closed caverns: no sky, no weather. docs/LEVELS-v2.md "Caves".
+// 24c the first cave: a big hall with a pool round a pillar, a low alcove under the left shelf, and a dark side chamber up
+// right behind a passage hung with stalactites. Teaches the lantern, torches and a spider.
+add(new L('24c-glow-cave', 'Glow Cave', 'caves', 2160, 1440, 'a cavern pool round a pillar, the floor of the big hall'))
+  .rock(0, 0, 2160, 160).rock(0, 160, 20, 1080).rock(2140, 160, 20, 1080) // the roof and side walls: closed all round
+  .mass(0, 700, 1240).basin(1260, [700, 1300, 120], [760, 1240, 180]).mass(1300, 860, 1240)
+  .rock(0, 760, 620, 200).rock(0, 960, 540, 40).hang(160, 60, 80, 1000).hang(470, 40, 60, 1000) // left shelf over the alcove, roof drips
+  .rock(1020, 860, 120, 580).rock(900, 820, 360, 40) // the pillar in the pool, its top a pad
+  .rock(1500, 500, 660, 80).rock(1500, 160, 220, 150).hang(1540, 40, 40, 310).hang(1640, 40, 40, 310) // the passage to the chamber
+  .corbel(4, 'R', 2160, 900, 520)
+  .hang(380, 80, 220, 160).hang(760, 60, 160, 160).hang(1000, 80, 260, 160) // the hall's great stalactites
+  .cave(1, 20, 1240, 380).cave(2, 1760, 1240, 380).cave(3, 20, 760, 400).cave(5, 900, 820, 360).cave(6, 1720, 500, 420).start(160, 1240)
+  .tree(1460, 1240).stone(1600, 1240)
+  .torch(480, 1240, true).torch(1680, 1240, true).torch(1330, 1240, true).torch(570, 760, false) // lit: the hall floor; dark: pad 3's shelf
+  .torch(1510, 500, false).torch(1640, 500, false).torch(1720, 280, false).torch(2140, 360, false) // dark: the passage and the chamber
+  .torch(1640, 920, false).torch(1260, 840, false) // dark: on the ledge's face at IV (the side one comes from), the pillar top's face at V (by the waiting)
+  .torch(20, 700, false).torch(20, 1180, false) // dark: on the wall by the signs of III and I
+  .mark('crystal', 560, 1240).mark('crystal', 1900, 160).mark('mushroom', 650, 1240).mark('mushroom', 1600, 500)
+  .spider(910, 160, 170, 600, 70, 0).spider(1290, 160, 170, 420, 45, 2.5) // over the hall's crossing to pad 5, each midway in its gap: nearer the stalactite at 1000 or the chamber's rock a shove threw the copter into them
+  .prop('maxWaiting', 3)
+  .fares(['1-3', '2-4@0', '3-6', '6-5:heavy', '4-1@20', '5-2:heavy', '4-6'], [0.2, 0.4, 0.5, 0.6, 0.5, 0.6, 0.6]);
+
+// A waiting passenger stands at the right end of their strip. Where a ledge's tip is on the right, the strips here end 80 to 100 px
+// short of it, behind a lip of rock (40 by 60): a copter sweeps 112 px each side of its mast (overboard.ts copterReach), and
+// skimming in at landing height it knocked them off; the lip makes it come in over their heads.
+// Each strip whose sign is at the far wall has a torch on that wall, so the numeral reads on the way in.
+
+// 24d two long low galleries, one over the other, joined by a shaft at each end: teeth from roof and floor; nearly every
+// torch is dark until a lantern passes, so the way out lights the way back. Speeding is what kills.
+add(new L('24d-the-low-road', 'The Low Road', 'caves', 2260, 1360, 'a pool sunk in the lower gallery floor, under a stalactite'))
+  .rock(0, 0, 2260, 200).rock(0, 200, 20, 1160).rock(2240, 200, 20, 1160)
+  .rock(280, 540, 1700, 300) // the rock between the galleries; the shafts at either end are open
+  .mass(20, 980, 1200).basin(1200, [1000, 1400, 140]).mass(1400, 840, 1200)
+  .hang(900, 60, 80, 200).hang(1400, 80, 130, 200).rock(1480, 490, 40, 50) // upper gallery teeth, clear of pad II's approach
+  .hang(440, 60, 120, 840).rock(500, 1080, 480, 120).rock(900, 1000, 40, 80).hang(1140, 80, 80, 840).rock(1420, 1080, 400, 120).rock(1800, 1140, 40, 60) // lower gallery teeth
+  .cave(1, 40, 1200, 380).cave(2, 300, 540, 400).rock(720, 460, 40, 80).cave(3, 520, 1080, 360).cave(4, 1520, 540, 380).cave(5, 1840, 1200, 380).cave(6, 1440, 1080, 360).start(160, 1200)
+  .tree(1130, 540).stone(1300, 540).prop('treeUnderRock', 1) // the tree in the upper gallery: the stone is let go of low in its leaves
+  .torch(500, 1100, true).torch(20, 1000, true).torch(720, 540, false).torch(1340, 540, false).torch(1500, 540, false)
+  .torch(1820, 1200, false).torch(1420, 1100, false).torch(280, 560, false).torch(1980, 700, false).torch(2240, 400, false)
+  .mark('crystal', 1150, 200).mark('crystal', 1850, 200).mark('crystal', 1200, 840).mark('crystal', 420, 840)
+  .mark('mushroom', 960, 540)
+  .prop('maxWaiting', 3)
+  .fares(['1-4', '5-2@0', '4-6', '2-5:heavy', '6-1@24', '3-5', '4-1'], [0.2, 0.4, 0.5, 0.6, 0.5, 0.6, 0.5]);
+
+// 24e an underground lake under two rock curtains that come down low over the water: every crossing is a low flight
+// under one. The tree stands on the island, the stone beside it. The easiest of the deep caves: no spiders, short legs.
+add(new L('24e-black-lake', 'Black Lake', 'caves', 2200, 1320, 'a lake across the cavern floor, two curtains of rock low over it'))
+  .rock(0, 0, 2200, 120).rock(0, 120, 20, 1200).rock(2180, 120, 20, 1200)
+  .mass(20, 440, 960).basin(1100, [460, 1780, 160]).rock(900, 960, 380, 360).mass(1780, 400, 960)
+  .rock(620, 120, 80, 760).rock(1480, 120, 80, 760) // the curtains: 220 px of air over the water under each
+  .corbel(5, 'R', 620, 600, 400, 2).corbel(4, 'R', 1480, 640, 400).corbel(3, 'R', 2180, 400, 400) // a ledge off each curtain's west face, one off the far wall
+  .cave(1, 20, 960, 360).rock(400, 880, 40, 80).cave(2, 1790, 960, 380).start(160, 960)
+  .tree(980, 960).stone(1120, 960).prop('treeUnderRock', 1) // on the island, nobody's stop, by the second curtain's ledge
+  .torch(460, 980, true).torch(1260, 960, false).torch(1780, 1000, false).torch(1780, 420, false).torch(1080, 660, false)
+  .torch(220, 620, false).torch(700, 840, true).torch(1480, 840, false).torch(20, 900, false)
+  .mark('crystal', 660, 880).mark('crystal', 1520, 880).mark('crystal', 1820, 440).mark('crystal', 1120, 680)
+  .fares(['1-2', '4-5@0', '2-3', '5-1:heavy', '3-4@20', '1-5', '2-4:heavy'], [0.2, 0.4, 0.5, 0.6, 0.5, 0.5, 0.6]);
+
+// 24f a tall shaft: ledges on alternating walls and two pockets cut into them, a pool at the foot. Faint crystals mark each
+// ledge's edge; coming down in the dark with a rider aboard is the work.
+add(new L('24f-crystal-well', 'Crystal Well', 'caves', 1080, 2880, 'a pool at the foot of the shaft, under the lowest ledge'))
+  .rock(0, 0, 1080, 160).rock(0, 160, 60, 2720).rock(1020, 160, 60, 2720)
+  .basin(2720, [60, 1020, 140])
+  .corbel(0, 'L', 60, 480, 480).cave(6, 80, 480, 380).rock(480, 400, 40, 80).start(200, 480)
+  .rock(560, 780, 460, 60).rock(560, 1000, 460, 120).cave(5, 600, 1000, 400) // the right pocket; the tree on its roof
+  .corbel(4, 'R', 1020, 1360, 480)
+  .rock(60, 1600, 460, 40).rock(60, 1920, 460, 80).cave(3, 80, 1920, 360).rock(460, 1840, 40, 80) // the left pocket, deep enough to come in over the one waiting (its roof no higher: the way down past pad 4 needs it)
+  .corbel(2, 'R', 1020, 2220, 480).corbel(0, 'L', 60, 2540, 480).cave(1, 80, 2540, 380).rock(480, 2460, 40, 80)
+  .tree(900, 780).stone(660, 780).prop('treeUnderRock', 1)
+  .torch(540, 500, true).torch(540, 2560, true).torch(540, 2240, false).torch(520, 1940, false).torch(540, 1380, false).torch(560, 1020, false)
+  .torch(60, 420, false).torch(60, 1860, true).torch(60, 2480, false)
+  .mark('crystal', 510, 520).mark('crystal', 580, 840).mark('crystal', 570, 1400).mark('crystal', 500, 1640)
+  .mark('crystal', 570, 2260).mark('crystal', 500, 2580).mark('mushroom', 300, 1600)
+  .fares(['6-2', '5-1@0', '1-4:heavy', '2-6', '4-3@20', '3-5:heavy', '6-1'], [0.2, 0.4, 0.6, 0.5, 0.5, 0.6, 0.5]);
+
+// 24g a hall hung with three spiders of different lengths, out of step: the short way across under them (a lit spot on the
+// floor between each two to land and wait in), or the long way down the side shafts and through the low tunnel.
+add(new L('24g-spider-hall', 'Spider Hall', 'caves', 2270, 1370, 'a pool in the dip of the low tunnel under the hall'))
+  .rock(0, 0, 2270, 160).rock(0, 160, 20, 1210).rock(2250, 160, 20, 1210)
+  .rock(780, 660, 790, 220) // the hall floor; the low tunnel runs under it
+  .mass(20, 880, 1240).basin(1260, [900, 1370, 110]).mass(1370, 880, 1240)
+  .corbel(0, 'L', 20, 360, 480).cave(5, 40, 360, 380).corbel(0, 'L', 20, 660, 480).cave(1, 40, 660, 380)
+  .corbel(6, 'R', 2250, 360, 400).corbel(3, 'R', 2250, 660, 400)
+  .cave(2, 40, 1240, 380).cave(4, 1830, 1240, 400).start(160, 660)
+  .tree(1480, 1240).stone(1600, 1240).prop('treeUnderRock', 1) // the tree in the low tunnel, past the pool
+  .spider(860, 160, 170, 520, 80, 0).spider(1140, 160, 170, 500, 55, 1.5).spider(1420, 160, 170, 540, 90, 3.2)
+  .torch(460, 660, true).torch(460, 360, false).torch(1850, 680, false).torch(1850, 380, false).torch(460, 1240, true).torch(1810, 1240, false)
+  .torch(1000, 660, true).torch(1280, 660, true).torch(860, 1240, false)
+  .torch(20, 300, false).torch(20, 600, false).torch(20, 1180, false)
+  .mark('mushroom', 800, 660).mark('mushroom', 1550, 660).mark('crystal', 1140, 880).mark('crystal', 600, 1240).mark('crystal', 1700, 160)
+  .prop('maxWaiting', 3)
+  .fares(['1-3', '2-4@0', '3-5', '6-2:heavy', '4-1@20', '5-6', '6-3'], [0.2, 0.4, 0.5, 0.6, 0.5, 0.6, 0.4]); // the hall's waits make each trip long: the last is a short hop down the east wall, no spider on it
+
+// 24h the caves' weather: water rises in the lowest chamber and drives the work up through the chambers above it. The
+// torches stand over the water's last height, so the two low strips it takes are the ones lit from a wall over it.
+add(new L('24h-rising-dark', 'Rising Dark', 'caves', 1360, 2280, 'the bottom chamber floods to over its two ledges, a shelf at a time above'))
+  .rock(0, 0, 1360, 160).rock(0, 160, 20, 2120).rock(1340, 160, 20, 2120)
+  .basin(2140, [20, 1340, 120]).rise(1620, 4, 30)
+  .corbel(0, 'L', 20, 1760, 500).cave(1, 40, 1760, 360).rock(400, 1680, 40, 80).corbel(2, 'R', 1340, 1700, 440)
+  .rock(20, 1380, 900, 60).cave(3, 480, 1380, 360).rock(860, 1300, 40, 80) // shelf 1, open on the right
+  .corbel(0, 'L', 20, 1140, 500).cave(4, 40, 1140, 360).rock(400, 1060, 40, 80)
+  .rock(680, 900, 660, 60).cave(5, 900, 900, 400) // shelf 2, open on the left
+  .corbel(0, 'L', 20, 520, 500).cave(6, 40, 520, 360).rock(400, 440, 40, 80).start(680, 1380)
+  .tree(790, 900).stone(720, 900) // on the top shelf, far over the water
+  .torch(20, 1610, false).torch(1340, 1600, false).torch(900, 1380, true).torch(520, 1160, false).torch(860, 900, false).torch(520, 540, false)
+  .torch(20, 1080, true).torch(20, 460, false).torch(460, 1380, false)
+  .mark('crystal', 300, 1440).mark('mushroom', 300, 1380).mark('crystal', 1000, 960).mark('crystal', 600, 160)
+  .fares(['3-1', '2-5@0', '1-6', '5-2:heavy', '6-3@24', '4-5', '1-4', '6-3:heavy'], [0.2, 0.4, 0.5, 0.6, 0.5, 0.5, 0.6, 0.6]);
+
+// 24i the finale: a hub hall under the mountain, tunnels off it on both sides (one a dead end), a vent down to a hot pool at
+// the bottom (the volcano to come), two spiders in the hall. No pterodactyl: with no eyes that glow it comes out of the dark too late to dodge.
+add(new L('24i-mountain-heart', 'Mountain Heart', 'caves', 1840, 1680, 'a pool at the foot of the vent down from the hall'))
+  .rock(0, 0, 1840, 100).rock(0, 100, 560, 60).rock(1200, 100, 640, 60).rock(0, 160, 20, 1520).rock(1820, 160, 20, 1520) // the roof, 60 px higher over the ledge and the way in to it
+  .rock(20, 160, 540, 200).rock(20, 640, 540, 320).mass(20, 540, 1240) // west: two tunnels, each 280 high
+  .rock(1280, 160, 540, 160).rock(1280, 560, 540, 240).rock(1600, 800, 220, 240).rock(1280, 1040, 540, 160).mass(840, 980, 1440) // east: three, the middle one blind; the hall's east floor runs on into the low one
+  .basin(1520, [560, 840, 140]) // the vent's pool, under the hall's west side
+  .corbel(0, 'L', 560, 340, 460, 1).cave(6, 580, 340, 360).rock(960, 260, 40, 80)
+  .cave(1, 40, 640, 380).rock(440, 560, 40, 80).cave(2, 40, 1240, 380).rock(440, 1160, 40, 80).cave(3, 1400, 560, 400).cave(4, 1440, 1440, 360).cave(5, 1020, 1440, 360).rock(1380, 1360, 40, 80).start(160, 1240)
+  .spider(980, 380, 390, 700, 55, 0).spider(700, 380, 960, 1250, 50, 2) // the hall's middle, under the ledge; one in its low west side, by the lower west tunnel
+  .tree(920, 1440).stone(870, 1440)
+  .torch(480, 640, true).torch(500, 1240, true).torch(1340, 560, false).torch(1430, 1440, false).torch(1000, 1440, false).torch(1020, 360, false)
+  .torch(560, 800, true).torch(1280, 700, true).torch(1280, 1100, false)
+  .torch(20, 580, false).torch(20, 1180, true).torch(560, 300, false)
+  .mark('crystal', 1100, 100).mark('mushroom', 540, 1240).mark('crystal', 1700, 1040).mark('mushroom', 1500, 1040).mark('crystal', 560, 1400)
+  .prop('maxWaiting', 3)
+  .fares(['5-3', '2-6@0', '3-1:heavy', '6-4', '1-5@20', '4-2:heavy', '5-6', '3-4:heavy'], [0.2, 0.4, 0.6, 0.5, 0.5, 0.6, 0.5, 0.6]);
 
 // ---------------------------------------------------------------- volcano: hazards (lava is a proposal, docs/WATER.md)
 // 25 hot springs on two terraces, one beside each low pad; three may wait at once

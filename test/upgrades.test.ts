@@ -4,7 +4,7 @@ import { caveByNumber, padCentre, testLevel, type Level } from '../src/core/leve
 import { hooked } from '../src/core/hook';
 import { breath } from '../src/core/overboard';
 import { waitX } from '../src/core/passengers';
-import { buy, EMPTY_PURSE, isGear, sell, tune, tuningOf, UPGRADES, type Gear } from '../src/core/upgrades';
+import { buy, EMPTY_PURSE, isGear, sell, SUPPLIES, tune, tuningOf, UPGRADES, type Gear } from '../src/core/upgrades';
 import { newWorld, stepWorld, type World } from '../src/core/world';
 import { ICONS } from '../src/app/gearArt';
 import { fly, H, input, restY, seconds, T } from './helpers';
@@ -15,12 +15,14 @@ const run = (w: World, s: number) => { for (let i = 0; i < seconds(s); i++) step
 const park = (w: World, cave: number) => Object.assign(w.copters[0]!, padCentre(caveByNumber(w.level, cave), H), { ground: true, vx: 0, vy: 0 });
 
 describe('the upgrade table', () => {
-  // user, 2026-12-27: "we need to lower the prices in workshop by another 20%" (each 80 % of the table before, to the nugget)
-  it('every price is 80 % of the one before 2026-12-27, everything together 1180', () => {
-    const before: Record<string, number[]> = { pillows: [90], plates: [55, 105], frame: [25, 55, 95], rudder: [30, 70], pontoons: [40], seat: [175], cushions: [40, 80],
-      pouch: [65], hook: [135], snorkel: [15, 40], sling: [30], chute: [50, 95], turbo: [80], whistle: [65], horn: [40] };
-    expect(Object.fromEntries(UPGRADES.map(u => [u.id, u.prices]))).toEqual(Object.fromEntries(Object.entries(before).map(([id, ps]) => [id, ps.map(p => Math.max(1, Math.round(p * 0.8)))])));
-    expect(UPGRADES.flatMap(u => u.prices).reduce((a, b) => a + b, 0)).toBe(1180);
+  // user, 2026-12-27: "we need to lower the prices in workshop by another 20%"; 2026-12-31: all 16 % up again (the caves
+  // made 42 levels and a normal pilot could buy the whole workshop), upgrades to the nearest 4 nuggets, supplies to the nugget
+  it('every price is 16 % above the table of 2026-12-27, everything together 1368', () => {
+    const before: Record<string, number[]> = { pillows: [72], plates: [44, 84], frame: [20, 44, 76], rudder: [24, 56], pontoons: [32], seat: [140], cushions: [32, 64],
+      pouch: [52], hook: [108], snorkel: [12, 32], sling: [24], chute: [40, 76], turbo: [64], whistle: [52], horn: [32] };
+    expect(Object.fromEntries(UPGRADES.map(u => [u.id, u.prices]))).toEqual(Object.fromEntries(Object.entries(before).map(([id, ps]) => [id, ps.map(p => Math.round(p * 1.16 / 4) * 4)])));
+    expect(Object.fromEntries(SUPPLIES.map(u => [u.id, u.prices]))).toEqual({ cake: [5], drum: [6], feather: [6] }); // 4, 5, 5 × 1.16
+    expect(UPGRADES.flatMap(u => u.prices).reduce((a, b) => a + b, 0)).toBe(1368);
   });
   it('every step of every upgrade changes the tuning, is dearer than the last, and has an icon', () => {
     for (const u of UPGRADES) {

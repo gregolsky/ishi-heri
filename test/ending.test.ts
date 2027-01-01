@@ -46,6 +46,13 @@ describe('the totals', () => {
     for (const text of [null, '', '{', 'null', '[]', '7', '{"v":2,"delivered":5}']) expect(parseCareer(text)).toEqual(START);
     expect(parseCareer('{"v":1,"delivered":5,"crashes":"x","time":-3,"since":"2026-99-01","from":-2,"gold":1}')).toEqual(career({ delivered: 5 }));
   });
+  it('the level it began at never moves, whichever build saved it last', () => {
+    const { m, of } = memory(), from = () => new CareerStore(of).get().from;
+    for (const was of [1, 28, 29, 35]) for (let i = 0; i < 3; i++) {
+      m.set('ugh2.career', JSON.stringify({ v: 1, delivered: 5, since: '2026-12-27', from: i ? from() : was })); // an old build's text
+      new CareerStore(of).add(run(), 0, 9, 3, false); expect(from()).toBe(was);
+    }
+  });
   it('are kept, for each pilot apart; without storage they last for the visit', () => {
     const { m, of } = memory(), a = new CareerStore(of), b = new CareerStore(of, CAREER_2);
     a.add(run(), 0, 9, 3, false); expect(b.get()).toEqual(START); expect(new CareerStore(of).get()).toMatchObject({ delivered: 6, nuggets: 9, from: 3 }); expect([...m.keys()]).toEqual(['ugh2.career']);

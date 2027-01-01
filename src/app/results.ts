@@ -1,4 +1,5 @@
 import { averageWait, GONE, lost, rank, rating, totals, type PilotStats, type Stats } from '../core/stats';
+import type { Level } from '../core/level';
 import type { Tuning } from '../core/tuning';
 import { fmtTime } from './cards';
 import { Layer } from './layer';
@@ -29,6 +30,9 @@ export const FLIGHT_ROWS: readonly Row[] = [
   ['Delivered', 'delivered'], ['Perfect landings', 'perfectLandings'], ['Hard landings', 'hardLandings'], ['Crashes', 'crashes'],
   ['Stone drops', 'stoneDrops'], ['Stone hits', 'stoneHits'], ['Fruit eaten', 'fruit'], ['Ptero hits', 'pteroHits'],
 ];
+/** The flying rows for a level: its spiders' touches count as the pterodactyl's (one event), named for what is there. */
+export const flightRows = (level: Pick<Level, 'ptero' | 'spiders'>): readonly Row[] =>
+  level.spiders?.length ? FLIGHT_ROWS.map(r => r[1] === 'pteroHits' ? [level.ptero ? 'Ptero+spider hits' : 'Spider hits', r[1]] as Row : r) : FLIGHT_ROWS;
 
 /** Seconds the numbers take to count up. */
 export const COUNT_UP = 1.5;
@@ -52,7 +56,7 @@ export const levelLines = (s: Stats, fares: number): string[] => { const missing
 
 const ROCK = ['..sss..', '.sssss.', 'sssssSs', 'ssssSSS', '.SSSSS.'];
 
-export interface Results { levelNo: number; name: string; stats: Stats; found?: Found; ownId: number; /** The run's fares: the level's list once per copter. */ fares: number; T: Tuning; purse: number; nextCode: string | null; /** Esc was pressed once. */ sure: boolean; /** Two pilots on one computer. */ pair?: { names: readonly [string, string]; purses: readonly [number, number]; foot: string } }
+export interface Results { levelNo: number; name: string; stats: Stats; found?: Found; ownId: number; /** The run's fares: the level's list once per copter. */ fares: number; T: Tuning; purse: number; nextCode: string | null; /** Esc was pressed once. */ sure: boolean; /** The level's flying rows (flightRows): the usual ones when missing. */ flying?: readonly Row[]; /** Two pilots on one computer. */ pair?: { names: readonly [string, string]; purses: readonly [number, number]; foot: string } }
 
 /** The two ways on, for a finger: beside the level's word. */
 export const RESULT_TILES = { leave: { x: 66, y: 422, w: 290, h: 80 }, on: { x: 604, y: 422, w: 290, h: 80 } } as const;
@@ -91,7 +95,7 @@ function paintResults(g: CanvasRenderingContext2D, r: Results, t: number) {
   };
   const right = (v: string, x: number, y: number, px: number, st: TextStyle) => drawText(g, v, x - textWidth(v, px), y, px, st, 'left');
   block(pay, 84, 370, 'Pay');
-  block(FLIGHT_ROWS, 506, 370, 'Flying');
+  block(r.flying ?? FLIGHT_ROWS, 506, 370, 'Flying');
   drawText(g, 'Your nuggets', 84, 340, 2, DIM, 'left');
   const purses = r.pair?.purses ?? [r.purse];
   purses.forEach((n, i) => drawAmount(g, n, 454 - (purses.length - 1 - i) * 100 - textWidth(String(n), 2) - (NUGGET_W + 2) * 2, 340, 2));

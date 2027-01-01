@@ -15,6 +15,7 @@ export type DecorKind =
   | 'scrub' | 'rocks' | 'tumble' | 'sand' | 'devil'                            // desert
   | 'drift' | 'frostbush' | 'icicle' | 'snowrock'                              // winter
   | 'pebbles' | 'cinder' | 'lump' | 'vent' | 'lava'                            // volcano
+  | 'shroom' | 'crystals' | 'bigshroom' | 'geode' | 'roost'                    // caves (glowing; roost: where bats sleep, bats.ts)
   | 'roots' | 'moss' | 'rime' | 'weed' | 'bedrock'                             // faces, ceilings and pool beds
   | 'kelp' | 'shell' | 'crust' | 'algae'                                       // under water: beds and submerged faces
   | 'lily' | 'reed' | 'floe' | 'driftwood' | 'scum'                           // on the water, riding its surface
@@ -119,44 +120,45 @@ const BIOME_KINDS: Record<Level['biome'], [DecorKind, number][]> = {
   desert: [['scrub', 3], ['rocks', 2]],
   winter: [['drift', 6], ['frostbush', 3], ['snowrock', 1.4]],
   volcano: [['pebbles', 3], ['lump', 2], ['cinder', 1.5], ['vent', 0.9]],
+  caves: [['shroom', 3], ['crystals', 2.2], ['pebbles', 1.2]],
 };
 /** Jungle floors are the lushest: tighter spacing. */
-const LUSH: Record<Level['biome'], number> = { plains: 1, jungle: 0.7, desert: 1.05, winter: 1, volcano: 0.8 };
+const LUSH: Record<Level['biome'], number> = { plains: 1, jungle: 0.7, desert: 1.05, winter: 1, volcano: 0.8, caves: 1 };
 /** What hangs under ledges, clings to rock faces, and sits low on pad ends, per biome. */
-const CEILING: Record<Level['biome'], DecorKind | null> = { plains: 'roots', jungle: 'vine', desert: 'roots', winter: 'icicle', volcano: 'lava' };
-const WALL: Record<Level['biome'], DecorKind> = { plains: 'moss', jungle: 'moss', desert: 'roots', winter: 'rime', volcano: 'lava' };
-const LOW: Record<Level['biome'], DecorKind> = { plains: 'rocks', jungle: 'rocks', desert: 'rocks', winter: 'snowrock', volcano: 'pebbles' };
+const CEILING: Record<Level['biome'], DecorKind | null> = { plains: 'roots', jungle: 'vine', desert: 'roots', winter: 'icicle', volcano: 'lava', caves: 'crystals' };
+const WALL: Record<Level['biome'], DecorKind> = { plains: 'moss', jungle: 'moss', desert: 'roots', winter: 'rime', volcano: 'lava', caves: 'moss' };
+const LOW: Record<Level['biome'], DecorKind> = { plains: 'rocks', jungle: 'rocks', desert: 'rocks', winter: 'snowrock', volcano: 'pebbles', caves: 'pebbles' };
 /** Pieces that may stand in front of the copters at level edges and bottoms. */
 const FRONTABLE: ReadonlySet<DecorKind> = new Set(['grass', 'bush', 'fern', 'leaves', 'jbush', 'drift', 'frostbush', 'scrub']);
 /** Narrow pieces for short tops (a step, a pillar) where the usual mix does not fit. */
-const SMALL: Record<Level['biome'], DecorKind> = { plains: 'grass', jungle: 'flowers', desert: 'scrub', winter: 'snowrock', volcano: 'cinder' };
+const SMALL: Record<Level['biome'], DecorKind> = { plains: 'grass', jungle: 'flowers', desert: 'scrub', winter: 'snowrock', volcano: 'cinder', caves: 'shroom' };
 /** Roughly how wide each floor piece is (px), so neighbours do not overlap much. */
-const WIDTH: Partial<Record<DecorKind, number>> = { fallentree: 97, skeleton: 111, deadtree: 98, iceform: 100, basalt: 77, chartree: 86, lavaflow: 141, ribcage: 120, cactus: 44, mound: 44, pine: 54, spikes: 64, leaves: 80 };
+const WIDTH: Partial<Record<DecorKind, number>> = { fallentree: 97, skeleton: 111, deadtree: 98, iceform: 100, basalt: 77, chartree: 86, lavaflow: 141, ribcage: 120, cactus: 44, mound: 44, pine: 54, spikes: 64, leaves: 80, bigshroom: 50, geode: 80 };
 /** A few large pieces per level, per biome. */
-const BIG: Record<Level['biome'], DecorKind[]> = { plains: ['ribcage', 'bush'], jungle: ['leaves', 'leaves'], desert: ['cactus', 'mound', 'cactus'], winter: ['pine', 'pine', 'drift'], volcano: ['spikes', 'spikes', 'lump'] }; // the showpieces come from SHOW, a few per level
+const BIG: Record<Level['biome'], DecorKind[]> = { plains: ['ribcage', 'bush'], jungle: ['leaves', 'leaves'], desert: ['cactus', 'mound', 'cactus'], winter: ['pine', 'pine', 'drift'], volcano: ['spikes', 'spikes', 'lump'], caves: ['bigshroom', 'shroom', 'crystals'] }; // the showpieces come from SHOW, a few per level
 /** How far pieces keep from a pad's ends along its floor (px): low pieces, and tall ones (over ~40 px). */
 export const LOW_CLEAR = 40, PAD_CLEAR = 100;
 /** On a pad: keep off the sign (left end, to c.x+66), the door (middle ± this) and the waiting spot (right end, minus this). */
 export const PAD_SIGN = 70, PAD_DOOR = 60, PAD_WAIT = 50;
-export const TALL: ReadonlySet<DecorKind> = new Set(['bush', 'jbush', 'frostbush', 'fern', 'leaves', 'deadtree', 'iceform', 'basalt', 'chartree', 'ribcage', 'cactus', 'mound', 'pine', 'spikes', 'fire', 'bones', 'runner']);
-const NARROW: Record<Level['biome'], DecorKind> = { plains: 'bush', jungle: 'leaves', desert: 'cactus', winter: 'pine', volcano: 'spikes' };
-const PAD: Record<Level['biome'], DecorKind[]> = { plains: ['bush', 'grass', 'flowers', 'grass', 'rocks'], jungle: ['fern', 'jbush', 'leaves', 'flowers'], desert: ['scrub', 'cactus', 'rocks', 'mound', 'scrub'], winter: ['drift', 'frostbush', 'pine', 'snowrock', 'drift'], volcano: ['spikes', 'lump', 'pebbles', 'vent', 'cinder'] };
-const ROOF: Record<Level['biome'], DecorKind[]> = { plains: ['grass', 'bush', 'flowers'], jungle: ['fern', 'jbush', 'flowers'], desert: ['scrub', 'scrub', 'rocks'], winter: ['drift', 'drift', 'frostbush'], volcano: ['cinder', 'pebbles', 'lump'] };
-const BIG_KINDS: ReadonlySet<DecorKind> = new Set(['fallentree', 'skeleton', 'deadtree', 'iceform', 'basalt', 'chartree', 'lavaflow', 'ribcage', 'cactus', 'mound', 'pine', 'spikes']);
-const WANTED: Record<Level['biome'], DecorKind[]> = { plains: ['bones', 'campfire', 'fire'], jungle: ['campfire'], desert: ['bones'], winter: [], volcano: [] };
+export const TALL: ReadonlySet<DecorKind> = new Set(['bush', 'jbush', 'frostbush', 'fern', 'leaves', 'deadtree', 'iceform', 'basalt', 'chartree', 'ribcage', 'cactus', 'mound', 'pine', 'spikes', 'fire', 'bones', 'runner', 'bigshroom', 'geode']);
+const NARROW: Record<Level['biome'], DecorKind> = { plains: 'bush', jungle: 'leaves', desert: 'cactus', winter: 'pine', volcano: 'spikes', caves: 'crystals' };
+const PAD: Record<Level['biome'], DecorKind[]> = { plains: ['bush', 'grass', 'flowers', 'grass', 'rocks'], jungle: ['fern', 'jbush', 'leaves', 'flowers'], desert: ['scrub', 'cactus', 'rocks', 'mound', 'scrub'], winter: ['drift', 'frostbush', 'pine', 'snowrock', 'drift'], volcano: ['spikes', 'lump', 'pebbles', 'vent', 'cinder'], caves: [] }; // caves: nothing on the pads
+const ROOF: Record<Level['biome'], DecorKind[]> = { plains: ['grass', 'bush', 'flowers'], jungle: ['fern', 'jbush', 'flowers'], desert: ['scrub', 'scrub', 'rocks'], winter: ['drift', 'drift', 'frostbush'], volcano: ['cinder', 'pebbles', 'lump'], caves: ['shroom', 'pebbles', 'shroom'] };
+const BIG_KINDS: ReadonlySet<DecorKind> = new Set(['fallentree', 'skeleton', 'deadtree', 'iceform', 'basalt', 'chartree', 'lavaflow', 'ribcage', 'cactus', 'mound', 'pine', 'spikes', 'bigshroom', 'geode']);
+const WANTED: Record<Level['biome'], DecorKind[]> = { plains: ['bones', 'campfire', 'fire'], jungle: ['campfire'], desert: ['bones'], winter: [], volcano: [], caves: [] };
 /** Small pieces a named prop may replace. */
 const FILLER: ReadonlySet<DecorKind> = new Set(['grass', 'flowers', 'fern', 'scrub', 'rocks', 'jbush', 'bush']);
-const LANDMARK: Record<Level['biome'], DecorKind> = { plains: 'ribcage', jungle: 'ribcage', desert: 'ribcage', winter: 'mammoth', volcano: 'ember' }; // winter: a mammoth frozen in the ice
+const LANDMARK: Record<Level['biome'], DecorKind> = { plains: 'ribcage', jungle: 'ribcage', desert: 'ribcage', winter: 'mammoth', volcano: 'ember', caves: 'crystal' }; // winter: a mammoth frozen in the ice
 const MOVING: ReadonlySet<DecorKind> = new Set(['sand', 'tumble', 'devil']);
 const KEEP: ReadonlySet<DecorKind> = new Set(['bones', 'fire', 'campfire', 'runner', 'fallentree', 'skeleton', 'deadtree', 'iceform', 'basalt', 'chartree', 'lavaflow']);
 /** The showpieces per biome: large stills, a few per level (the mammoth is winter's LANDMARK, set into rock). */
-const SHOW: Record<Level['biome'], DecorKind[]> = { plains: ['fallentree'], jungle: ['fallentree'], desert: ['skeleton'], winter: ['deadtree', 'iceform'], volcano: ['basalt', 'chartree', 'lavaflow'] };
+const SHOW: Record<Level['biome'], DecorKind[]> = { plains: ['fallentree'], jungle: ['fallentree'], desert: ['skeleton'], winter: ['deadtree', 'iceform'], volcano: ['basalt', 'chartree', 'lavaflow'], caves: [] }; // caves: the level's own landmarks (level.marks)
 /** Set into the rock besides the fossils, per biome, and how many a level gets. */
-const INSIDE: Record<Level['biome'], [DecorKind, number]> = { plains: ['painting', 2], jungle: ['painting', 2], desert: ['painting', 3], winter: ['crystal', 5], volcano: ['ember', 8] };
+const INSIDE: Record<Level['biome'], [DecorKind, number]> = { plains: ['painting', 2], jungle: ['painting', 2], desert: ['painting', 3], winter: ['crystal', 5], volcano: ['ember', 8], caves: ['crystal', 0] }; // caves: their crystals grow out of the rock (CEILING, BIOME_KINDS), none set into it
 /** The fossils each biome's rock holds: a few per level, the kind least used so far and never the same one close by. */
 export const FOSSILS: Record<Level['biome'], DecorKind[]> = {
   plains: ['fossil', 'leafprint', 'footprint', 'skull', 'tooth'], jungle: ['fossil', 'leafprint', 'amber', 'trilobite', 'footprint'],
-  desert: ['fossil', 'trilobite', 'skull', 'tooth', 'footprint'], winter: ['fossil', 'tooth', 'skull', 'trilobite'], volcano: ['fossil', 'trilobite', 'skull'],
+  desert: ['fossil', 'trilobite', 'skull', 'tooth', 'footprint'], winter: ['fossil', 'tooth', 'skull', 'trilobite'], volcano: ['fossil', 'trilobite', 'skull'], caves: ['fossil', 'trilobite', 'skull'],
 };
 /** The same fossil kind keeps this far from itself (px); and any two pieces set into rock keep apart by SET_APART. */
 export const FOSSIL_APART = 600, SET_APART = 150;
@@ -301,6 +303,18 @@ export function decorFor(level: Level): Decor[] {
     }
   }
 
+  // caves: bats asleep under the rock (bats.ts flies them), the level's roof too, a few per level; v: how many in the roost
+  if (level.biome === 'caves') {
+    for (const [ci, c] of ceilings(level, 60).entries()) {
+      for (let x = c.a + 30 + u01(c.a, seed + ci + 90) * 80; x < c.b - 30; x += 240 + u01(Math.round(x), seed + ci + 91) * 200) {
+        if (level.caves.some(k => x > k.x - 60 && x < k.x + k.w + 60 && k.floor > c.y && k.floor < c.y + 160)) continue; // not low over a pad
+        if (pteroDist(level, { x, y: c.y + 20 }) < 70 || Math.abs(x - level.start.x) < 140 && level.start.y > c.y && level.start.y < c.y + 260) continue;
+        if (!clearOfPlay(level, x, c.y, true)) continue; // nor by the stone or the tree on the rock above
+        out.push({ kind: 'roost', x: Math.round(x), y: c.y, left: x, right: x, v: 2 + hash(Math.round(x), seed + ci + 92) % 3, mount: 'ceiling' });
+      }
+    }
+  }
+
   // rock faces: below a ledge's top corner (and part way down tall faces), hugging the rock. Volcano: lava tongues, far from the hot springs
   const wallKind = WALL[level.biome], hot = level.biome === 'volcano';
   for (const [ri, r] of level.solids.entries()) {
@@ -353,6 +367,7 @@ export function decorFor(level: Level): Decor[] {
   for (const [wi, w] of level.water.entries()) {
     if (level.water.some(o => Math.abs(o.y + o.h - w.y) <= 1 && o.x < w.x + w.w && o.x + o.w > w.x)) continue; // the lower step of a basin: no surface of its own
     const high = Math.min(w.rise?.to ?? w.y, w.y), bot = w.y + w.h, kinds = FLOAT[level.biome];
+    if (!kinds.length) continue; // caves: nothing floats, no reeds
     const free = (x: number, m: number) => !level.caves.some(c => c.floor > high - 80 && c.floor < bot + 20 && x > c.x - PAD_CLEAR && x < c.x + c.w + PAD_CLEAR)
       && clearOfPlay(level, x, w.y, false, PAD_CLEAR, true) && !level.water.some((o, j) => j < wi && o.y === w.y && x >= o.x && x <= o.x + o.w) // that stretch of surface is placed already
       && !level.solids.some(r => r.y < bot && r.y + r.h > high - 10 && x > r.x - m && x < r.x + r.w + m);
@@ -390,7 +405,7 @@ export function decorFor(level: Level): Decor[] {
       if (zi === 0 && moving && zb - za >= 40 && !windAt(level, (za + zb) / 2, c.floor - 20, 60)) out.push({ kind: 'devil', x: Math.round((za + zb) / 2), y: c.floor, left: za, right: zb, v: ci % 6, mount: 'pad', dir: breeze });
       let x = za + 12;
       if (named && zb - za >= 60) { out.push({ kind: named, x: Math.round(za + 32), y: c.floor, left: za, right: zb, v: hz % 6, mount: 'pad' }); x = za + 72; }
-      for (let i = 0; x < zb - 8; i++, x += 26 + (hash(i, hz) % 24)) {
+      for (let i = 0; PAD[level.biome].length && x < zb - 8; i++, x += 26 + (hash(i, hz) % 24)) {
         const hi = hash(i, hz);
         if (hi % 4 === 0) continue;
         out.push({ kind: PAD[level.biome][(hi >>> 4) % PAD[level.biome].length]!, x: Math.round(x), y: c.floor, left: x, right: x, v: (hi >>> 9) % 6, mount: 'pad', dir: breeze });
@@ -411,7 +426,7 @@ export function decorFor(level: Level): Decor[] {
   }
 
   // the biome's showpieces (stills; after the runner, which keeps its stretch), a few per level where a floor has room for one; the small pieces under it make way
-  const spans = floors(level), show = SHOW[level.biome], nShow = level.biome === 'plains' || level.biome === 'jungle' ? 1 : 1 + Math.floor(level.width * level.height / 1.5e6); // green levels keep their steps for the running dinosaur
+  const spans = floors(level), show = SHOW[level.biome], nShow = !show.length ? 0 : level.biome === 'plains' || level.biome === 'jungle' ? 1 : 1 + Math.floor(level.width * level.height / 1.5e6); // green levels keep their steps for the running dinosaur
   let si = seed % show.length;
   for (const d of [...out]) {
     if (out.filter(e => show.includes(e.kind)).length >= nShow) break;
@@ -458,6 +473,12 @@ export function decorFor(level: Level): Decor[] {
   }
   out.push(...crit);
 
+  // the level's own landmarks (the caves): giant mushrooms on the floor, big crystals standing or hanging from the rock above
+  for (const [i, m] of (level.marks ?? []).entries()) {
+    const hang = m.kind === 'crystal' && level.solids.some(r => r.y + r.h === m.y && m.x >= r.x && m.x <= r.x + r.w);
+    out.push({ kind: m.kind === 'mushroom' ? 'bigshroom' : 'geode', x: m.x, y: m.y, left: m.x, right: m.x, v: hash(i, seed + 95) % 6, mount: hang ? 'ceiling' : 'floor' });
+  }
+
   // a few pieces in front of the copters: at the level's left/right edges or bottom floor, far from all action
   let fronts = 0;
   for (const d of out) {
@@ -495,7 +516,7 @@ export function clearRuns(level: Level, f: { y: number; a: number; b: number }, 
 }
 
 /** The small animals of each biome (code-drawn, decorMotion.critterAt moves them); frogs and crabs only at a bank. */
-export const CRITTERS: Record<Level['biome'], DecorKind[]> = { plains: ['bird', 'frog', 'crab'], jungle: ['frog', 'lizard', 'beetle', 'crab'], desert: ['lizard', 'beetle', 'crab'], winter: ['hare', 'bird'], volcano: ['beetle', 'lizard', 'crab'] };
+export const CRITTERS: Record<Level['biome'], DecorKind[]> = { plains: ['bird', 'frog', 'crab'], jungle: ['frog', 'lizard', 'beetle', 'crab'], desert: ['lizard', 'beetle', 'crab'], winter: ['hare', 'bird'], volcano: ['beetle', 'lizard', 'crab'], caves: ['beetle'] };
 export const WATERY: ReadonlySet<DecorKind> = new Set(['frog', 'crab']);
 /** Shortest free floor stretch a small animal gets (px): never a step or a pillar top. */
 export const CRITTER_ROOM = 90;
@@ -532,13 +553,13 @@ export function runStretch(level: Level, ds: readonly Decor[]): { y: number; a: 
 /** What grows or lies on a pool's bed, per biome (hot springs: mineral crusts). */
 const BED: Record<Level['biome'], DecorKind[]> = {
   plains: ['kelp', 'weed', 'weed', 'bedrock', 'shell', 'kelp'], jungle: ['kelp', 'kelp', 'weed', 'shell', 'bedrock', 'kelp'], desert: ['kelp', 'weed', 'shell', 'kelp', 'bedrock'],
-  winter: ['weed', 'bedrock', 'bedrock', 'kelp', 'shell'], volcano: ['crust', 'crust', 'bedrock'],
+  winter: ['weed', 'bedrock', 'bedrock', 'kelp', 'shell'], volcano: ['crust', 'crust', 'bedrock'], caves: ['bedrock', 'weed', 'bedrock', 'shell'],
 };
 /** What floats, per biome; and where reeds stand at the banks. */
-const FLOAT: Record<Level['biome'], DecorKind[]> = { plains: ['lily'], jungle: ['lily', 'lily', 'driftwood'], desert: ['driftwood'], winter: ['floe'], volcano: ['scum'] };
+const FLOAT: Record<Level['biome'], DecorKind[]> = { plains: ['lily'], jungle: ['lily', 'lily', 'driftwood'], desert: ['driftwood'], winter: ['floe'], volcano: ['scum'], caves: [] }; // caves: still pools, nothing floats
 /** Half the widest floating group (px): the whole of it keeps clear of pads and rock. */
 const FLOAT_HALF = 30;
-const REEDS: Record<Level['biome'], boolean> = { plains: true, jungle: true, desert: true, winter: false, volcano: false };
+const REEDS: Record<Level['biome'], boolean> = { plains: true, jungle: true, desert: true, winter: false, volcano: false, caves: false };
 
 /**
  * The beds of the level's pools, seen through the water: each rock top under a surface, and where a pool runs to the

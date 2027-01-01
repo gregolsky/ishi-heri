@@ -117,6 +117,12 @@ export const TUNING = {
   rating: [0.4, 0.7] as const,
   ptero: { w: 150, h: 60, bobAmp: 24, bobRate: 2, knockback: s(90), stamina: 15, knockedOut: 6 },
   /**
+   * The caves' spiders (spider.ts): the box that shoves (w x h, hung from the thread's end: the body and the inner legs of
+   * the art's 117 px spread), `rest` s at the top and at the bottom of each slide, and `climb` px/s up its thread after a
+   * stone or the horn (and back down after, until it meets its round again). A touch shoves like the pterodactyl.
+   */
+  spider: { w: 64, h: 66, rest: 1.2, climb: 120 },
+  /**
    * Baskets (baskets.ts; user, 2026-12-27): 1 or 2 a level, dropped from a pterodactyl rider crossing the background left to right
    * at `carrierSpeed` px/s (a big, heavy animal), the basket shown `lead` s before the drop; the first `first` to `first + spread` s in, a second `gap` to `gap + spread` s
    * later where the level's length (`perFare` s a fare) leaves `second` s from the first, never on the last trip. The basket falls

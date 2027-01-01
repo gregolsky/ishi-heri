@@ -6,6 +6,7 @@ import { blockers, sweep } from './collide';
 import { boxAt, contains, overlaps, type Point, type Rect } from './geom';
 import type { Level } from './level';
 import { pteroBox } from './ptero';
+import { sendUp, spidersNow } from './spider';
 import type { Tuning } from './tuning';
 import { tuningOf } from './upgrades';
 import { copterById, inputOf, type System, type World } from './world';
@@ -73,6 +74,7 @@ export const stone: System = (w, inputs) => {
   if (inWater(s, waterNow(w.level, w.t))) { s.gone = S.sinkReturn; w.events.push({ type: 'stoneSunk' }); return; }
   const box = boxAt(s, S.w, S.h), bird = pteroBox(w);
   if (bird && w.ptero && overlaps(box, bird)) { w.ptero.out = T.ptero.knockedOut; w.events.push({ type: 'pteroKnockedOut' }); }
+  spidersNow(w).forEach((p, i) => { if (p.box && overlaps(box, p.box)) { sendUp(w, i, T.ptero.knockedOut); w.events.push({ type: 'pteroKnockedOut' }); } });
   const leaves = canopy(w.level, T);
   if (leaves && falling && !w.fruit && contains(leaves, s)) {
     w.fruit = { ...fruitAt(leaves), vy: 0, resting: false };

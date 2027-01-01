@@ -84,7 +84,7 @@ describe('the workshop afterwards', () => {
   it('a caught item is used up with the level: its place in the supplies is empty and it can be bought', () => {
     const p = after({ nuggets: 20, gear: { frame: 3, cake: 1 } }, ['feather', 'drum']);
     expect(p.gear).toEqual({ frame: 3 });
-    const s = stepShop(OPEN_SHOP, { item: 'feather' }, p); expect(describeShop(s.shop, p)).toContain('Price 5');
+    const s = stepShop(OPEN_SHOP, { item: 'feather' }, p); expect(describeShop(s.shop, p)).toContain('Price 6');
     expect(describeShop(stepShop(OPEN_SHOP, { button: 'next' }, p).shop, p)).toContain('Next level');
     expect(levelOf(stepShop(s.shop, 'ok', p).purse.gear, 'feather')).toBe(1);
   });

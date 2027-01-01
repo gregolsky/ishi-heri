@@ -136,6 +136,10 @@ N = [
    f('crea', 'hurt_02.ogg', 'High squeal.'), f('crea2', 'die_04.ogg', 'Longer squeal.'), f('crea', 'monster_05.ogg', 'Lower squawk.')]),
  ('Animals', 'dino-snore', 'Dinosaur snores', 'sleeping dinosaur near the camera', 2, 0, [
    fs(108522, 'One cartoon snore; much lower in the 16-bit version.', 4.2, 1.25, .6), fs(108519, 'In and out, faster.', .55, 1.5, .6), f('crea2', 'snore_02.ogg', 'Short, rattling.', 0, None, .7)]),
+ ('Animals', 'spider-crawl', 'Spider crawls', 'while a spider slides on its thread; faster when it flees', 1, 1, [
+   syn('skitter', 'Eight small dry legs ticking on stone, quick and light.'),
+   fs(406661, 'Real fingernails drumming on a table, three hands at once: woody, a galloping run.') | dict(hands=3),
+   fs(253638, 'Scuttling over a wooden floor with an echo: hollow and the creepiest.', 1, 6)]),
  ('Animals', 'dino-wind', 'Dinosaur breath / side wind', 'inside a wind area', 1, 1, [
    fs(135034, 'Steady wind, made as a 6 s loop.'), fs(115759, 'Very short; change its speed to get gusts. CC-BY.'), syn('wind', 'Wind that swells and fades.')]),
  ('Weather', 'water-rise', 'Rising water rumble', 'warning, 3 s before a rise and while it lasts', 1, 1, [
@@ -198,6 +202,15 @@ def drown():
     return mix(1.0, *((at, b(h)*g) for at, h, g in [(0,620,1),(.12,540,.9),(.21,600,.7),(.36,430,.9),(.5,380,.7),(.7,300,.6),(.86,250,.4)]))
 def rustle():
     r = np.random.default_rng(5); return mix(.8, *((x*.6, noise(int(.05*SR), 1800, 8000, int(1e4*x)) * np.exp(-t(.05)*70) * r.uniform(.3, 1) * math.sin(math.pi*(.1+.85*x))) for x in r.random(60)))
+def skitter():
+    """Eight legs, each with its own tick, stepping in a ripple that never quite repeats."""
+    d, r = 3.2, np.random.default_rng(12); out = np.zeros(int(d*SR)); a = t(.02)
+    for step in range(10):
+        for leg in range(8):
+            if r.random() < .12: continue  # a leg misses the rock now and then
+            h = 2100 + 230*(leg*3 % 8); tick = noise(len(a), 2200, 7000, 100 + leg)*np.exp(-a*700) + .5*np.sin(2*np.pi*h*a)*np.exp(-a*420)
+            i = int(((step + leg/8*.8)*.32 + r.uniform(-.012, .012))*SR); np.add.at(out, np.arange(i, i + len(a)) % len(out), tick*r.uniform(.35, 1))
+    return out
 def wind(): return noise(6*SR, 180, 700, 21) * (1 + slow(6, (1,.5,0), (3,.2,1)))
 def rumble():
     r = np.random.default_rng(8); base = noise(5*SR, 45, 220, 8) * (1 + slow(5, (2,.2,0), (7,.15,1)))
@@ -210,7 +223,7 @@ def clear():
     tune = [(0,62),(.16,64),(.32,66),(.48,69),(.8,66),(.96,69),(1.12,74)]
     return mix(2.6, *((a, marimba(m+12, 1.2)) for a, m in tune), *((a, .5*marimba(m, 1.2)) for a, m in tune), (1.12, .6*marimba(78, 1.4)), (1.12, .6*marimba(81, 1.4)),
                *((a, drum(h, .4, .9)) for a, h in [(0,90),(.32,90),(.48,130),(.8,90),(.96,130),(1.12,75),(1.28,110),(1.36,110),(1.44,75)]))
-SYNTH = dict(rotor=rotor, crank=crank, drown=drown, rustle=rustle, wind=wind, rumble=rumble, sand=sand, blizzard=blizzard, clear=clear,
+SYNTH = dict(rotor=rotor, crank=crank, drown=drown, rustle=rustle, skitter=skitter, wind=wind, rumble=rumble, sand=sand, blizzard=blizzard, clear=clear,
   perfect=lambda: mix(.9, *((i*.07, marimba(m, .6)) for i, m in enumerate([74, 78, 81, 86]))), boarded=lambda: mix(.5, (0, marimba(69, .4)), (.1, marimba(74, .4))),
   nugget=lambda: mix(.5, (0, .8*bell(86, .1)), (.07, bell(91, .42))), tick=lambda: knock(1100, .06), buy=lambda: mix(.6, (0, knock(300)), (.11, bell(88, .1)), (.18, bell(93, .4))),
   denied=lambda: mix(.4, (0, drum(130, .18)), (.13, drum(98, .27))), move=lambda: marimba(81, .16), confirm=lambda: mix(.45, (0, marimba(81, .3)), (.08, marimba(86, .37))))
@@ -265,7 +278,9 @@ def source(i, o, meta, orig, dl=None):
 
 def render(x, o, loop):
     """Both versions: clean at SR, 16-bit at LO."""
-    if loop: x = x if 'synth' in o else make_loop(trim(x))
+    if loop:
+        x = x if 'synth' in o else make_loop(trim(x))
+        x = sum(np.roll(x, int(len(x)*.37*k)) for k in range(o.get('hands', 1)))
     else: x = fade(trim(x))
     return normalise(x, SR, loop), normalise(crunch(x, o['pitch'], loop), LO, loop)
 

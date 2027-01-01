@@ -110,12 +110,12 @@ describe('the workshop', () => {
     expect(line('frame', { frame: 3, pouch: 1 }, true).text).toBe('3 more steps: the copter flies faster'); // still 3 without it
     expect(line('turbo', { frame: 3, rudder: 2, pouch: 1, turbo: 1 })).toEqual({ text: 'Complete: the copter flies faster', tone: 'gain' });
     expect(line('turbo', { frame: 3, rudder: 2, pouch: 1, turbo: 1 }, true).text).toBe('Selling loses: the copter flies faster');
-    expect(stepShop(on('rudder'), 'ok', { nuggets: 24, gear: { frame: 2 } }).shop.note).toBe('Bonus: stamina refills faster!');
+    expect(stepShop(on('rudder'), 'ok', { nuggets: 28, gear: { frame: 2 } }).shop.note).toBe('Bonus: stamina refills faster!');
   });
   it('a screen reader hears the item, its price, the shelf, the bonus and the purse, and the two buttons', () => {
     const text = describeShop(OPEN_SHOP, RICH), u = chosen(OPEN_SHOP);
     for (const part of [u.name, u.line, String(u.prices[0]), '1000 nuggets', 'Good host, 0 of 9 steps', '3 more steps: perfect rides tip more']) expect(text).toContain(part);
-    expect(describeShop(stepShop(on('frame'), 'sell', { nuggets: 0, gear: { frame: 3 } }).shop, { nuggets: 0, gear: { frame: 3 } })).toBe('Sell Light frame for 76? Selling loses: stamina refills faster. X again to sell.');
+    expect(describeShop(stepShop(on('frame'), 'sell', { nuggets: 0, gear: { frame: 3 } }).shop, { nuggets: 0, gear: { frame: 3 } })).toBe('Sell Light frame for 88? Selling loses: stamina refills faster. X again to sell.');
     expect(describeShop({ ...OPEN_SHOP, focus: 'supplies' }, { nuggets: 3, gear: { cake: 1 } })).toBe('Supplies, used once. Packed: Honey cake. 3 nuggets. Enter to open them.');
     expect(describeShop({ ...OPEN_SHOP, focus: 'next' }, RICH)).toContain('Next level.');
   });

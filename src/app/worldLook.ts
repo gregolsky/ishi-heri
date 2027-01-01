@@ -126,4 +126,12 @@ export function hangingFruit(points: Point[], spawn: Point, fallen: number): Poi
  * canopy and land at the tree's foot, where a fruit behind the stone would vanish. Passengers hopping in or out go
  * over the tub rim, so in front of the copters.
  */
-export const ACTOR_LAYERS = ['back', 'passengers', 'stone', 'fruit', 'copters', 'hops', 'ptero'] as const;
+export const ACTOR_LAYERS = ['back', 'passengers', 'stone', 'fruit', 'copters', 'hops', 'spiders', 'ptero'] as const;
+
+export type SpiderClip = 'rest' | 'down' | 'up' | 'startled' | 'dizzy';
+/**
+ * A spider's clip: startled for `startle` s after it touched a copter (`since`: s since then), dizzy while it is sent up,
+ * up while it climbs, down while it slides down, else resting (still, with a blink and a twitch).
+ */
+export const spiderClip = (p: { dir: number; up: boolean }, since: number, startle: number): SpiderClip =>
+  p.up ? 'dizzy' : since >= 0 && since < startle ? 'startled' : p.dir < 0 ? 'up' : p.dir > 0 ? 'down' : 'rest';

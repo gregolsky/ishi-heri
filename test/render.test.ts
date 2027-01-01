@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { newWorld } from '../src/core/world';
 import { testLevel } from '../src/core/level';
+import { spidersNow } from '../src/core/spider';
+import { LEVELS } from '../src/level/levels';
+import main from '../src/main.ts?raw';
 import { T } from './helpers';
 
 Object.assign(globalThis, { Image: class { src = ''; } });
@@ -37,5 +40,18 @@ describe('bubbles and the HUD', () => {
     const draw = (hud: object[]) => { (r as unknown as { drawBubbles(...a: unknown[]): void }).drawBubbles({}, w, { x: 700, y: 400, w: 960, h: 540 }, hud); return seen.pop()!; };
     expect(draw([])).toMatchObject({ x: 704, y: 404 }); // pinned to the corner nearest to them
     expect(draw([{ x: 0, y: 0, w: 300, h: 30 }]).y).toBeGreaterThanOrEqual(430);
+  });
+});
+
+describe('the caves', () => {
+  it('a spider touched before the level started again is calm in the new one', () => {
+    const r = new SpriteRenderer({ m: MANIFEST, sheets: MANIFEST.sheets.map(() => ({})) } as never), level = LEVELS.find(l => l.spiders?.length)!, startled = (r as unknown as { startled: Map<number, number> }).startled;
+    const w = newWorld(level, ['hero-b'], T), p = spidersNow(w)[0]!; Object.assign(w.copters[0]!, { x: p.x, y: p.y });
+    r.update(w, [{ type: 'pteroHit', copter: 0, dir: 1 } as never], 1 / 60); expect(startled.size).toBe(1);
+    r.update(newWorld(level, ['hero-b'], T), [], 1 / 60); expect(startled.size).toBe(0);
+  });
+  // main.ts needs a whole page to run, so this reads its text: the frame's order
+  it('the dark comes over the world, the water and the weather, then the glowing eyes, then the clouds', () => {
+    expect(main).toMatch(/\n +terrain\.drawAbove\(wg, mapFile, shown\);\n +drawWeatherFront\(wg, w, shown\);\n +if \(dark\) \{ terrain\.cave\.drawDark\(wg, w, shown\); sprites\?\.drawSpiderEyes\(wg, w, shown\); sprites\?\.drawThoughts\(w, shown, display, g\); \}\n/);
   });
 });

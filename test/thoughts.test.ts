@@ -168,6 +168,18 @@ describe('cloud placement', () => {
     r.update(v, [{ type: 'hardLanding', copter: 0 }], 1 / 60);
     return { cloud: draw(r, v).find(s => s.key >= 1e6)!, c, r, v };
   };
+  it('the clouds can be left for later (the caves draw their dark in between), then come over everything', () => {
+    const { r, v } = setup(), spy = vi.spyOn(r as unknown as { drawBubbles(): void }, 'drawBubbles').mockImplementation(() => {}), view = { x: 0, y: 0, w: 960, h: 540 };
+    const parts = r as unknown as Record<'decor' | 'ghosts', { draw(): void }> & Record<'drawBack' | 'drawSigns' | 'drawPassengers' | 'drawStone' | 'drawCopter', () => void>;
+    for (const k of ['drawBack', 'drawSigns', 'drawPassengers', 'drawStone', 'drawCopter'] as const) vi.spyOn(parts, k).mockImplementation(() => {});
+    for (const k of ['decor', 'ghosts'] as const) vi.spyOn(parts[k], 'draw').mockImplementation(() => {});
+    r.draw(ctx() as never, v, view, [], ctx() as never, true);
+    expect(spy).not.toHaveBeenCalled();
+    r.drawThoughts(v, view, [], ctx() as never);
+    expect(spy).toHaveBeenCalledTimes(1);
+    r.draw(ctx() as never, v, view, [], ctx() as never);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
   it('the pilot\'s cloud keeps clear of the cabin, mast and rotor, and flips with the copter', () => {
     const right = face(200), left = face(-200), cop = MANIFEST as never as { sprites: Record<string, Sprite>; copter: string };
     for (const { cloud, c } of [right, left]) {

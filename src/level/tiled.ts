@@ -1,6 +1,6 @@
 import type { Point, Rect } from '../core/geom';
 import { WEATHER_KINDS, type WeatherKind, type WeatherSpec } from '../core/weather';
-import { BIOMES, type Biome, type Cave, type Course, type Fare, type Level, type PteroPath, type Weight, type Wind } from '../core/level';
+import { BIOMES, type Biome, type Cave, type Course, type Fare, type Level, type Mark, type PteroPath, type Spider, type Torch, type Weight, type Wind } from '../core/level';
 
 /** The parts of a Tiled JSON map (.tmj) we read. Tiled writes more; the rest is ignored. */
 interface TiledProperty { name: string; type?: string; value: string | number | boolean }
@@ -31,6 +31,14 @@ export function levelFromTiled(map: TiledMap, file: string): Level {
     const o = layer('things').find(t => t.name === name);
     return o ? { x: o.x, y: o.y } : null;
   };
+
+  // the caves' pictures (only the look, never the rules): torches (bool "lit") and the big landmarks, points in things
+  const torches: Torch[] = layer('things').filter(o => o.name === 'torch').map(o => ({ x: Math.round(o.x), y: Math.round(o.y), lit: prop(o.properties, 'lit') === true }));
+  const marks: Mark[] = layer('things').filter(o => o.name === 'crystal' || o.name === 'mushroom').map(o => ({ kind: o.name as Mark['kind'], x: Math.round(o.x), y: Math.round(o.y) }));
+
+  // spiders: a point in things where the thread meets the rock, with the slide's ends (`high`, `low`: the thread's end), `speed` and `phase`
+  const spiders: Spider[] = layer('things').filter(o => o.name === 'spider')
+    .map(o => ({ x: o.x, top: o.y, high: num(o, 'high'), low: num(o, 'low'), speed: num(o, 'speed'), phase: num(o, 'phase', 0) }));
 
   const caves: Cave[] = layer('caves').map(o => {
     const n = Number(o.name);
@@ -92,5 +100,8 @@ export function levelFromTiled(map: TiledMap, file: string): Level {
     beats,
     ...(race ? { race } : {}),
     ...(scenes.length ? { scenes } : {}),
+    ...(spiders.length ? { spiders } : {}),
+    ...(torches.length ? { torches } : {}),
+    ...(marks.length ? { marks } : {}),
   };
 }

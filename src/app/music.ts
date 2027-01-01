@@ -6,7 +6,9 @@ import { TRACKS, type Track } from './musicData';
 /** Played by the B track of their biome: the stormy, the closed in, the last. */
 const B: readonly string[] = ['Stalactites', 'Thunderhead', 'The Chimney', 'Vine Tunnels', 'Monsoon', 'Cistern', 'Stormy Ridge', 'Haboob', 'Meltwater Shaft', 'Ice Cavern', 'Whiteout', 'Sealed Grotto', 'Ashfall', 'Caldera',
   'Sun Gully' /* a race: the desert's B is its fast one */];
-export const trackOf = (l: Pick<Level, 'name' | 'biome'>) => `${BIOMES.indexOf(l.biome) + 1}${B.includes(l.name) ? 'b' : 'a'}` as Track;
+/** For a biome whose tracks are not shipped yet (the caves'): the Ice Cavern's. */
+const BORROWED: Track = '4b';
+export const trackOf = (l: Pick<Level, 'name' | 'biome'>): Track => { const own = `${BIOMES.indexOf(l.biome) + 1}${B.includes(l.name) ? 'b' : 'a'}`; return own in TRACKS ? own as Track : BORROWED; };
 /** The first level's too, so it plays on into it. */
 export const TITLE_TRACK: Track = '1a';
 
@@ -38,7 +40,7 @@ export class Music {
 
   volume(v: number) { this.on?.volume.gain.setTargetAtTime(v, this.on.ctx.currentTime, 0.03); }
 
-  /** What should be playing now; call it every frame. The same track goes on where it is. */
+  /** What should be playing now; call it every frame. The same track goes on where it is. One that does not come leaves the old one on, or with none on, the title's. */
   want(track: Track, mood: Mood = 'play') {
     const { on } = this;
     if (!on) return;
@@ -49,22 +51,26 @@ export class Music {
     if (track === this.track) return;
     this.track = track;
     if (this.playing?.track === track) return; // changed its mind while another one loaded
-    void this.load(on.ctx, track).then(buffer => { if (this.track === track) this.cross(on, track, buffer); });
+    const fetch = (t: Track): Promise<unknown> => this.load(on.ctx, t, track).then(buffer => {
+      if (this.track !== track) return;
+      if (buffer) this.cross(on, t, buffer); else if (!this.playing && t !== TITLE_TRACK) return fetch(TITLE_TRACK);
+    });
+    void fetch(track);
   }
 
-  private async load(ctx: AudioContext, track: Track): Promise<AudioBuffer | null> {
+  /** `file`'s sound, unless something else than `track` is wanted by then. */
+  private async load(ctx: AudioContext, file: Track, track: Track): Promise<AudioBuffer | null> {
     try {
-      const r = await this.fetch(`${import.meta.env.BASE_URL}music/${track}.mp3`);
+      const r = await this.fetch(`${import.meta.env.BASE_URL}music/${file}.mp3`);
       return r.ok && this.track === track ? await ctx.decodeAudioData(await r.arrayBuffer()) : null;
     } catch { return null; }
   }
 
-  /** Fades the old track out and the new one, if there is one, in. */
-  private cross(on: NonNullable<Music['on']>, track: Track, buffer: AudioBuffer | null) {
+  /** Fades the old track out and the new one in. */
+  private cross(on: NonNullable<Music['on']>, track: Track, buffer: AudioBuffer) {
     const old = this.playing, now = on.ctx.currentTime;
     this.playing = null;
     if (old) { old.gain.gain.setTargetAtTime(0, now, CROSS); old.source.stop(now + GONE); old.source.onended = () => old.gain.disconnect(); }
-    if (!buffer) return;
     const source = on.ctx.createBufferSource(), gain = on.ctx.createGain();
     Object.assign(source, { buffer, loop: true, loopStart: TRACKS[track].start, loopEnd: TRACKS[track].end });
     gain.gain.value = 0; gain.gain.setTargetAtTime(1, now, old ? CROSS : 0.1);

@@ -1,5 +1,6 @@
 import { isAlive, type Copter } from './copter';
 import { pteroBox } from './ptero';
+import { spidersNow } from './spider';
 import type { Tuning } from './tuning';
 import { tuningOf } from './upgrades';
 import type { World } from './world';
@@ -8,7 +9,7 @@ import type { World } from './world';
 const WANTED: Record<NonNullable<Tuning['active']>['id'], (w: World) => boolean> = {
   turbo: () => true,
   whistle: w => w.passengers.some(p => p.state === 'waiting'),
-  horn: w => !!pteroBox(w),
+  horn: w => !!pteroBox(w) || spidersNow(w).some(p => p.box),
 };
 
 /**

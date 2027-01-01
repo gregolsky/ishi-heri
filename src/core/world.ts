@@ -2,6 +2,7 @@ import { buzz, pranked, type BasketWorld } from './baskets';
 import { IDLE, isAlive, newCopter, stepCopter, type Copter, type Home, type PilotInput } from './copter';
 import type { Events } from './events';
 import type { Point } from './geom';
+import type { SpiderState } from './spider';
 import type { Level, Weight } from './level';
 import { pressGear } from './gearKey';
 import { newStats, type Stats } from './stats';
@@ -88,6 +89,10 @@ export interface World {
   fellAt?: number;
   /** Two racers on one computer: seconds added to a copter's time for being brought back behind the leader (race.ts bringBack). */
   late?: Record<number, number>;
+  /** Each spider's knock-out (spider.ts), in the level's order: missing where the level has none. */
+  spiders?: SpiderState[];
+  /** The torches burning (their places in the level's list), as this computer's picture has them (caveLight.ts): no rule reads it. Missing where the level has none. */
+  lit?: number[];
   /** Falling baskets (baskets.ts): missing where there are none (races, tests, an older guest online). */
   baskets?: BasketWorld;
 }
@@ -117,6 +122,7 @@ export function newWorld(level: Level, pilots: string[], T: Tuning, gears: reado
     stone: level.stone && { x: level.stone.x, y: level.stone.y - T.stone.h / 2, vx: 0, vy: 0, heldBy: null, resting: true, gone: 0, home: level.stone },
     fruit: null,
     ptero: level.ptero && { out: 0 },
+    ...(level.spiders?.length ? { spiders: level.spiders.map(() => ({ since: 0, time: 0, from: 0 })) } : {}),
     done: false, failing: 0, stats: newStats(), events: [],
   };
 }

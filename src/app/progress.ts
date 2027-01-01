@@ -8,16 +8,27 @@ import { Saved, savedObject, type Box } from './saved';
  * level was played two at one computer, by `pair` (pilot 1's, pilot 2's), kept also while playing alone.
  */
 
-export const PROGRESS_KEY = 'ugh2.progress';
+/** The old key numbers the levels from before the caves. It is only read, and only while the new one is missing or broken: an old build in an open tab may still write it. */
+export const PROGRESS_KEY = 'ugh2.progress.2';
+const OLD_KEY = 'ugh2.progress';
 const LAST = LEVELS.length - 1;
 type Pair = readonly [string, string];
 interface Places { reached: number; last?: number; pilot?: string; two?: true; pair?: Pair }
 const pilot = (v: unknown) => typeof v === 'string' && PILOTS.includes(v);
 const isPair = (v: unknown): v is Pair => Array.isArray(v) && v.length === 2 && pilot(v[0]) && pilot(v[1]) && v[0] !== v[1];
-const level = (n: unknown, least: number) => Number.isInteger(n) && (n as number) >= least ? Math.min(n as number, LAST) : undefined;
 
-function parse(text: string | null): Places {
-  const v = savedObject(text), last = level(v?.last, 0), pair = isPair(v?.pair) ? [v.pair[0], v.pair[1]] as const : undefined;
+/** Seven cave levels came in at this index (2026-12-31): the levels after it moved up by seven. */
+const CAVES_AT = 28, CAVES = 7;
+/**
+ * The index now of the level an old save calls `n`. Who had only just cleared the winter gets the caves next, so 28 stays 28
+ * there. The caves' first builds marked their saves `caves`: those are numbered as now.
+ */
+const levelNow = (old: Record<string, unknown>, n: number) => old.caves === true || n < CAVES_AT || (n === CAVES_AT && old.reached === CAVES_AT) ? n : n + CAVES;
+
+function parse(text: string | null, old: () => string | null): Places {
+  const now = savedObject(text), v = now ?? savedObject(old());
+  const level = (n: unknown, least: number) => Number.isInteger(n) && (n as number) >= least ? Math.min(now ? n as number : levelNow(v!, n as number), LAST) : undefined;
+  const last = level(v?.last, 0), pair = isPair(v?.pair) ? [v.pair[0], v.pair[1]] as const : undefined;
   return {
     reached: level(v?.reached, 1) ?? 0, ...(last === undefined ? {} : { last }), ...(pilot(v?.pilot) ? { pilot: v!.pilot as string } : {}),
     ...(pair ? { pair } : {}), ...(pair && v?.two === true ? { two: true as const } : {}),
@@ -26,7 +37,10 @@ function parse(text: string | null): Places {
 
 export class Progress {
   private saved: Saved<Places>;
-  constructor(storage?: () => Box) { this.saved = new Saved(PROGRESS_KEY, parse, storage); }
+  constructor(storage: () => Box = () => localStorage) {
+    const old = () => { try { return storage().getItem(OLD_KEY); } catch { return null; } }; // no storage
+    this.saved = new Saved(PROGRESS_KEY, text => parse(text, old), storage);
+  }
   get reached() { return this.saved.get().reached; }
   /** The level to continue at, or null with nothing saved: the last one played, or in an older save the furthest. */
   get last(): number | null { const p = this.saved.get(); return p.last ?? (p.reached > 0 ? p.reached : null); }

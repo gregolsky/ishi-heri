@@ -2,6 +2,7 @@ import { blockers, hitAny } from '../core/collide';
 import { boxAt, grow, overlaps, type Point, type Rect } from '../core/geom';
 import { padCentre, type Level } from '../core/level';
 import { canopy, fruitAt } from '../core/stone';
+import { spiderBox, spiderRound } from '../core/spider';
 import { fall, poolOf } from '../core/overboard';
 import { doorAt } from '../core/passengers';
 import type { Tuning } from '../core/tuning';
@@ -11,6 +12,8 @@ import type { Passenger, World } from '../core/world';
 
 /** Rules every level follows, from the copter's size and the level-design method. */
 export const RULES = {
+  /** In the dark caves, the farthest a torch may stand from a landing strip it lights (px: a lit torch's pool, sight 240, then lights 80 px of the strip or more). */
+  torchToStrip: 160,
   /** Room to spare on a pad besides the whole copter and the waiting passenger's spot. */
   padMargin: 80,
   /** Free air a copter needs around it to fly a passage, each side. */
@@ -32,6 +35,11 @@ export const RULES = {
   rescueSetup: 1,
   /** Air between the pterodactyl (at the top or bottom of its bob) and a copter parked anywhere on a pad. */
   pteroClear: 30,
+  /** Spiders: the most on a level; a copter flying `spiderCross` px/s needs a clear moment at every height it can cross a
+   * thread at; a spider is seen (its eyes, at the screen's edge) at least `spiderWarn` s before it can reach a copter. */
+  maxSpiders: 8,
+  spiderCross: 150,
+  spiderWarn: 1,
   /** A race course: somewhere in every screen, a free column this tall (two copters with flying room) for passing. */
   passRun: 260,
   /** Race legs: the clearance a copter's box needs on the way from gate to gate. */
@@ -239,6 +247,43 @@ export function pteroProblems(level: Level, T: Tuning): string[] {
   return out;
 }
 
+/**
+ * Spiders (the caves): each hangs from rock and slides clear of rock; at the bottom of its slide it stays the pterodactyl's
+ * margin from a copter parked on any pad (and so from anyone waiting there); at every height a copter can cross its thread it leaves a
+ * gap or a moment long enough to pass (copter and spider side by side, a flying margin each side, at `spiderCross` px/s:
+ * rotor and a rider are inside the copter's box); and it slides slowly enough to be seen `spiderWarn` s before it reaches.
+ */
+export function spiderProblems(level: Level, T: Tuning): string[] {
+  const all = level.spiders ?? [], out: string[] = [], C = T.copter, S = T.spider, R = RULES, rocks = blockers(level);
+  if (all.length > R.maxSpiders) out.push(`${all.length} spiders, the most is ${R.maxSpiders}`);
+  all.forEach((s, i) => {
+    const name = `spider ${i + 1} at ${s.x},${s.top}`, reach = { x: s.x - S.w / 2, y: s.top, w: S.w, h: s.low + S.h - s.top };
+    if (!level.solids.some(r => r.y + r.h === s.top && r.x <= s.x && r.x + r.w >= s.x)) out.push(`${name}: hangs from no rock (its point must sit on a rock's underside)`);
+    if (!(s.high >= s.top && s.low > s.high && s.speed > 0)) { out.push(`${name}: needs top <= high < low and a speed`); return; }
+    if (hitAny({ ...reach, y: s.top + 1, h: reach.h - 1 }, rocks)) out.push(`${name}: its slide runs into rock`);
+    const gap = (a: Rect, b: Rect) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), Math.max(0, a.y - b.y - b.h, b.y - a.y - a.h));
+    for (const c of level.caves) { // a copter parked anywhere on the pad, as for the pterodactyl: whoever waits there stands inside it
+      const parked = { x: c.x - C.w / 2, y: c.floor - C.h, w: c.w + C.w, h: C.h };
+      if (gap(reach, parked) < R.pteroClear) out.push(`${name}: comes within ${Math.round(gap(reach, parked))} px of a copter parked on pad ${c.n} or the one waiting there (keep ${R.pteroClear})`);
+    }
+    // every height a copter's box fits across the thread: the longest clear moment over one round
+    const cross = (S.w + C.w + 2 * R.flyMargin) / R.spiderCross, round = 2 * (S.rest + (s.low - s.high) / s.speed), step = T.dt * 6;
+    for (let cy = s.top + C.h / 2; cy + C.h / 2 <= level.height; cy += 10) {
+      const band = { x: reach.x - C.w, y: cy - C.h / 2 - R.flyMargin, w: S.w + 2 * C.w, h: C.h + 2 * R.flyMargin };
+      if (hitAny(boxAt({ x: s.x, y: cy }, C.w, C.h), rocks)) continue;
+      let best = 0, run = 0;
+      for (let t = 0; t < 2 * round; t += step) { // twice round: a clear moment across the round's end counts whole
+        run = overlaps(band, spiderBox(s.x, spiderRound(s, t, T).y, T)) ? 0 : run + step;
+        best = Math.max(best, run);
+      }
+      if (best < cross) { out.push(`${name}: no moment to pass at height ${cy} (clear ${best.toFixed(1)} s, a copter needs ${cross.toFixed(1)})`); break; }
+    }
+    const peak = Math.PI / 2 * s.speed, seen = T.screen.h / 2 - C.h / 2;
+    if (peak * R.spiderWarn > seen) out.push(`${name}: slides at up to ${Math.round(peak)} px/s, too fast to see coming (at most ${Math.round(seen / R.spiderWarn)})`);
+  });
+  return out;
+}
+
 /** Problems with a race course (docs/RACE.md); empty for a level that is not one. */
 export function courseProblems(level: Level, T: Tuning): string[] {
   const race = level.race;
@@ -363,6 +408,30 @@ export function treeProblems(level: Level, T: Tuning): string[] {
   return out;
 }
 
+/**
+ * The caves' pictures stand on the rock: torches, crystals and giant mushrooms on a rock's top or side, a crystal may hang
+ * from its underside; none inside rock, none on a landing strip (people walk there). In the caves every strip has a torch
+ * near enough to light it once lit, so each landing place can be found and seen.
+ */
+export function pictureProblems(level: Pick<Level, 'solids' | 'caves' | 'torches' | 'marks' | 'biome'>): string[] {
+  const out: string[] = [], within = (v: number, a: number, b: number) => v >= a && v <= b;
+  const things = [...(level.torches ?? []).map(t => ({ kind: 'torch', x: t.x, y: t.y })), ...(level.marks ?? [])];
+  for (const p of things) {
+    const at = `${p.kind} at ${p.x},${p.y}`;
+    if (level.solids.some(r => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h)) { out.push(`${at} is inside rock`); continue; }
+    const top = level.solids.some(r => p.y === r.y && within(p.x, r.x, r.x + r.w)), side = level.solids.some(r => (p.x === r.x || p.x === r.x + r.w) && within(p.y, r.y, r.y + r.h));
+    const under = p.kind === 'crystal' && level.solids.some(r => p.y === r.y + r.h && within(p.x, r.x, r.x + r.w));
+    if (!top && !side && !under) out.push(`${at} stands on no rock (a top or a side${p.kind === 'crystal' ? ', or an underside to hang under' : ''})`);
+    const pad = level.caves.find(c => p.y === c.floor && within(p.x, c.x, c.x + c.w));
+    if (pad) out.push(`${at} is on landing strip ${pad.n}`);
+  }
+  if (level.biome === 'caves') for (const c of level.caves) {
+    const near = (level.torches ?? []).some(t => Math.hypot(Math.max(c.x - t.x, 0, t.x - c.x - c.w), t.y - c.floor) <= RULES.torchToStrip);
+    if (!near) out.push(`landing strip ${c.n} has no torch within ${RULES.torchToStrip} px to light it`);
+  }
+  return out;
+}
+
 /** Problems with a level; empty means it passes. Each message names the thing to fix. */
 export function validateLevel(level: Level, T: Tuning): string[] {
   const out: string[] = [], { solids } = level, S = T.screen, C = T.copter;
@@ -395,7 +464,9 @@ export function validateLevel(level: Level, T: Tuning): string[] {
   out.push(...risingWater(level, T));
   out.push(...weatherProblems(level, T));
   out.push(...pteroProblems(level, T));
+  out.push(...spiderProblems(level, T));
   out.push(...treeProblems(level, T));
+  out.push(...pictureProblems(level));
   for (const cave of level.caves) for (const dir of [1, -1] as const) {
     const land = knockedLanding(level, T, cave, dir);
     if (!land.water) continue;

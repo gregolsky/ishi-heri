@@ -100,7 +100,7 @@ export class BasketLayer {
     at.x += u < 0 && fl.u0 < 0 ? fl.swoop * u / fl.u0 : 0;
     if (at.x - f.ax > view.x + view.w) { if (!b) this.flight = null; return; } // gone off the right
     enterView(g, view);
-    this.draw1(g, f, at.x, at.y);
+    if (w.level.biome !== 'caves') this.draw1(g, f, at.x, at.y); // no flyer under a cave's roof: the basket just drops from the dark
     // the carrier's frames hold the basket until it has let go; then it falls hazed, still behind
     const bp = b && basketPose(A, b, w.t, B.open, B.lie);
     if (b && bp && b.state === 'falling' && bp.back && u >= lengthOf(A.anims['rider-letgo'])) this.play(g, bp.anim, bp.t, b.x, b.y);

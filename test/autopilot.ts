@@ -12,6 +12,7 @@ import { apart, pairSystems } from '../src/core/pair';
 import { isFailed } from '../src/core/goal';
 import { inWater, waterNow } from '../src/core/water';
 import { gateAt } from '../src/core/race';
+import { spiderAt } from '../src/core/spider';
 import { windNow } from '../src/core/weather';
 
 /**
@@ -192,6 +193,38 @@ function needed(w: World, c: Copter, cave: Cave): number {
 }
 
 /** One tick of input that takes copter `c` to the pad of `cave` and parks it there. */
+/**
+ * The spiders, as a careful pilot takes them (`to`: where it flies next, `last`: its pad): about to fly under or past one whose body will be at the copter's height while
+ * it crosses, it waits outside its reach (0: hold still); caught inside its reach with it coming down onto the copter, it
+ * slips out sideways (towards where it is going). Undefined: no spider in the way.
+ */
+function spiderDodge(w: World, c: Copter, to: Point, last: boolean): number | undefined {
+  const T = w.T, half = T.spider.w / 2 + T.copter.w / 2 + 16, pad = T.copter.h / 2 + 24;
+  for (const [i, s] of (w.level.spiders ?? []).entries()) {
+    const st = w.spiders?.[i] ?? { since: 0, time: 0, from: 0 }, dx = s.x - c.x;
+    /** Does its body come into the heights y0..y1 (copter centre) within `span` s? */
+    const soon = (span: number, y0: number, y1: number) => [...Array(Math.ceil(span / 0.2) + 1)].some((_, k) => {
+      const p = spiderAt(s, st, w.t + k * 0.2, T);
+      return !p.up && p.y + T.spider.h > y0 - pad && p.y < y1 + pad;
+    });
+    if (Math.abs(dx) <= half) {
+      if (soon(1.2, c.y, c.y)) return (dx > 0 ? -1 : 1) * CRUISE.x; // out the nearer side
+      // right under it as it climbs: hold, do not chase it up (Glow Cave, fast copter: it caught it from below, shoved into rock)
+      const p = spiderAt(s, st, w.t, T);
+      if (p.y < c.y && p.y + T.spider.h > c.y - T.copter.h / 2 - 60) return 0;
+      continue;
+    }
+    const towards = Math.sign(to.x - c.x) === Math.sign(dx) || (Math.abs(c.vx) > 30 && Math.sign(c.vx) === Math.sign(dx));
+    if (Math.abs(dx) > half + 60 + Math.abs(c.vx) || !towards || (last && Math.abs(to.x - c.x) < Math.abs(dx) - half)) continue;
+    // the heights it goes through while it crosses: towards its pad's, as far as it climbs or sinks in that time
+    const span = (Math.abs(dx) + half) / 150 + 0.4, dy = to.y - c.y, reach = dy < 0 ? Math.max(dy, -CRUISE.up * span) : Math.min(dy, CRUISE.down * span);
+    if (!soon(span, Math.min(c.y, c.y + reach), Math.max(c.y, c.y + reach))) continue;
+    // not past it on the way down (or up), but clear at this height: under or over it level, then on (it hovered 40 s)
+    return soon(span + 1.2, c.y, c.y) ? 0 : Math.sign(dx) * 150;
+  }
+  return undefined;
+}
+
 /** `shun`: keep out of the pterodactyl's way where the level has room for it. */
 export function autopilot(w: World, c: Copter, cave: Cave, shun = false): PilotInput {
   // on a pad (a fare's stop) it rests only for what the next leg takes; an emergency rest elsewhere fills up to restTo
@@ -222,6 +255,8 @@ export function autopilot(w: World, c: Copter, cave: Cave, shun = false): PilotI
   const pad = padCentre(cave, T.copter.h), hover = { x: pad.x, y: pad.y - LAND.hover };
   const goal = { x: pad.x, y: pad.y - RULES.flyMargin - 1 }, wp = (shun ? nextWaypoint(w.level, T, c, goal, w.t, true) : undefined) ?? nextWaypoint(w.level, T, c, goal, w.t);
   if (!wp) return fly(w, c, 0, LAND.sink, true);
+  const dodge = spiderDodge(w, c, wp.final ? pad : wp.at, !!wp.final);
+  if (dodge !== undefined) return fly(w, c, dodge, 0);
   if (!wp.final) {
     const dx = wp.at.x - c.x, dy = wp.at.y - c.y;
     // pressed against a wall on the way (a stepped ledge's underside): straight up or down to the waypoint's height first;

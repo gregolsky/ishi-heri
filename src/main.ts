@@ -206,7 +206,7 @@ function play(session: Session) {
   });
   const keys = new KeyboardInput(), loop = new FixedStep(T.dt), terrain = new TerrainLayer($('back'));
   // Read-only hook for tools/coop-e2e.mjs.
-  if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __ugh: { world: () => session.world, ownId: () => session.ownId, intro: () => session.intro, view: () => view } });
+  if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __ugh: { world: () => session.world, ownId: () => session.ownId, intro: () => session.intro, view: () => view, light: () => terrain.cave } });
   keys.attach(window);
   /** How solid each part of the display is now (debugRender.ts hudSolid). */
   let solid = [1, 1, 1];
@@ -271,10 +271,12 @@ function play(session: Session) {
       if (at) display.push(at.box);
       return at;
     }) : [];
-    sprites?.draw(wg, w, shown, display, g);
+    const dark = w.level.biome === 'caves'; // the caves' dark covers the world but not the clouds
+    sprites?.draw(wg, w, shown, display, g, dark);
     baskets.drawFront(wg, w, shown);
     terrain.drawAbove(wg, mapFile, shown);
     drawWeatherFront(wg, w, shown);
+    if (dark) { terrain.cave.drawDark(wg, w, shown); sprites?.drawSpiderEyes(wg, w, shown); sprites?.drawThoughts(w, shown, display, g); }
     nuggets.update(w, events, ticks * T.dt);
     nuggets.draw(wg, shown);
     if (debug || !sprites) drawDebugActors(wg, w, session.ownId, shown);
@@ -444,7 +446,7 @@ const menuFrame = (now: number) => {
   const best = course === null ? null : times.best(courseName(RACE_FILES[course]!));
   const note = screen.s === 'sound' ? volumes().join('   ') : course !== null ? (best === null ? 'No time here yet' : `Your best: ${raceTime(best)}`) : sound.blocked ? WANT_KEY : pads.ready === 'standard' ? PAD_READY : '';
   const s = hosted?.session ?? joining?.session;
-  if (s?.otherVersion) setTrouble(`${OTHER_VERSION}. Both: get the same one.`);
+  if (s?.otherVersion) setTrouble(`${OTHER_VERSION}.`);
   else if (joining && !trouble && now - joining.since > KNOCKING * 1000) setTrouble(screen.s === 'join' && screen.invited ? 'Nobody answers in that room. Ask your friend for a new link.' : 'Cannot reach that room. Check the code, or try another network.');
   const typed = { text: codeInput.value, from: codeInput.selectionStart ?? 0, to: codeInput.selectionEnd ?? 0, on: document.activeElement === codeInput };
   title.copters = copters();

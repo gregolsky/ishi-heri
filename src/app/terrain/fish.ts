@@ -65,7 +65,7 @@ export function fishAt(water: readonly (Rect | WaterBody)[], tops: readonly numb
 /** Shortest open stretch a crossing needs (px); half-height of the band a school fills round its depth. */
 const OPEN = 60, BAND = 12, CLEAR = 8;
 /** The stretches of [a, b) at rows [ya, yb) clear of rock by CLEAR px on each side, as [x0, x1] pairs. */
-function openRuns(a: number, b: number, ya: number, yb: number, solids: readonly Rect[]): [number, number][] {
+export function openRuns(a: number, b: number, ya: number, yb: number, solids: readonly Rect[]): [number, number][] {
   let runs: [number, number][] = [[a, b]];
   for (const s of solids) {
     if (s.y >= yb || s.y + s.h <= ya || s.x - CLEAR >= b || s.x + s.w + CLEAR <= a) continue;

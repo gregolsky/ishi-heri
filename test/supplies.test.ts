@@ -21,7 +21,7 @@ const world = (gears: Gear[], level = testLevel(fares(20))) => newWorld(level, g
 
 describe('the table', () => {
   it('three, at the current prices, one of each, on no shelf, with an icon and a HUD mark', () => {
-    expect(SUPPLIES.map(u => [u.id, u.name, u.prices])).toEqual([['cake', 'Honey cake', [4]], ['drum', 'Drum song', [5]], ['feather', 'Lucky feather', [5]]]); // the feather 8 until the user lowered it to 5 (2026-12-27)
+    expect(SUPPLIES.map(u => [u.id, u.name, u.prices])).toEqual([['cake', 'Honey cake', [5]], ['drum', 'Drum song', [6]], ['feather', 'Lucky feather', [6]]]); // the feather 8 until the user lowered it to 5 (2026-12-27); all 16 % up on 2026-12-31
     expect(SHELVES.flatMap(s => s.items).filter(id => SUPPLIES.some(u => u.id === id))).toEqual([]); // they count for no bonus
     expect(UPGRADES.some(u => SUPPLIES.includes(u))).toBe(false); // the lasting ones stay apart
     for (const u of SUPPLIES) {
@@ -71,7 +71,7 @@ describe('buying, returning, using up', () => {
   const purse = (nuggets: number, gear: Gear = {}): Purse => ({ nuggets, gear });
   it('one of each, returned before flying for the full price', () => {
     const one = buy(purse(20), cake)!;
-    expect(one).toEqual(purse(16, { cake: 1 }));
+    expect(one).toEqual(purse(15, { cake: 1 }));
     expect(buy(one, cake)).toBeNull();
     expect(sell(one, cake)).toEqual(purse(20));
   });
@@ -109,10 +109,10 @@ describe('in the workshop', () => {
     expect(stepShop(button, 'ok', p).shop).toMatchObject({ item: 'cake', focus: 'item' });
     expect(stepShop(button, 'ok', { nuggets: 10, gear: { cake: 1 } }).shop.item).toBe('drum');
     const bought = stepShop(shop(), 'ok', p);
-    expect(bought).toMatchObject({ purse: { nuggets: 6, gear: { cake: 1 } }, shop: { note: 'Packed!' } });
+    expect(bought).toMatchObject({ purse: { nuggets: 5, gear: { cake: 1 } }, shop: { note: 'Packed!' } });
     expect(stepShop(bought.shop, 'ok', bought.purse).shop.note).toBe('One is enough.');
     const sure = stepShop(bought.shop, 'sell', bought.purse);
-    expect(stepShop(sure.shop, 'sell', sure.purse)).toMatchObject({ purse: p, shop: { note: 'Sold for 4.' } });
+    expect(stepShop(sure.shop, 'sell', sure.purse)).toMatchObject({ purse: p, shop: { note: 'Sold for 5.' } });
   });
   it('up and down run through the three, a click or a tap picks one, and the shelves are put away', () => {
     const p: Purse = { nuggets: 0, gear: {} };
@@ -126,7 +126,7 @@ describe('in the workshop', () => {
     expect(openFor({ nuggets: 6, gear: {} }).focus).toBe('next');
   });
   it('a screen reader hears what it is, that it is used once, its price, and how to sell it', () => {
-    expect(describeShop(shop('feather'), { nuggets: 10, gear: {} })).toBe('Supplies, used once: Lucky feather: One more passenger may be lost. Price 5, Enter to buy. 10 nuggets.');
+    expect(describeShop(shop('feather'), { nuggets: 10, gear: {} })).toBe('Supplies, used once: Lucky feather: One more passenger may be lost. Price 6, Enter to buy. 10 nuggets.');
     expect(describeShop(shop('feather'), { nuggets: 2, gear: { feather: 1 } })).toMatch(/Packed, used up when the level is cleared\. X to sell it\. 2 nuggets\.$/);
   });
 });
@@ -145,7 +145,7 @@ describe('two pilots, online', () => {
     expect(wire).toEqual({ gear: { frame: 1 }, kit: ['cake', 'feather'] });
     expect(fromWire(wire)).toEqual({ frame: 1, cake: 1, feather: 1 });
     expect(wireGear({ frame: 1 })).toEqual({ gear: { frame: 1 } }); // without any, the message is as before
-    expect(PROTOCOL).toBe(6);
+    expect(PROTOCOL).toBe(7);
   });
   it('what a peer sends is checked: known items, each once, three at most', () => {
     const hello = (kit: unknown) => decode({ t: 'hello', v: PROTOCOL, pilot: 'hero-b', gear: {}, kit });

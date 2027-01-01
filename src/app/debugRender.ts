@@ -5,6 +5,7 @@ import { payment } from '../core/fare';
 import { tally } from '../core/goal';
 import { isLeaving, ridersOf } from '../core/passengers';
 import { pteroAt, pteroBox } from '../core/ptero';
+import { spidersNow } from '../core/spider';
 import { suppliesFor, tuningOf } from '../core/upgrades';
 import { canopy } from '../core/stone';
 import { waterNow } from '../core/water';
@@ -23,6 +24,7 @@ import { MARKS } from './pilotMarks';
 import { passengerPose } from './look';
 import { using } from './using';
 import { besideWidth, DOT, mapScale, minimap, type MarkerKind } from './minimap';
+import { SEEN_CELL, seenAt, seenOf, type Seen } from './terrain/caveLight';
 
 /** Moves the context into world coordinates for one view; undo with g.restore(). */
 export function enterView(g: CanvasRenderingContext2D, view: View) {
@@ -85,6 +87,11 @@ export function drawDebugActors(g: CanvasRenderingContext2D, w: World, me: numbe
     g.fillStyle = '#b05030'; g.fillRect(p.x - T.ptero.w / 2, p.y - 8, T.ptero.w, 16);
     g.fillRect(p.x + p.dir * 50 - 15, p.y - 25, 30, 25);
   }
+  spidersNow(w).forEach((p, i) => { // the thread, the body's box, and its eyes
+    g.fillStyle = '#d8cfb8'; g.fillRect(p.x, lv.spiders![i]!.top, 1, p.y - lv.spiders![i]!.top);
+    g.fillStyle = p.up ? '#6a4a30' : '#8a5a30'; g.fillRect(p.x - T.spider.w / 2, p.y, T.spider.w, T.spider.h);
+    g.fillStyle = '#e0fff6'; g.fillRect(p.x - 8, p.y + 46, 4, 4); g.fillRect(p.x + 4, p.y + 46, 4, 4);
+  });
   for (const p of w.passengers) {
     if (p.state === 'riding' || p.state === 'walking') continue;
     const c = caveByNumber(lv, isLeaving(p) ? p.to : p.from), x = p.x;
@@ -108,7 +115,7 @@ export function drawDebugActors(g: CanvasRenderingContext2D, w: World, me: numbe
   g.restore();
 }
 
-const MARK: Record<MarkerKind, string> = { me: '#e0a040', friend: '#40a0e0', waiting: '#f0d0a0', impatient: '#ff6040', swimming: '#ffffff', stone: '#c0c0c0', fruit: '#e04040', ptero: '#b05030', flood: '#80e0ff' };
+const MARK: Record<MarkerKind, string> = { me: '#e0a040', friend: '#40a0e0', waiting: '#f0d0a0', impatient: '#ff6040', swimming: '#ffffff', stone: '#c0c0c0', fruit: '#e04040', ptero: '#b05030', spider: '#b05030', flood: '#80e0ff' };
 
 /** The minimap's largest size and its gap to the screen's edges. */
 const MAP = { w: 240, h: 140, gap: 12 };
@@ -172,7 +179,7 @@ export function seeThrough(w: World, view: View, part: Rect): number {
 const onScreen = (rects: readonly Rect[], view: View): Rect[] => { const z = view.z ?? 1; return rects.map(r => ({ x: (r.x - view.x) * z, y: (r.y - view.y) * z, w: r.w * z, h: r.h * z })); };
 /** Everyone on foot or in the water, and the pterodactyl with its wings, on the screen. */
 function alive(w: World, view: View): Rect[] {
-  const bird = pteroBox(w), out = bird ? [grow(bird, 24)] : [];
+  const bird = pteroBox(w), out = [...(bird ? [grow(bird, 24)] : []), ...spidersNow(w).flatMap(p => p.box ? [grow(p.box, 24)] : [])];
   for (const p of w.passengers) { const q = passengerPose(p, w); if (q.copter === null) out.push({ x: q.x - 20, y: q.y - 84, w: 40, h: 84 }); }
   return onScreen(out, view);
 }
@@ -305,14 +312,29 @@ export function drawStamina(g: CanvasRenderingContext2D, c: Copter, y: number, T
   if (notch !== null) { g.fillStyle = '#fff6e0'; g.fillRect(17 + notch, y - 2, 2, 18); }
 }
 
+const paths = new WeakMap<Seen, { count: number; scale: number; path: Path2D }>();
+/** The seen cells as one path on the map (made again only when more is seen). */
+function seenPath(s: Seen, scale: number): Path2D {
+  let p = paths.get(s);
+  if (!p || p.count !== s.count || p.scale !== scale) {
+    const path = new Path2D(), c = SEEN_CELL * scale;
+    for (let j = 0; j < s.rows; j++) for (let i = 0; i < s.cols; i++) if (s.cells[j * s.cols + i]) path.rect(i * c, j * c, c + 0.5, c + 0.5);
+    paths.set(s, p = { count: s.count, scale, path });
+  }
+  return p.path;
+}
+
 /** The minimap: in the top right corner, or for two on one computer top centre. Gives back the row it ends on. */
 export function drawMap(g: CanvasRenderingContext2D, w: World, me: number | readonly number[], view: View, solid = 1): number {
-  const two = typeof me !== 'number', box = two ? pairMap(w.level) : soloMap(w.level), line = two || !box.side ? 1 : 2, m = minimap(w, me, view, box.w, box.h, box.side > 0), ox = two ? Math.round((w.T.screen.w - m.w) / 2) : w.T.screen.w - m.w - MAP.gap - box.side, oy = MAP.gap;
+  const seen = w.level.biome === 'caves' ? seenOf.get(w) : undefined; // the caves: only what light has shown
+  const two = typeof me !== 'number', box = two ? pairMap(w.level) : soloMap(w.level), line = two || !box.side ? 1 : 2, m = minimap(w, me, view, box.w, box.h, box.side > 0, w.level.biome === 'caves' ? (x, y) => !!seen && seenAt(seen, x, y) : undefined), ox = two ? Math.round((w.T.screen.w - m.w) / 2) : w.T.screen.w - m.w - MAP.gap - box.side, oy = MAP.gap;
   g.save(); g.translate(ox, oy); g.globalAlpha = solid;
   g.fillStyle = '#000a'; g.fillRect(-2 - box.side, -2, m.w + 4 + 2 * box.side, m.h + 4);
   if (box.side) g.fillRect(-2, -2, m.w + 4, m.h + 4); // the level itself darker than the strips of numbers
+  if (seen) { g.save(); g.clip(seenPath(seen, m.scale)); }
   g.fillStyle = '#6b5a4a'; for (const r of m.rocks) g.fillRect(r.x, r.y, Math.max(1, r.w), Math.max(1, r.h));
   g.fillStyle = '#3c78c8'; for (const r of m.water) g.fillRect(r.x, r.y, r.w, r.h);
+  if (seen) g.restore();
   // two pilots' picture may reach past the level: only what is of the level is framed
   const v = m.view, x0 = Math.max(0, v.x), y0 = Math.max(0, v.y);
   g.globalAlpha = ink(solid); // only the land fades far

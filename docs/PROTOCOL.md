@@ -1,11 +1,16 @@
-# Network protocol, number 6
+# Network protocol, number 7
 
 How the two browsers of a co-op game talk. The code is `src/net`; the tests are `test/net`, `peer`, `link` and `trystero.test.ts`.
 
 `PROTOCOL` in `protocol.ts` is the number of this protocol, sent as `v` in `hello` and `welcome`. **Raise it with any change to
 a message, a shared field, an event or an upgrade.** A different number, or none, counts as another version: the guest does not join,
-both sides are told "The other player has another version", and nothing else in that message is read. (A build from before the
+both sides are told "The other player has another version. Both: reload the page" (in a running game: "Another version: both reload the page"), and nothing else in that message is read. (A build from before the
 number existed has no such words: it only shows that nobody comes.)
+
+Number 7 (2026-12-31, user): seven cave levels came in between winter and volcano, so a level's index (`level` in every message) means
+another map from 28 on, and the race courses after the levels moved too: a build with number 6 would fly other rock without a word.
+On a level with torches `snap` also has an optional `lit` (places in the level's list, ≤ 16), so a guest who joins late sees those
+already burning; a bad list is left out, and a guest never sends one. The build with number 6 says "Both: get the same one" instead of "reload".
 
 Still number 6 (2026-12-27), on purpose: the falling baskets add an optional `baskets` field to `snap`, the event `basketCaught`
 and an optional `baskets: true` in `hello`. A build from before ignores unknown fields, but would refuse a whole `snap` with the
@@ -15,7 +20,7 @@ none. A one-time item caught in a basket reaches the guest through `kit`, which 
 The workshop's bonuses change what the known upgrades do and add the optional `spare` (active items at home, in `hello`, `ready` and `snap`). An older host
 ignores `spare` and knows no bonuses: no extra tip or patience, while a newer guest's own copter has its own bonuses (respawn, extra crash,
 stamina, speed). A newer host gives an older guest the tip and patience it can see from its gear; that guest's own copter has none. Nothing is refused.
-The user wants no version check for this, so the number stays 6 although the rule above asks for a new one.
+The user wants no version check for this, so the number stayed 6 although the rule above asks for a new one.
 Number 6 (2026-12-25): the upgrade `chute`, the passenger states `floating` and `landed`, and the count `floated` in `stats`.
 Number 5 (2026-12-24): no messages changed, but both sides must step copters alike (the guest predicts its own): a copter
 whose middle is past the edge of the rock it touches slides off instead of landing, and the race stamina bar burns 4 a

@@ -348,7 +348,7 @@ describe('characters', () => {
           if (q.state === 'walking') { const x = passengerPose(q, f).x; expect(x >= k.x && x <= k.x + k.w, `${lv.name} cave ${k.n}, copter at ${at}: ${x}`).toBe(true); }
         }
       }
-    }, 60000);
+    }, 300000);
   });
   it('waiting and bored: P1; impatient: P2 (their clouds: thoughts.test.ts)', () => {
     const bored = T.fare.start - (MOOD.boredAfter + 1) * T.fare.decayPerSecond, impatient = T.fare.start - (MOOD.impatientAfter + 1) * T.fare.decayPerSecond;

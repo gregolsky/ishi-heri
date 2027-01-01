@@ -7,10 +7,11 @@ import { TRACKS } from '../src/app/musicData';
 
 describe('which track plays where', () => {
   it('the biome sets the number, on every level and race', () => {
-    for (const l of [...LEVELS, ...RACES]) expect(trackOf(l)[0], l.name).toBe(String(BIOMES.indexOf(l.biome) + 1));
+    for (const l of [...LEVELS, ...RACES].filter(l => l.biome !== 'caves')) expect(trackOf(l)[0], l.name).toBe(String(BIOMES.indexOf(l.biome) + 1));
+    for (const l of LEVELS) expect(TRACKS, l.name).toHaveProperty(trackOf(l)); // the caves borrow one that is there
   });
   it('both tracks of a biome are heard, B by its third or fourth level, and in every storm of the biome\'s last levels', () => {
-    for (const b of BIOMES) {
+    for (const b of BIOMES.filter(b => b !== 'caves')) { // the caves have no music of their own yet
       const own = LEVELS.filter(l => l.biome === b).map(l => trackOf(l)[1]);
       expect(own[0]).toBe('a'); expect(own.indexOf('b')).toBeGreaterThan(0); expect(own.indexOf('b')).toBeLessThan(4);
     }
@@ -60,10 +61,17 @@ describe('the music player', () => {
     const p = player(); p.on(); p.music.want('1a'); p.music.want('2a'); p.music.want('3a'); await flush(); expect(p.sources).toHaveLength(1);
     p.music.want('4a'); p.music.want('3a'); await flush(); expect(p.sources).toHaveLength(1); expect(p.sources[0]!.stopped).toBeNull();
   });
-  it('a missing file is silence, asked for once', async () => {
+  it('a missing file is asked for once, and is no silence: what played goes on', async () => {
     const p = player(async url => url.includes('2b') ? new Response(null, { status: 404 }) : new Response(new ArrayBuffer(8))); p.on(); p.music.want('1a'); await flush();
     for (let i = 0; i < 5; i++) { p.music.want('2b'); await flush(); }
-    expect(p.fetched).toHaveBeenCalledTimes(2); expect(p.sources[0]!.stopped).not.toBeNull();
-    p.music.want('1a'); await flush(); expect(p.sources).toHaveLength(2);
+    expect(p.fetched).toHaveBeenCalledTimes(2); expect(p.sources[0]!.stopped).toBeNull();
+    p.music.want('1a'); await flush(); expect(p.sources).toHaveLength(1);
+    p.music.want('3a'); await flush(); expect([p.sources.length, p.sources[0]!.stopped !== null]).toEqual([2, true]);
+  });
+  it('a missing file with nothing playing yet: the title\'s track plays; that one missing too is silence, no endless asking', async () => {
+    const p = player(async url => url.includes('2b') ? new Response(null, { status: 404 }) : new Response(new ArrayBuffer(8))); p.on(); p.music.want('2b'); await flush(); await flush();
+    expect(p.sources).toHaveLength(1); expect(p.sources[0]).toMatchObject({ loopEnd: TRACKS[TITLE_TRACK].end, started: 1 });
+    const none = player(async () => { throw new Error('offline'); }); none.on(); for (let i = 0; i < 5; i++) { none.music.want('2b'); await flush(); }
+    expect(none.sources).toHaveLength(0); expect(none.fetched).toHaveBeenCalledTimes(2);
   });
 });

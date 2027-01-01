@@ -534,8 +534,9 @@ export function buildSurface(lv, B, seed = 7) {
   // way out row by row, with rubble heaped on the floor; between them the background still shows. Their top is a broken
   // line of slabs, and the slabs are rounded (normals from their bulge), so the walls have form, not a flat fill.
   const hb = (x, y) => { const v = boulder(x, y); return Math.sqrt(Math.min(v.edge * 60, 6) / 6) * 1.6 + hash(v.cx, v.cy, seed + 48) * 0.8; };
+  // not in the caves: their own painted backdrop is the far wall, blocky, and these smooth slabs did not match it
   for (const w of lv.water) {
-    if (!w.rise) continue;
+    if (!w.rise || lv.biome === 'caves') continue;
     const xa = Math.max(0, w.x), xb = Math.min(W, w.x + w.w), ya = Math.max(0, Math.round(w.rise.to - 140)), yb = Math.min(H, w.y + w.h);
     const bw = xb - xa, D = new Float32Array(bw * (yb - ya)), mine = new Uint8Array(bw * (yb - ya)); // chamfer distance to the nearest rock (the level sides count)
     for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) D[(y - ya) * bw + x - xa] = M[y * W + x] || x === 0 || x === W - 1 ? 0 : 1e9;

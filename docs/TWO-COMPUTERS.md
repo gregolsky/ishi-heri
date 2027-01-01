@@ -5,7 +5,7 @@ says so. Both computers need internet (the players find each other through publi
 
 **Both computers need the same copy of the game**: unzip the same `ugh2-game.zip` on both (or both open the one https
 server). A copy from another day may speak another version; then the screen says "The other player has another
-version" and they cannot play together.
+version. Both: reload the page". Reloading helps on one shared https page; with two unzipped copies, unzip the same file on both.
 
 **B, simplest: each computer runs its own copy.** Unzip `ugh2-game.zip`, then run `start.sh` (Linux, macOS) or
 `start-windows.bat` (Windows). It opens http://localhost:8000/. It needs Python 3 and nothing else. Close the window to stop.

@@ -2,6 +2,7 @@ import { overlaps, type Rect } from '../core/geom';
 import type { Level } from '../core/level';
 import { flooded, isLeaving } from '../core/passengers';
 import { pteroAt } from '../core/ptero';
+import { spidersNow } from '../core/spider';
 import { riseEnd, RISE_WARN, waterNow } from '../core/water';
 import type { World } from '../core/world';
 import type { View } from './camera';
@@ -9,7 +10,7 @@ import { moodOf, passengerPose } from './look';
 import { textHeight, textWidth } from './pixelFont';
 import { toRoman } from './roman';
 
-export type MarkerKind = 'me' | 'friend' | 'waiting' | 'impatient' | 'swimming' | 'stone' | 'fruit' | 'ptero' | 'flood';
+export type MarkerKind = 'me' | 'friend' | 'waiting' | 'impatient' | 'swimming' | 'stone' | 'fruit' | 'ptero' | 'spider' | 'flood';
 export interface Marker { kind: MarkerKind; x: number; y: number }
 /** A cave's number on the map: its text, its plate, and whether the water has closed the cave. */
 export interface Station extends Rect { text: string; px: number; flooded: boolean }
@@ -70,10 +71,11 @@ export const besideWidth = (lv: Level) => Math.max(...lv.caves.map(c => textWidt
 
 /**
  * The whole level shrunk into a box no bigger than maxW×maxH, with what a pilot needs to find: every cave with its number, both
- * copters (`me`: or both of us, on one computer), the passengers out there, the stone, a fruit and the pterodactyl. Where a passenger
+ * copters (`me`: or both of us, on one computer), the passengers out there, the stone, a fruit, the pterodactyl and the spiders
+ * (with `seen`, the caves' lit parts, only where it says yes; not while they are sent up). Where a passenger
  * wants to go is for their thought cloud to say.
  */
-export function minimap(w: World, me: number | readonly number[], view: View, maxW: number, maxH: number, beside = false): Minimap {
+export function minimap(w: World, me: number | readonly number[], view: View, maxW: number, maxH: number, beside = false, seen?: (x: number, y: number) => boolean): Minimap {
   const lv = w.level, scale = mapScale(lv, maxW, maxH), here = [me].flat();
   const s = (r: Rect): Rect => ({ x: r.x * scale, y: r.y * scale, w: r.w * scale, h: r.h * scale });
   const at = (kind: MarkerKind, x: number, y: number): Marker => ({ kind, x: x * scale, y: y * scale });
@@ -87,6 +89,7 @@ export function minimap(w: World, me: number | readonly number[], view: View, ma
   if (w.stone && w.stone.gone <= 0) markers.push(at('stone', w.stone.x, w.stone.y));
   if (w.fruit) markers.push(at('fruit', w.fruit.x, w.fruit.y));
   if (lv.ptero && w.ptero && w.ptero.out <= 0) { const p = pteroAt(lv.ptero, w.t, w.T); markers.push(at('ptero', p.x, p.y)); }
+  for (const p of spidersNow(w)) if (p.box && (seen?.(p.x, p.y + w.T.spider.h / 2) ?? true)) markers.push(at('spider', p.x, p.y + w.T.spider.h / 2));
   // water about to rise or rising, from its rumble until it stops
   for (const b of lv.water) if (b.rise && w.t >= b.rise.delay - RISE_WARN && w.t < riseEnd(b)) markers.push(at('flood', b.x + b.w / 2, waterNow(lv, w.t)[lv.water.indexOf(b)]!.y));
   for (const c of w.copters) markers.push(at(c.id === here[0] ? 'me' : 'friend', c.x, c.y));

@@ -16,15 +16,19 @@ const TUNE = {
   desert:  { sat: 80, bright: 90, contrast: 2.5, dark: 0.45, band: 0.3 },
   winter:  { sat: 85, bright: 88, contrast: 2.5, dark: 0.4, band: 0.3 },
   volcano: { sat: 92, bright: 95, contrast: 1.5, dark: 0.3, band: 0.28 }, // keep the lava glow
+  caves:   { sat: 60, bright: 68, contrast: 1.5, dark: 0.4, band: 0.3, hue: 96 }, // dim, cooler: the cave's own light does the rest
 };
+/** `node tools/build-backgrounds.mjs caves`: only the biomes named (default: all). */
+const only = process.argv.slice(2);
 
 mkdirSync(OUT, { recursive: true });
 for (const [biome, t] of Object.entries(TUNE)) {
+  if (only.length && !only.includes(biome)) continue;
   const [w, h] = SIZE.split('x').map(Number), band = Math.round(h * t.band), out = `${OUT}/${biome}.png`;
   execFileSync('magick', [
     `${ROOT}art/backgrounds/source/${biome}.jpg`,
     '-filter', 'Box', '-resize', `${SIZE}^`, '-gravity', 'center', '-extent', SIZE, // cover-crop, then one pixel per art block
-    '-modulate', `${t.bright},${t.sat}`, '+sigmoidal-contrast', `${t.contrast}x50%`,
+    '-modulate', `${t.bright},${t.sat}${t.hue ? `,${t.hue}` : ''}`, '+sigmoidal-contrast', `${t.contrast}x50%`,
     // a gradient that fades the bottom band towards black
     '(', '-size', `${w}x${h - band}`, 'xc:white', '-size', `${w}x${band}`, `gradient:white-gray${Math.round(100 * (1 - t.dark))}`, '-append', ')',
     '-compose', 'multiply', '-composite',

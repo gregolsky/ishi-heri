@@ -359,6 +359,8 @@ export class GuestSession implements Session {
     const acknowledged = withSupplies(lasting(this.gear), s.kit?.[this.ownId] ?? []);
     Object.assign(this.world, sharedOf(s), { t: this.clock(s.t) }, { gear: { ...gearOf(s), [this.ownId]: allowed(this.world.level, acknowledged) } });
     if (s.baskets) this.world.baskets = s.baskets; else delete this.world.baskets;
+    if (s.spiders && s.spiders.length === this.world.level.spiders?.length) this.world.spiders = s.spiders; // one each, else what it has stays
+    if (s.lit && this.world.level.torches) this.world.lit = s.lit; // the picture adds them to its own
     this.world.copters = [mine, ...s.copters.filter(c => c.id !== this.ownId)];
     this.fromHost.push(...s.events.filter(e => !(isGuestEvent(e) && e.copter === this.ownId))); // our own crashes and landings, which we told the host about
   }

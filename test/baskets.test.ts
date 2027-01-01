@@ -321,7 +321,7 @@ describe('online: the host decides', () => {
     expect(decode({ t: 'snap', s })).not.toBeNull();
     expect(decode({ t: 'snap', s: { ...s, baskets: { ...s.baskets, basket: { ...s.baskets!.basket, prize: 'gold' } } } })).toBeNull();
     expect(decode({ t: 'snap', s: { ...s, baskets: { ...s.baskets, found: { 0: 1e9 } } } })).toBeNull();
-    expect(PROTOCOL).toBe(6);
+    expect(PROTOCOL).toBe(7);
   });
   it('the guest draws them from the host, says it knows them, and flies its own copter under its prank', () => {
     const { host, guest, run } = pair();
@@ -407,6 +407,13 @@ describe('the carrier on the screen', () => {
     l.drawBehind(g, w, view);
     return x;
   };
+  it('does not fly in a cave (only its basket drops)', () => {
+    const w = withBasket('nuggets', { state: 'carried', dropT: 30 + B.lead, y: 620 }), view = { x: 520, y: 300, w: 960, h: 540 };
+    w.t = w.baskets!.basket!.dropT;
+    expect(drawn(layer(), w, view)).not.toBeNull();
+    w.level = { ...w.level, biome: 'caves' };
+    expect(drawn(layer(), w, view)).toBeNull();
+  });
   for (const z of [1, 1 / 3]) it(`comes in from off the left and leaves off the right (view at size ${z.toFixed(2)}), also once caught`, () => {
     const w = withBasket('nuggets', { state: 'carried', dropT: 30 + B.lead, y: 620 }), l = layer(), view = { x: 1000 - 480 / z, y: 300, w: 960 / z, h: 540 / z, z };
     const first = drawn(l, w, view)!;

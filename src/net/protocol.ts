@@ -8,9 +8,9 @@ import { PASSENGER_STATES, type Fruit, type Passenger, type Ptero, type Stone, t
 /**
  * The number of this protocol, in `hello` and `welcome`. Raise it with any change to a message, a shared field, an event or
  * an upgrade: builds with different numbers tell their players so instead of dropping each other's messages in silence.
- * Baskets and the workshop's bonuses kept it on purpose (docs/PROTOCOL.md).
+ * Baskets and the workshop's bonuses kept the 6 on purpose (docs/PROTOCOL.md).
  */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 
 /** The world fields the host shares as they are. */
 export const SHARED_FIELDS = ['t', 'copters', 'passengers', 'stone', 'fruit', 'ptero', 'score', 'delivered', 'done', 'failing', 'nextFare', 'skipped', 'mayLose', 'stats', 'gear'] as const;
@@ -22,6 +22,10 @@ export type Snapshot = Pick<World, (typeof SHARED_FIELDS)[number]> & {
   events: GameEvent[];
   /** The falling baskets, only to a guest that said it knows them (hello `baskets`): an older build would not know their events. */
   baskets?: World['baskets'];
+  /** The spiders' knock-outs, only on a level that has spiders: every other level's messages stay as they were. */
+  spiders?: World['spiders'];
+  /** The torches burning, only on a level that has torches: a guest may come after they were lit. */
+  lit?: World['lit'];
   /** Each pilot's one-time items in this level, apart from `gear` (which a build without them would refuse). */
   kit?: Record<number, string[]>;
   /** Each pilot's active items owned but not in use, apart from `gear` for the same reason: they count for the bonuses. */
@@ -100,6 +104,12 @@ const point = shape({ x: num, y: num });
 const stone = shape({ x: num, y: num, vx: num, vy: num, heldBy: nullable(whole), resting: bool, gone: num, home: point });
 const fruit = shape({ x: num, y: num, vy: num, resting: bool });
 const ptero = shape({ out: num });
+/** At most this many spiders on a level (the validator says so too). */
+export const MAX_SPIDERS = 8;
+/** At most this many torches on a level. */
+export const MAX_TORCHES = 16;
+const lit = optional(arrayOf(v => whole(v) && (v as number) < MAX_TORCHES, MAX_TORCHES));
+const spider = shape({ since: num, time: seconds, from: num });
 // Every event the game makes, with the fields the guest reads from it.
 const copterEvent = shape({ copter: num });
 const EVENT_CHECKS: Record<GameEvent['type'], Check> = {
@@ -135,6 +145,7 @@ const snapshot = shape({
   t: num, level: whole, intro: range(0, 5), score: num, delivered: num, done: bool, failing: seconds, nextFare: num, skipped: whole, mayLose: whole, stats,
   copters: arrayOf(copter, 4), passengers: arrayOf(passenger, 32),
   stone: nullable(stone), fruit: nullable(fruit), ptero: nullable(ptero), events: arrayOf(event, MAX_EVENTS), baskets: optional(baskets),
+  spiders: optional(arrayOf(spider, MAX_SPIDERS)),
 });
 
 const messages: Record<Exclude<Message['t'], 'otherVersion'>, Check> = {
@@ -157,6 +168,7 @@ function mend(raw: object) {
   if (typeof s !== 'object' || s === null) return;
   if (!nullable(stone)(s.stone)) { s.stone = null; complain('co-op: a stone that makes no sense was left out'); }
   if (!nullable(fruit)(s.fruit)) { s.fruit = null; complain('co-op: a fruit that makes no sense was left out'); }
+  if (!lit(s.lit)) { delete s.lit; complain('co-op: a list of torches that makes no sense was left out'); }
 }
 
 /** The message if it is well formed, otherwise null (and a word on the console). */
@@ -182,7 +194,7 @@ export function snapshotOf(w: World, level: number, intro: number, events: GameE
   const wires = Object.entries(w.gear).map(([id, g]) => [id, wireGear(g)] as const);
   /** One part of it a pilot; missing where nobody has any. */
   const part = (k: 'kit' | 'spare') => { const has = wires.filter(([, m]) => m[k]); return has.length ? { [k]: Object.fromEntries(has.map(([id, m]) => [id, m[k]])) } : {}; };
-  return structuredClone({ ...sharedOf(w), gear: Object.fromEntries(wires.map(([id, m]) => [id, m.gear])), ...part('kit'), ...part('spare'), ...(w.baskets ? { baskets: w.baskets } : {}), level, intro, events });
+  return structuredClone({ ...sharedOf(w), gear: Object.fromEntries(wires.map(([id, m]) => [id, m.gear])), ...part('kit'), ...part('spare'), ...(w.baskets ? { baskets: w.baskets } : {}), ...(w.spiders ? { spiders: w.spiders } : {}), ...(w.lit ? { lit: w.lit } : {}), level, intro, events });
 }
 /** The snapshot's gear with what travels beside it back in it. */
 export const gearOf = (s: Pick<Snapshot, 'gear' | 'kit' | 'spare'>): Record<number, Gear> =>

@@ -40,6 +40,7 @@ export const SOUNDS = [
   'ptero-flap',
   'ptero-hit',
   'dino-snore',
+  'spider-crawl',
   'dino-wind',
   'water-rise',
   'rain',
@@ -60,7 +61,7 @@ export type Sound = (typeof SOUNDS)[number];
 
 /** Seconds of one round of each loop, which starts at LEAD: the files hold more on both sides, as an MP3 decoder may add silence in front. */
 export const LEAD = 0.15;
-export const LOOPS = {"rotor-loop": 0.39269, "dino-wind": 5.65, "water-rise": 5.0, "rain": 9.65006, "sandstorm": 6.88187, "blizzard": 11.65006, "embers": 9.65006} as const;
+export const LOOPS = {"rotor-loop": 0.39269, "spider-crawl": 3.2, "dino-wind": 5.65, "water-rise": 5.0, "rain": 9.65006, "sandstorm": 6.88187, "blizzard": 11.65006, "embers": 9.65006} as const;
 
 /** The credits CC BY asks for: the game must show them. */
 export const CREDITS: readonly { sound: Sound; title: string; author: string; url: string; licence: string; licenceUrl: string; changes: string }[] = [

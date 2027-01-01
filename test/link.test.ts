@@ -83,10 +83,10 @@ describe('versions', () => {
   it('a build from before the races (number 1) is told on screen, in the menu and in the game', () => {
     const [a, b] = memoryPair(), host = new HostSession(levels, 'hero-b', T, a);
     b.sendRaw(JSON.stringify({ t: 'hello', v: 1, pilot: 'hero-c', gear: {} })); a.flush();
-    expect(host.world.copters).toHaveLength(1); expect(noticeOf(host)).toBe('The other player has another version');
+    expect(host.world.copters).toHaveLength(1); expect(noticeOf(host)).toBe('Another version: both reload the page');
     const [c, d] = memoryPair(), guest = new GuestSession(levels, 'hero-c', T, d);
     c.sendRaw(JSON.stringify({ t: 'welcome', v: 1, id: 1, level: 0 })); d.flush();
-    expect(guest.welcomed).toBe(false); expect(noticeOf(guest)).toBe('The other player has another version');
+    expect(guest.welcomed).toBe(false); expect(noticeOf(guest)).toBe('Another version: both reload the page');
   });
   it('each side tells the other its number, so both are told', () => {
     const [a, b] = memoryPair(), guest = new GuestSession(levels, 'hero-c', T, b);

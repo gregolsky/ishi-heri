@@ -4,6 +4,8 @@ import { blit } from './shrunk';
 import type { View } from './camera';
 import * as A from './decorArt';
 import { files } from './files';
+import { Bats, drawBat } from './bats';
+import { edgesFrom, setEdges } from './terrain/rockEdge';
 import { decorFor, dinoAt, drowned, DINO_STEP, fitToRock, realRock, tumbleAt, type Decor } from './decor';
 import { LEVEL_FILES, LEVELS } from '../level/levels';
 import { terrainFiles } from './terrain/key';
@@ -106,12 +108,17 @@ export function art(d: Decor, k: number, biome: Level['biome']): A.Pix | null {
     case 'painting': return A.painting(v);
     case 'crystal': return A.crystal(v);
     case 'ember': return A.emberCrack(v);
+    case 'shroom': return A.shroom(v);
+    case 'bigshroom': return A.bigshroom(v);
+    case 'crystals': return A.crystals(v, d.mount === 'ceiling');
+    case 'geode': return A.geode(v, d.mount === 'ceiling');
+    case 'roost': return null; // bats.ts draws the bats
     default: return null; // sand, devil: dots only; IMAGES kinds: images
   }
 }
 
 /** A pixel buffer as a canvas (once; then it is cached). */
-function toCanvas(p: A.Pix): HTMLCanvasElement {
+export function toCanvas(p: A.Pix): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = p.w; c.height = p.h;
   const img = new ImageData(p.w, p.h);
@@ -160,6 +167,8 @@ export class DecorLayer {
   /** @internal exposed for tests */
   readonly flight = new Map<Decor, Flight>();
   private cache = new Map<string, HTMLCanvasElement>();
+  /** The caves' bats (bats.ts): pictures only, woken by copters near their roosts. */
+  readonly bats = new Bats();
   private figures: Figure[] = [];
   private extents = new Map<Decor, ReturnType<typeof extent>>();
   /** The widest reach of any piece (px): the sorted scan starts this far left of the view. */
@@ -178,10 +187,12 @@ export class DecorLayer {
       const i = LEVELS.findIndex(l => l.name === level.name), file = LEVEL_FILES[i], rock = file ? files.picture(terrainFiles(file).png) : null;
       const back = file ? files.picture(terrainFiles(file).back) : null, opaque = rock && rockMask(rock); // the cave heaps are in the back picture
       this.use(opaque ? fitToRock(raw, realRock(level, opaque), back ? alphaOf(back) : () => 0, d => halfWidth(art(d, 0, level.biome))) : raw);
+      if (opaque && level.biome === 'caves') setEdges(level, edgesFrom(level, opaque)); // torches and creatures keep to the painted rock too (rockEdge.ts)
     }
     for (const d of this.decor) {
       if (d.kind === 'bird') this.flee(d, w);
     }
+    if (w.level.biome === 'caves') this.bats.update(w.level, this.decor, w.copters, dt);
   }
 
   private use(ds: Decor[]) {
@@ -206,6 +217,8 @@ export class DecorLayer {
       if (MOVERS.has(d.kind) === movers && !!d.front === front && inView(d, this.extents.get(d)!, vx0, vx1, view.y, view.y + view.h)) this.piece(g, d, w.t, w.level); // surface pieces: the water may have risen far from where they started
     }
     if (!front) this.drawFigures(g, w, x0, x1, y0, y1);
+    if (!front && w.level.biome === 'caves') for (const b of this.bats.bats) // eyes glint near a lantern
+      if (b.x > x0 && b.x < x1 && b.y > y0 && b.y < y1) drawBat(g, b, w.t, w.copters.some(c => Math.hypot(c.x - b.x, c.y - b.y) < 220));
     if (!front) for (const d of this.tumbles) {
       const p = tumbleAt(d.route!, w.t);
       if (!p || p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
@@ -384,6 +397,7 @@ export class DecorLayer {
       case 'runner': return this.dino(g, d, t);
       case 'sand': return drawDots(g, sandLift(Math.max(d.left, d.x - 75), Math.min(d.right, d.x + 75), d.y, t, d.x, d.dir ?? 1, this.spill.get(d)), SAND, this.s);
       case 'devil': return this.devil(g, d, t);
+      case 'roost': return; // nothing itself: draw() draws its bats (bats.ts)
     }
     if (IMAGES[d.kind]) return this.image(g, d, t);
     // the frame: lava creeps (8 frames, ~4 fps), swaying pieces lean by whole pixels with the breeze or a dino's wind
@@ -391,7 +405,7 @@ export class DecorLayer {
     if (d.kind === 'lava') k = Math.floor(t * 4 + ph) % A.LAVA_FRAMES;
     const amp = SWAY[d.kind];
     if (amp) lean = Math.round(d.windy ? (d.dir ?? 1) * (2 + Math.sin(t * 5 + ph)) : amp * Math.sin(t * (d.mount === 'bed' ? 0.7 : 1.6) + ph)); // under water: slow
-    const hang = d.mount === 'ceiling' || d.kind === 'roots', c = this.canvas(`${d.kind}:${d.v}:${k}:${lean}:${level.biome}`, () => {
+    const hang = d.mount === 'ceiling' || d.kind === 'roots', c = this.canvas(`${d.kind}:${d.v}:${d.mount}:${k}:${lean}:${level.biome}`, () => {
       const p = art(d, k, level.biome)!;
       return lean ? A.shear(p, y => lean * Math.pow(hang ? y / p.h : 1 - y / p.h, 1.5)) : p;
     });
