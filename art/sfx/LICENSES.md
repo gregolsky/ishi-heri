@@ -87,6 +87,10 @@ Downloaded from the FSD50K dataset (https://zenodo.org/records/4060432). Licence
 | Fast Snore .wav | bsmacbride | CC0 | https://freesound.org/s/108519/ |
 | Tapping nails off table_louder.wav | tlcolbe | CC0 | https://freesound.org/s/406661/ |
 | scuttling across wood floor w/reverb | wolfey1923 | CC0 | https://freesound.org/s/253638/ |
+| ratty squeaks.wav | Reitanna | CC0 | https://freesound.org/s/217767/ |
+| ratSqueak.wav | Zabuhailo | CC0 | https://freesound.org/s/143125/ |
+| Water Drops.wav | ReiyaManor | CC0 | https://freesound.org/s/351623/ |
+| Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ |
 | Windloop6sec.wav | MrLindstrom | CC0 | https://freesound.org/s/135034/ |
 | windloop.wav | warwickallison | CC-BY 3.0 | https://freesound.org/s/115759/ |
 | thunder rumble 1.wav | FenrirFangs | CC0 | https://freesound.org/s/234736/ |
@@ -102,7 +106,7 @@ Downloaded from the FSD50K dataset (https://zenodo.org/records/4060432). Licence
 
 ## Made for this game
 
-Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `rotor-loop/1-synth-rotor`, `land-perfect/3-synth-perfect`, `drown/3-synth-drown`, `boarded/3-synth-boarded`, `pay-nugget/3-synth-nugget`, `tree-shake/1-synth-rustle`, `spider-crawl/1-synth-skitter`, `dino-wind/3-synth-wind`, `water-rise/1-synth-rumble`, `sandstorm/1-synth-sand`, `blizzard/3-synth-blizzard`, `level-clear/1-synth-clear`, `count-tick/3-synth-tick`, `shop-buy/3-synth-buy`, `shop-denied/3-synth-denied`, `menu-move/1-synth-move`, `menu-confirm/1-synth-confirm`.
+Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `rotor-loop/1-synth-rotor`, `land-perfect/3-synth-perfect`, `drown/3-synth-drown`, `boarded/3-synth-boarded`, `pay-nugget/3-synth-nugget`, `tree-shake/1-synth-rustle`, `spider-crawl/1-synth-skitter`, `bat-screech/1-synth-bats`, `cave-drip/1-synth-drip`, `cave-drip-2/1-synth-drip`, `cave-drip-3/1-synth-drip`, `dino-wind/3-synth-wind`, `water-rise/1-synth-rumble`, `sandstorm/1-synth-sand`, `blizzard/3-synth-blizzard`, `level-clear/1-synth-clear`, `count-tick/3-synth-tick`, `shop-buy/3-synth-buy`, `shop-denied/3-synth-denied`, `menu-move/1-synth-move`, `menu-confirm/1-synth-confirm`.
 
 ## Every option
 
@@ -217,6 +221,18 @@ Synthesised by `build.py`, no third-party material: `pedal/3-synth-crank`, `roto
 | spider-crawl/1-synth-skitter | none (synthesised) | own script (build.py) | ours |
 | spider-crawl/2-fs406661 | freesound/406661.wav | tlcolbe | CC0 |
 | spider-crawl/3-fs253638 | freesound/253638.wav | wolfey1923 | CC0 |
+| bat-screech/1-synth-bats | none (synthesised) | own script (build.py) | ours |
+| bat-screech/2-fs217767 | freesound/217767.wav | Reitanna | CC0 |
+| bat-screech/3-fs143125 | freesound/143125.wav | Zabuhailo | CC0 |
+| cave-drip/1-synth-drip | none (synthesised) | own script (build.py) | ours |
+| cave-drip/2-fs351623 | freesound/351623.wav | ReiyaManor | CC0 |
+| cave-drip/3-fs422872 | freesound/422872.wav | IPaddeh | CC0 |
+| cave-drip-2/1-synth-drip | none (synthesised) | own script (build.py) | ours |
+| cave-drip-2/2-fs351623 | freesound/351623.wav | ReiyaManor | CC0 |
+| cave-drip-2/3-fs422872 | freesound/422872.wav | IPaddeh | CC0 |
+| cave-drip-3/1-synth-drip | none (synthesised) | own script (build.py) | ours |
+| cave-drip-3/2-fs351623 | freesound/351623.wav | ReiyaManor | CC0 |
+| cave-drip-3/3-fs422872 | freesound/422872.wav | IPaddeh | CC0 |
 | dino-wind/1-fs135034 | freesound/135034.wav | MrLindstrom | CC0 |
 | dino-wind/2-fs115759 | freesound/115759.wav | warwickallison | CC-BY 3.0 |
 | dino-wind/3-synth-wind | none (synthesised) | own script (build.py) | ours |
@@ -309,6 +325,10 @@ Written by `build.py ship`. Files: `public/sounds/<sound>.mp3`. The CC-BY rows n
 | ptero-hit | 80 CC0 creature SFX: hurt_02 | rubberduck | CC0 | https://opengameart.org/content/80-cc0-creature-sfx | CC0 read on the OpenGameArt page 2026-12-22; not opened again, the site bars automated visits |
 | dino-snore | Fast Snore .wav | bsmacbride | CC0 | https://freesound.org/s/108519/ | its Freesound page opened 2026-12-23: title, author and licence agree |
 | spider-crawl | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| bat-screech | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
+| cave-drip | Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| cave-drip-2 | Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ | its Freesound page opened 2027-01-01: title, author and licence agree |
+| cave-drip-3 | Water_Spashing_One_Shot.wav | IPaddeh | CC0 | https://freesound.org/s/422872/ | its Freesound page opened 2027-01-01: title, author and licence agree |
 | dino-wind | Windloop6sec.wav | MrLindstrom | CC0 | https://freesound.org/s/135034/ | its Freesound page opened 2026-12-23: title, author and licence agree |
 | water-rise | Synthesised for this game | own script (build.py) | ours | - | made by build.py |
 | rain | Rain Indoor Cabin (loop) | PhilllChabbb | CC0 | https://freesound.org/s/232731/ | its Freesound page opened 2026-12-23: title, author and licence agree |

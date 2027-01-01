@@ -31,7 +31,7 @@ function row(g: CanvasRenderingContext2D, s: SpriteSet | null, who: readonly { s
  * A test keeps it in step with that file; the CC BY ones are credited in full on the page before.
  */
 export const SOUND_MAKERS = ['Adam_N', 'akennedybrewer', 'alanmckinney', 'AntumDeluge', 'balloonhead', 'Ben Burnes (Abstraction)', 'bertiehs', 'bsmacbride', 'dauser',
-  'Deathstardude', 'EpicWizard', 'jppi_Stu', 'Kenney', 'MrLindstrom', 'PhilllChabbb', 'Reitanna', 'rubberduck', 'The Motion Monkey', 'TheWoodlandNomad'];
+  'Deathstardude', 'EpicWizard', 'IPaddeh', 'jppi_Stu', 'Kenney', 'MrLindstrom', 'PhilllChabbb', 'Reitanna', 'rubberduck', 'The Motion Monkey', 'TheWoodlandNomad'];
 export const SOUND_THANKS = 'With thanks to';
 /** The makers in rows as wide as the screen allows at 3x, a dot between them. */
 export const makerRows = (max = 880) => SOUND_MAKERS.reduce<string[]>((rows, n) => {

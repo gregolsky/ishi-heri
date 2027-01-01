@@ -52,7 +52,7 @@ export function easeSight(now: number, want: number, dt: number): number {
   return want + (now - want) * Math.exp(-dt / (want < now ? 0.15 : 0.33));
 }
 
-/** Where a copter's lantern hangs: under the front of its nose, beyond the skids. */
+/** Where a copter's lantern lights torches from: about its middle, ahead of the nose (the rule: the same for every picture of the copter). */
 export function lampAt(c: Pick<Copter, 'x' | 'y' | 'ang'>, face: number) {
   const a = c.ang * Math.PI / 180, dx = 84 * face, dy = -4;
   return { x: c.x + dx * Math.cos(a) - dy * Math.sin(a), y: c.y + dx * Math.sin(a) + dy * Math.cos(a) };
@@ -272,16 +272,21 @@ export class CaveLight {
   }
 
   /** Over the sprites: each copter's lantern, its flame and halo smaller the faster it flies (the wind on the flame). */
+  /** Where the renderer draws a copter's lantern hook (on its nose, in its drawn view); without it, as the light goes (lampAt). */
+  hook?: (w: World, c: Copter) => readonly [number, number] | undefined;
+
   drawLanterns(g: CanvasRenderingContext2D, w: World, view: View) {
     enterView(g, view);
     g.imageSmoothingEnabled = false;
     const { slow, fast } = DARK;
     for (const c of w.copters) {
       if (c.dead > 0) continue;
-      const l = this.lamps.get(c.id) ?? { face: 1, swing: 0, v: 0, sight: slow }, p = lampAt(c, l.face), k = Math.max(0, Math.min(1, (l.sight - fast) / (slow - fast)));
+      const l = this.lamps.get(c.id) ?? { face: 1, swing: 0, v: 0, sight: slow }, k = Math.max(0, Math.min(1, (l.sight - fast) / (slow - fast)));
+      const at = this.hook?.(w, c), p = at ? { x: at[0], y: at[1] } : lampAt(c, l.face);
       const r = Math.round(7 + 9 * k), h = this.sprite(`h${r}`, () => cutSprite(r, 1, WARM, 0.6));
-      g.globalCompositeOperation = 'lighter'; g.drawImage(h, p.x - r * 2, p.y + 18 - r * 2, r * 4, r * 4); g.globalCompositeOperation = 'source-over';
-      lantern(g, p.x, p.y, l.swing + (this.still ? 0 : Math.sin(w.t * 2.3 + c.id) * 0.04), this.still ? 0 : w.t, k);
+      g.globalCompositeOperation = 'lighter'; g.drawImage(h, p.x - r * 2, p.y + PEG + 18 - r * 2, r * 4, r * 4); g.globalCompositeOperation = 'source-over';
+      peg(g, p.x, p.y);
+      lantern(g, p.x, p.y + PEG, l.swing + (this.still ? 0 : Math.sin(w.t * 2.3 + c.id) * 0.04), this.still ? 0 : w.t, k);
     }
     g.restore();
   }
@@ -312,6 +317,11 @@ function flame(g: CanvasRenderingContext2D, x: number, y: number, t: number, fla
     px(g, '#ffe27a', -1, b - 4, 3, 3); px(g, '#fffbe0', 0, b - 3, 1, 2);
     px(g, '#e8681e', k - 1, b - h - 1, 1, 2); px(g, '#ffa636', 1 - k, b - h, 1, 1);
   });
+}
+/** The wooden hook under the nose the lantern's thong is tied to (PEG px long), from its top (x, y). */
+export const PEG = 4;
+function peg(g: CanvasRenderingContext2D, x: number, y: number) {
+  art(g, x, y, () => { px(g, '#3a2618', -1, 0, 2, PEG / 2); px(g, '#8a5a30', -1, 0, 1, 1); px(g, '#2a1a10', 0, PEG / 2 - 1, 1, 1); });
 }
 /** A clay lantern on a thong, its panes glowing all through. */
 function lantern(g: CanvasRenderingContext2D, x: number, y: number, swing: number, t: number, big = 1) {

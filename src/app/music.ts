@@ -4,11 +4,9 @@ import { TRACKS, type Track } from './musicData';
 /** The music: which track goes with which level, and the player. Like sound.ts, whatever goes wrong here is silence. */
 
 /** Played by the B track of their biome: the stormy, the closed in, the last. */
-const B: readonly string[] = ['Stalactites', 'Thunderhead', 'The Chimney', 'Vine Tunnels', 'Monsoon', 'Cistern', 'Stormy Ridge', 'Haboob', 'Meltwater Shaft', 'Ice Cavern', 'Whiteout', 'Sealed Grotto', 'Ashfall', 'Caldera',
+const B: readonly string[] = ['Stalactites', 'Thunderhead', 'The Chimney', 'Vine Tunnels', 'Monsoon', 'Cistern', 'Stormy Ridge', 'Haboob', 'Meltwater Shaft', 'Ice Cavern', 'Whiteout', 'Sealed Grotto', 'Ashfall', 'Caldera', 'Spider Hall', 'Rising Dark', 'Mountain Heart',
   'Sun Gully' /* a race: the desert's B is its fast one */];
-/** For a biome whose tracks are not shipped yet (the caves'): the Ice Cavern's. */
-const BORROWED: Track = '4b';
-export const trackOf = (l: Pick<Level, 'name' | 'biome'>): Track => { const own = `${BIOMES.indexOf(l.biome) + 1}${B.includes(l.name) ? 'b' : 'a'}`; return own in TRACKS ? own as Track : BORROWED; };
+export const trackOf = (l: Pick<Level, 'name' | 'biome'>) => `${BIOMES.indexOf(l.biome) + 1}${B.includes(l.name) ? 'b' : 'a'}` as Track;
 /** The first level's too, so it plays on into it. */
 export const TITLE_TRACK: Track = '1a';
 

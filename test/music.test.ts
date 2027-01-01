@@ -7,14 +7,15 @@ import { TRACKS } from '../src/app/musicData';
 
 describe('which track plays where', () => {
   it('the biome sets the number, on every level and race', () => {
-    for (const l of [...LEVELS, ...RACES].filter(l => l.biome !== 'caves')) expect(trackOf(l)[0], l.name).toBe(String(BIOMES.indexOf(l.biome) + 1));
-    for (const l of LEVELS) expect(TRACKS, l.name).toHaveProperty(trackOf(l)); // the caves borrow one that is there
+    for (const l of [...LEVELS, ...RACES]) expect(trackOf(l)[0], l.name).toBe(String(BIOMES.indexOf(l.biome) + 1));
+    for (const l of [...LEVELS, ...RACES]) expect(TRACKS, l.name).toHaveProperty(trackOf(l));
   });
-  it('both tracks of a biome are heard, B by its third or fourth level, and in every storm of the biome\'s last levels', () => {
-    for (const b of BIOMES.filter(b => b !== 'caves')) { // the caves have no music of their own yet
+  it('both tracks of a biome are heard, B by its fifth level at the latest, and in every storm of the biome\'s last levels', () => {
+    for (const b of BIOMES) {
       const own = LEVELS.filter(l => l.biome === b).map(l => trackOf(l)[1]);
-      expect(own[0]).toBe('a'); expect(own.indexOf('b')).toBeGreaterThan(0); expect(own.indexOf('b')).toBeLessThan(4);
+      expect(own[0]).toBe('a'); expect(own.indexOf('b')).toBeGreaterThan(0); expect(own.indexOf('b')).toBeLessThan(5);
     }
+    expect(LEVELS.filter(l => trackOf(l) === '6b').map(l => l.name)).toEqual(['Spider Hall', 'Rising Dark', 'Mountain Heart']);
     for (const name of ['Thunderhead', 'Monsoon', 'Haboob', 'Whiteout', 'Ashfall']) expect(trackOf(LEVELS.find(l => l.name === name)!)[1], name).toBe('b');
   });
   it('every track has its file, and no other is shipped', () => {
@@ -56,6 +57,13 @@ describe('the music player', () => {
   it('another level\'s track: the old one plays until the new one is ready, then they cross', async () => {
     const p = player(); p.on(); p.music.want('1a'); await flush(); p.music.want('1b'); expect(p.sources[0]!.stopped).toBeNull(); await flush();
     expect(p.sources).toHaveLength(2); expect(p.sources[0]!.stopped).toBeGreaterThan(0); expect(p.sources[1]!.stopped).toBeNull();
+  });
+  it('into the caves and out again: each land\'s song crosses over to the next', async () => {
+    const p = player(); p.on(); let n = 0;
+    for (const name of ['Whiteout', 'Glow Cave', 'Spider Hall', 'Rush Hour']) {
+      const t = trackOf(LEVELS.find(l => l.name === name)!); p.music.want(t, 'soft'); p.music.want(t); await flush(); n++;
+      expect(p.sources, name).toHaveLength(n); expect(p.sources[n - 1], name).toMatchObject({ loopStart: TRACKS[t].start, loopEnd: TRACKS[t].end, stopped: null }); if (n > 1) expect(p.sources[n - 2]!.stopped).toBeGreaterThan(0);
+    }
   });
   it('two changes in a hurry: only the last one plays', async () => {
     const p = player(); p.on(); p.music.want('1a'); p.music.want('2a'); p.music.want('3a'); await flush(); expect(p.sources).toHaveLength(1);

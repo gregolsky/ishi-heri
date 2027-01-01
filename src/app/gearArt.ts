@@ -105,6 +105,8 @@ export function gearSpots(gear: Gear, plates: number): GearSpot[] {
   SHELVES.forEach((s, i) => { if (stepsOf(gear, s) >= allSteps(s)) add(`badge-${s.id}`, HUNG[s.id]!, [-66 - i * 22, -68, 0], [-8, 0]); }); // in a row under the tail, before the pouch and clear of the rudder
   return out;
 }
+/** Where a lantern hangs from each copter's nose, in the level side view from the anchor: just inside the underside of its tip (measured on body:p0; copter-v3b, with no nose, on its front post). */
+export const LAMP_HOOK: Record<string, Pt3> = { 'copter-v5': [84, -58, 0], 'copter-v4': [84, -58, 0], 'copter-v3b': [66, -56, 0] };
 /** Where the hook line comes out of the belly, and how far below that the coiled hook sits. */
 export const HOOK_AT: Pt3 = [-7, -26, 0];
 const HOOK_DROP = 12;

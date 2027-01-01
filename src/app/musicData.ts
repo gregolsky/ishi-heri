@@ -12,5 +12,7 @@ export const TRACKS = {
   '4b': { start: 3.7184, end: 53.3237 },
   '5a': { start: 24.1246, end: 68.6534 },
   '5b': { start: 46.1745, end: 146.0113 },
+  '6a': { start: 25.627, end: 165.951 },
+  '6b': { start: 3.0268, end: 76.3928 },
 } as const;
 export type Track = keyof typeof TRACKS;

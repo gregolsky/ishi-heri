@@ -205,6 +205,7 @@ function play(session: Session) {
     else if (after.on) after.click(...canvasPoint(e)); else if (session.stranded) location.reload(); else if (using.touch && session.intro > 0) session.skipIntro();
   });
   const keys = new KeyboardInput(), loop = new FixedStep(T.dt), terrain = new TerrainLayer($('back'));
+  terrain.cave.hook = (w, c) => sprites?.lampHook(w, c);
   // Read-only hook for tools/coop-e2e.mjs.
   if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __ugh: { world: () => session.world, ownId: () => session.ownId, intro: () => session.intro, view: () => view, light: () => terrain.cave } });
   keys.attach(window);
@@ -241,7 +242,7 @@ function play(session: Session) {
     touch.show(session.loaded && !two && pause === null && !after.on && !session.stranded, tuningOf(session.world, session.ownId).active?.id ?? null, hasStone(session.world.level), baskets.signOf(session.world, session.ownId));
     upright(session.solo, now);
     if (!session.loaded) { requestAnimationFrame(frame); return; }
-    sound.frame(session.world, events, view, ticks * T.dt, !after.on && session.intro <= 0 && !session.stranded && !(pause !== null && session.solo));
+    sound.frame(session.world, events, view, ticks * T.dt, !after.on && session.intro <= 0 && !session.stranded && !(pause !== null && session.solo), sprites?.takeWoken());
     sound.music.want(ending?.track ?? trackOf(session.world.level), ending ? 'play' : pause !== null && session.solo ? 'paused' : after.on || session.stranded ? 'soft' : 'play');
     if (after.on || session.stranded) pause = null;
     const notice = (ending ? null : noticeOf(session)) ?? (padLeft > 0 ? padNote : now < soundUntil ? soundNote : sound.blocked ? WANT_KEY : null);

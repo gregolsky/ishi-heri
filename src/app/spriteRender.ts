@@ -7,7 +7,7 @@ import { DecorLayer, toCanvas } from './decorLayer';
 import { axolotlReach, drawLife, lifeAt, type Critter, type Reach } from './caveLife';
 import { edgesOf } from './terrain/rockEdge';
 import { fruitShroom } from './decorArt';
-import { bodyPose, drawGear, drawLeaf, drawUse, HOOK_HANG } from './gearArt';
+import { bodyPose, drawGear, drawLeaf, drawUse, HOOK_HANG, LAMP_HOOK, onBody } from './gearArt';
 import { bubbleSize, drawBubble, drawText, LETTERS, textWidth, type Box, type Content, type Pic } from './bubble';
 import { placeBubbles } from './bubblePlace';
 import { Ghosts } from './ghost';
@@ -44,6 +44,11 @@ export function riderHead(cop: Sprite, rider: Sprite, view: string, flip: boolea
   const v = cop.views![view] ?? cop.views!.p0!, [sx, sy] = v.seats.rear, seated = rider.anims.seated!.frames[0]!;
   const x = sx - 22 * k;
   return [flip ? -x : x, (v.riders === 'front' ? sy - seated.h : sy - seated.ay) - 6 * k];
+}
+/** Where a copter sprite's lantern hangs in `view` (the pitch views tilt, the turn views yaw it), from the anchor, mirrored as the copter is. */
+export function lampHook(name: string, cop: Sprite, view: string, flip: boolean): Pt {
+  const v = cop.views?.[view] ? view : 'p0', p = onBody(bodyPose(v, cop.views?.[v]), ...(LAMP_HOOK[name] ?? LAMP_HOOK['copter-v5']!));
+  return [Math.round(flip ? -p.x : p.x), Math.round(p.y)];
 }
 /** The copter's cabin up to the rotor, from its anchor: riders, pilot, mast and blades, which the clouds keep clear of. */
 export function copterBox(cop: Sprite, view: string, flip: boolean): Box {
@@ -82,6 +87,8 @@ export class SpriteRenderer {
   private fallen = 0;
   private world: World | null = null;
   private decor = new DecorLayer();
+  /** The roosts of bats woken since the last call. */
+  takeWoken() { return this.decor.bats.takeWoken(); }
   /** The caves' fruit tree (decorArt.ts fruitShroom), drawn once. */
   private shroom: HTMLCanvasElement | null = null;
   private ghosts = new Ghosts();
@@ -382,6 +389,12 @@ export class SpriteRenderer {
     const cop = this.sprite(this.s.m.copter), pose = poseOf(this.looks.get(id) ?? newLook(), c, w.T.maxTilt);
     const [sx, sy] = (cop.views![pose.view] ?? cop.views!.p0!).seats.rear;
     return [c.x + (pose.flip ? -sx : sx), c.y + w.T.copter.h / 2 + sy];
+  }
+
+  /** Where copter `c`'s lantern hangs in the world: on its nose, in the view it is drawn in now. */
+  lampHook(w: World, c: Copter): Pt {
+    const pose = poseOf(this.looks.get(c.id) ?? newLook(), c, w.T.maxTilt), [x, y] = lampHook(this.s.m.copter, this.sprite(this.s.m.copter), pose.view, pose.flip);
+    return [Math.round(c.x) + x, Math.round(c.y + w.T.copter.h / 2) + y]; // as drawCopter places it
   }
 
   drawCopter(g: CanvasRenderingContext2D, w: World, c: Copter) {

@@ -7,6 +7,7 @@ import { sendUp } from '../src/core/spider';
 import { newWorld, stepWorld, type Passenger, type World } from '../src/core/world';
 import { strikesOf } from '../src/core/weather';
 import { EMPTY_PURSE, UPGRADES } from '../src/core/upgrades';
+import { Bats } from '../src/app/bats';
 import { Ears, hear, menuSound, OF_EVENT, shopSound } from '../src/app/cues';
 import { Limiter, MIX, musicOf, parseSound, Sound, SoundStore, volumeOf } from '../src/app/sound';
 import { CREDITS, LEAD, LOOPS, SOUNDS } from '../src/app/soundData';
@@ -164,6 +165,20 @@ describe('loops', () => {
     expect(pedal(two, b, [0, 1]).level).toBeCloseTo(pedal(one, a, [0]).level, 5);
   });
   // the picture's middle is (480, 730); each rests at its top for 1.2 s, then slides down 200 px in 2 s
+  it('the caves: a drop now and then in a pool near the picture, never the same one twice running; none elsewhere', () => {
+    const water = [{ x: 0, y: 950, w: 900, h: 50 }, { x: 9000, y: 950, w: 900, h: 50 }], w = world({ biome: 'caves', water }), ears = new Ears(), at: number[] = [], heard: string[] = [];
+    for (let i = 0; i < 6000; i++) for (const c of ears.cave(w, VIEW, [], 0.1)) { at.push(i / 10); heard.push(c.sound); expect(c.at!.y).toBe(950); expect(c.at!.x).toBeGreaterThanOrEqual(0); expect(c.at!.x).toBeLessThanOrEqual(900); }
+    expect(new Set(heard).size).toBe(3); heard.forEach((s, i) => { if (i) expect(s).not.toBe(heard[i - 1]); });
+    const gaps = at.slice(1).map((t, i) => t - at[i]!); expect(Math.min(...gaps)).toBeGreaterThan(1.9); expect(Math.max(...gaps)).toBeLessThan(7.2); expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(2);
+    for (const other of [world({ water }), world({ biome: 'caves' })]) expect(Array.from({ length: 200 }, () => new Ears().cave(other, VIEW, [], 9)).flat()).toEqual([]);
+  });
+  it('bats screech once where their roost woke, and softer while a spider is heard', () => {
+    const roost = { kind: 'roost', x: 500, y: 500, left: 500, right: 500, v: 3, mount: 'ceiling' } as const, bats = new Bats(), w = world({ biome: 'caves' }), ears = new Ears(() => 0);
+    const fly = (x: number) => { w.copters[0]!.x = x; w.copters[0]!.y = 560; bats.update(w.level, [roost], w.copters, T.dt); return ears.cave(w, VIEW, bats.takeWoken(), T.dt).map(c => [c.sound, c.at, c.gain]); };
+    expect(fly(5000)).toEqual([]); expect(fly(520)).toEqual([['bat-screech', { x: 500, y: 500 }, 1]]); expect(fly(520)).toEqual([]);
+    const s = world({ biome: 'caves', spiders: [{ x: 480, top: 500, high: 600, low: 800, speed: 100, phase: 0 }] }); s.t = 2.2;
+    expect(new Ears().cave(s, VIEW, [{ x: 500, y: 500 }], T.dt)[0]!.gain).toBeLessThan(0.5);
+  });
   const crawl = (xs: number[], change: (w: World) => void = () => undefined, t = 2.2, y = 600) => {
     const w = world({ spiders: xs.map(x => ({ x, top: y - 100, high: y, low: y + 200, speed: 100, phase: 0 })) }); w.t = t; change(w);
     return new Ears().loops(w, VIEW)['spider-crawl'];

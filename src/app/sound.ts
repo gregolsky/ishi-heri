@@ -1,5 +1,5 @@
 import type { GameEvent } from '../core/events';
-import { clamp } from '../core/geom';
+import { clamp, type Point } from '../core/geom';
 import type { World } from '../core/world';
 import type { View } from './camera';
 import { Ears, hear, type Cue, type LoopName } from './cues';
@@ -56,7 +56,7 @@ export const WANT_KEY = 'Press a key for sound';
 /** How loud each sound is in the mix, 1 when missing. The files all have the same loudness (art/sfx/build.py); loops are 6 dB under the rest. */
 export const MIX: Partial<Record<SoundName, number>> = {
   'rotor-loop': 0.4, pedal: 0.12, 'take-off': 0.4, 'land-soft': 0.6, 'land-perfect': 0.6, swim: 0.4, 'impatient-f': 0.7, 'impatient-m': 0.7, 'happy-f': 0.7, 'happy-m': 0.7,
-  'ptero-flap': 0.25, 'dino-snore': 0.35, 'spider-crawl': 0.5, 'dino-wind': 0.6, rain: 0.8, sandstorm: 0.8, blizzard: 0.8, embers: 0.7,
+  'ptero-flap': 0.25, 'dino-snore': 0.35, 'spider-crawl': 0.5, 'bat-screech': 0.3, 'cave-drip': 0.15, 'cave-drip-2': 0.15, 'cave-drip-3': 0.15, 'dino-wind': 0.6, rain: 0.8, sandstorm: 0.8, blizzard: 0.8, embers: 0.7,
   'count-tick': 0.35, 'menu-move': 0.4, 'menu-confirm': 0.5, 'pay-nugget': 0.7,
 };
 /** Tunes and menu taps keep their pitch; everything else varies a little each time. */
@@ -200,10 +200,10 @@ export class Sound {
 
   /**
    * One frame of the game: `events` of its ticks, `dt` the seconds they took (0: none), heard from the picture shown.
-   * `live`: false while the game stands still or another screen is up, which ends the loops.
+   * `live`: false while the game stands still or another screen is up, which ends the loops. `woken`: roosts of bats that just woke.
    */
-  frame(w: World, events: readonly GameEvent[], view: View, dt: number, live: boolean) {
-    for (const cue of this.ears.listen(w, events, dt)) this.play(cue, view);
+  frame(w: World, events: readonly GameEvent[], view: View, dt: number, live: boolean, woken: readonly Point[] = []) {
+    for (const cue of [...this.ears.listen(w, events, dt), ...this.ears.cave(w, view, woken, dt)]) this.play(cue, view);
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const want = live ? this.ears.loops(w, view) : {}, now = ctx.currentTime;

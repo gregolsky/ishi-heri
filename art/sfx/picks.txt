@@ -38,6 +38,8 @@ ptero-flap: 2-fs389170
 ptero-hit: 1-hurt-02
 dino-snore: 2-fs108519
 spider-crawl: 1-synth-skitter
+bat-screech: 1-synth-bats
+cave-drip: 3-fs422872
 dino-wind: 1-fs135034
 water-rise: 1-synth-rumble
 rain: 3-fs232731

@@ -25,6 +25,7 @@ export const asleep = (b: Bat) => b.awake <= 0 && b.x === b.home.x && b.y === b.
 
 export class Bats {
   bats: Bat[] = [];
+  private woken: Point[] = [];
   private rest: number[] = [];
   private roosts: Point[] = [];
   private level: Level | null = null;
@@ -33,7 +34,7 @@ export class Bats {
   update(level: Level, decor: readonly Decor[], copters: readonly Pick<Copter, 'x' | 'y' | 'dead'>[], dt: number) {
     if (level !== this.level) {
       const roosts = decor.filter(d => d.kind === 'roost');
-      this.level = level; this.bats = batsFor(roosts); this.roosts = roosts.map(d => ({ x: d.x, y: d.y })); this.rest = roosts.map(() => 0);
+      this.level = level; this.bats = batsFor(roosts); this.roosts = roosts.map(d => ({ x: d.x, y: d.y })); this.rest = roosts.map(() => 0); this.woken = [];
     }
     this.rest = this.rest.map(v => Math.max(0, v - dt));
     const points = copters.filter(c => c.dead <= 0);
@@ -44,10 +45,13 @@ export class Bats {
         const side = Math.sign(b.home.x - by.x) || 1;
         b.awake = BAT_FLY + (b.ph % 1.5); b.vx = side * (90 + (b.ph * 37) % 60); b.vy = 50 + (b.ph * 53) % 50;
       }
-      this.rest[i] = BAT_REST;
+      this.rest[i] = BAT_REST; this.woken.push(r);
     });
     for (const b of this.bats) step(b, dt);
   }
+
+  /** The roosts woken since the last call, each told once (their screech). */
+  takeWoken(): Point[] { return this.woken.splice(0); }
 }
 
 /** One bat's flight: fluttering about while awake, then pulled home; it hangs again within SETTLE px of its spot. */

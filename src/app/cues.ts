@@ -56,6 +56,9 @@ const NEAR = 380;
 /** Spiders, in half pictures: full up to `full`, silent from `gone`, so heard before their eyes come into the picture. At most `most` at once; `flee`: how much faster the legs of one sent up. */
 const CRAWL = { full: 0.3, gone: 1.8, most: 2, flee: 1.6 };
 
+/** Drops in the caves' pools: seconds between two, at the least and the most. Each is one of the takes, never the same twice running. */
+const DRIP = { least: 2, most: 7 }, DRIPS = ['cave-drip', 'cave-drip-2', 'cave-drip-3'] as const;
+
 interface Flight { vx: number; vy: number; stamina: number; ground: boolean; dead: number; wet: boolean; air: number; flew: number; pedal: number; crank: number }
 interface Person { state: Passenger['state']; mood: string; next: number; stroke: number }
 
@@ -71,6 +74,9 @@ export class Ears {
   private struck = -1;
   private done = false;
   private wing = 0; private cry = 0; private snore = 0;
+  private drip = DRIP.least; private take = 0;
+
+  constructor(private rnd: () => number = Math.random) {}
 
   /** The sounds of the `dt` seconds just played, given their events. Call it only once per tick or batch of ticks. */
   listen(w: World, events: readonly GameEvent[], dt: number): Cue[] {
@@ -170,6 +176,22 @@ export class Ears {
     if (this.snore <= 0 && !w.level.race) { this.snore = EVERY.snore; for (const v of w.level.wind) { const d = dinoSpot(w.level, v); if (d) cues.push({ sound: 'dino-snore', at: pos(d) }); } }
     if (w.level.race && w.done && !this.done) cues.push({ sound: 'level-clear' });
     this.done = w.done;
+  }
+
+  /** The caves' own: a drop now and then in a pool in or near the picture, and the bats of a roost that woke (`woken`: where). Only heard, so each computer has its own. */
+  cave(w: World, view: View, woken: readonly Point[], dt: number): Cue[] {
+    if (w.level.biome !== 'caves') return [];
+    const gain = woken.length && this.loops(w, view)['spider-crawl'] ? 0.4 : 1; // a crawling spider is a warning: the bats must not cover it
+    const cues: Cue[] = woken.map(at => ({ sound: 'bat-screech', at: pos(at), gain }));
+    if ((this.drip -= dt) > 0) return cues;
+    this.drip = DRIP.least + this.rnd() * (DRIP.most - DRIP.least);
+    const x0 = view.x - view.w / 2, x1 = view.x + view.w * 1.5, pools = waterNow(w.level, w.t).filter(p => p.x < x1 && p.x + p.w > x0 && p.y > view.y - view.h / 2 && p.y < view.y + view.h * 1.5);
+    const p = pools[Math.floor(this.rnd() * pools.length)];
+    if (!p) return cues;
+    const a = Math.max(p.x, x0), b = Math.min(p.x + p.w, x1);
+    this.take = (this.take + 1 + Math.floor(this.rnd() * (DRIPS.length - 1))) % DRIPS.length;
+    cues.push({ sound: DRIPS[this.take]!, at: { x: a + this.rnd() * (b - a), y: p.y } });
+    return cues;
   }
 
   /** The loops that should be running now, how loud, how fast and on which side; those left out should not. */
