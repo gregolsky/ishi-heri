@@ -166,7 +166,7 @@ describe('in the shop and online', () => {
     const w = world(cliff(), { chute: 1 }), snap = (stats: object, p: object = {}) => { const s = snapshotOf(w, 0, 0, []); return decode({ t: 'snap', s: { ...s, stats: { ...s.stats, ...stats }, passengers: s.passengers.map(q => ({ ...q, ...p })) } }); };
     for (const state of ['floating', 'landed']) expect(snap({ floated: 1 }, { state })).not.toBeNull();
     for (const floated of [undefined, -1, 0.5, 'x']) expect(snap({ floated })).toBeNull(); expect(snap({}, { state: 'flying' })).toBeNull();
-    expect(PROTOCOL).toBe(7); expect(decode({ t: 'hello', v: 5, pilot: 'hero-b', gear: {} })).toEqual({ t: 'otherVersion' });
+    expect(PROTOCOL).toBe(8); expect(decode({ t: 'hello', v: 5, pilot: 'hero-b', gear: {} })).toEqual({ t: 'otherVersion' });
     expect(decode({ t: 'hello', v: 6, pilot: 'hero-b', gear: {} })).toEqual({ t: 'otherVersion' }); // the 35 levels before the caves: the same number would mean another map
   });
 });

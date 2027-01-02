@@ -183,7 +183,7 @@ export class TitleScene {
 
   private prize(g: CanvasRenderingContext2D) {
     drawPixels(g, COPTER, PRIZE.x + 101, PRIZE.y + 18, 4);
-    drawText(g, 'Caldera cleared', PRIZE.x + PRIZE.w / 2, PRIZE.y + 70, 2, GOLD);
+    drawText(g, 'All levels cleared', PRIZE.x + PRIZE.w / 2, PRIZE.y + 70, 2, GOLD);
   }
 
   /** The level behind the words, with `actors` drawn at their depth in it. */

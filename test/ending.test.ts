@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import NAMES from '../art/NAMES.md?raw';
 import LICENSES from '../art/sfx/LICENSES.md?raw';
 import { AfterLevel, DEAF } from '../src/app/afterLevel';
+import { blinks, drawParty, EYES, FIRE, flameAt, PARTY_FILE, PARTY_WORDS } from '../src/app/party';
 import { afterRun, CareerStore, CAREER_2, parseCareer, sinceWords, titleOf, type Career } from '../src/app/career';
 import { creditWords, makerRows, PAGES, PASSENGER_NAMES, rolled, SOUND_MAKERS } from '../src/app/credits';
 import { Ending, PRIZE, totalRows, WAIT, type EndingParts } from '../src/app/ending';
@@ -24,6 +25,7 @@ import { GuestSession, HostSession, PairSession } from '../src/net/session';
 import { T } from './helpers';
 import { pair } from './pair';
 
+const { readFileSync } = (globalThis as any).process.getBuiltinModule('node:fs'); // as page.test.ts
 const memory = () => { const m = new Map<string, string>(); return { m, of: () => ({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } }) }; };
 const START = parseCareer(null), career = (over: Partial<Career> = {}): Career => ({ ...START, ...over });
 const run = (over = {}, id = 0) => { const s = newStats(); Object.assign(pilotStats(s, id), { delivered: 6, perfectLandings: 4, crashes: 2, fruit: 3 }, over); return Object.assign(s, { time: 95.5, rescued: 1, drowned: 1, fell: 2 }); };
@@ -70,16 +72,19 @@ describe('the totals', () => {
   it('fit their screen, for two as well', () => {
     const big = career({ delivered: 9_999_999, nuggets: 9_999_999, time: 9_999_999, since: '2026-12-27', from: 12 }), rows = totalRows([big, big]);
     expect(rows.at(-1)!.values[0]).toBe('2777h 46m'); expect(totalRows([career({ time: 95.5 })]).at(-1)!.values).toEqual(['1:35']);
-    for (const { label, values } of rows) { expect(80 + textWidth(label, 3)).toBeLessThan(650 - textWidth(values[0]!, 3)); expect(textWidth(values[1]!, 3)).toBeLessThan(220); }
+    for (const { label, values } of rows) { expect(80 + textWidth(label, 3)).toBeLessThan(620 - textWidth(values[0]!, 3)); expect(textWidth(values[1]!, 3)).toBeLessThan(220); }
     for (const l of ['Stone-cold legend!', 'Friend of every rock']) expect(textWidth(l, 2)).toBeLessThanOrEqual(240);
     expect(textWidth(`Fuwari: ${sinceWords(big)}`, 2)).toBeLessThan(840);
   });
 });
 
+/** Seconds of the flight home before the last leg. */
+const AWAY = LEGS.slice(0, -1).reduce((n, l) => n + l.time, 0);
+
 describe('the flight home', () => {
   const shots = shotsOf(LEVELS);
   it('passes every land once and ends where the first flight began, within 25 to 40 s', () => {
-    expect(shots.map(s => s.level)).toEqual(LEGS.map(l => l.level)); expect(new Set(shots.map(s => LEVELS[s.map]!.biome)).size).toBe(5);
+    expect(shots.map(s => s.level)).toEqual(LEGS.map(l => l.level)); expect(new Set(shots.map(s => LEVELS[s.map]!.biome)).size).toBe(6);
     expect(shots[0]!.map).toBe(LEVELS.length - 1); expect(shots.at(-1)).toMatchObject({ map: 0, home: true });
     const total = shots.slice(0, -1).reduce((n, s) => n + s.time, THE_END); expect(total).toBeGreaterThanOrEqual(25); expect(total).toBeLessThanOrEqual(40);
   });
@@ -114,7 +119,7 @@ describe('the flight home', () => {
 const rig = (over: Partial<EndingParts> = {}) => {
   const c = new CareerStore(memory().of), said = vi.fn(), quit = vi.fn(), play = vi.fn(), here = vi.fn((_: number) => ({ ready: true, failed: false, progress: 1 }));
   c.add(run(), 0, 70, 35, true);
-  const e = new Ending({ flown: newWorld(LEVELS.at(-1)!, ['hero-b'], T), levels: LEVELS, files: LEVEL_FILES, flyers: [{ id: 0, name: 'Kachi', career: c, won: true }], here, still: false, say: said, play, quit, ...over });
+  const e = new Ending({ flown: newWorld(LEVELS.at(-1)!, ['hero-b'], T), levels: LEVELS, files: LEVEL_FILES, flyers: [{ id: 0, name: 'Kachi', career: c, won: true }], here, party: () => null, still: false, say: said, play, quit, ...over });
   const go = (s: number) => { for (let t = 0; t < s; t += 0.1) e.update(0.1); };
   return { e, said, quit, play, here, go };
 };
@@ -129,7 +134,7 @@ describe('the ending', () => {
     r.e.key('Enter'); r.e.key('Enter'); expect(r.e.part).toBe('totals');
   });
   it('plays through by itself to "The end", then waits', () => {
-    const r = rig(); expect(r.e.maps).toEqual([LEVELS.length - 1, expect.any(Number)]); r.go(20 + LANDS + 0.5); expect(r.e.maps).toEqual([0, null]); expect(r.play).toHaveBeenCalledWith('level-clear');
+    const r = rig(); expect(r.e.maps).toEqual([LEVELS.length - 1, expect.any(Number)]); r.go(AWAY + LANDS + 1); expect(r.e.maps).toEqual([0, null]); expect(r.play).toHaveBeenCalledWith('level-clear');
     r.go(3); expect(r.said).toHaveBeenLastCalledWith(expect.stringContaining(`The end. ${PRIZE}`)); r.go(60); expect(r.e.part).toBe('home');
   });
   it('stands still while the game does', () => { const r = rig(); const was = r.e.maps; for (let i = 0; i < 1000; i++) r.e.update(0); expect(r.e.maps).toEqual(was); });
@@ -139,7 +144,7 @@ describe('the ending', () => {
     const slow = rig({ here: () => ({ ready: false, failed: false, progress: 0 }) }), next = slow.e.maps![1]; slow.go(5 + WAIT - 0.5); expect(slow.e.maps![1]).toBe(next); slow.go(1); expect(slow.e.maps![1]).not.toBe(next);
     slow.go(4 * WAIT); expect(slow.e.part).toBe('totals');
   });
-  it('without motion home shows them landed at once', () => { const r = rig({ still: true }); r.go(21); expect(r.said).toHaveBeenLastCalledWith(expect.stringContaining('The end')); });
+  it('without motion home shows them landed at once', () => { const r = rig({ still: true }); r.go(AWAY + 1); expect(r.said).toHaveBeenLastCalledWith(expect.stringContaining('The end')); });
   it('each pilot here hears their own totals', () => {
     const [a, b] = [new CareerStore(memory().of), new CareerStore(memory().of)]; a.add(run({ delivered: 4 }), 0, 1, 1, false); b.add(run({ delivered: 9 }, 1), 1, 1, 1, false);
     const r = rig({ flyers: [{ id: 0, name: 'Kachi', career: a, won: false }, { id: 1, name: 'Piko', career: b, won: false }] }); r.go(1); r.e.key('Enter');
@@ -154,6 +159,42 @@ const finish = (session: ConstructorParameters<typeof AfterLevel>[0], levels: nu
   const after = new AfterLevel(session, new PurseStore(memory().of), levels, () => {}, quit, crew, undefined, { careers, open });
   return { after, careers, quit, open, on: () => { after.update(0.1); after.update(COUNT_UP); } };
 };
+// user, 2027-01-02: a last picture, all four pilots partying in the cave
+describe('the party', () => {
+  const party = () => ({}) as CanvasImageSource;
+  it('comes by itself after the landing, once, and waits; then totals, credits, title', () => {
+    const r = rig({ party }); r.go(AWAY + LANDS + 1); expect(r.e.part).toBe('home'); expect(r.play).toHaveBeenCalledWith('level-clear'); r.go(THE_END - LANDS);
+    expect(r.e.part).toBe('party'); expect(r.said).toHaveBeenLastCalledWith(expect.stringContaining(`${PARTY_WORDS} The end. ${PRIZE}`)); expect(r.said.mock.calls.filter(([t]) => String(t).includes('The end'))).toHaveLength(1);
+    r.go(60); for (const part of ['party', 'totals', 'credits']) { expect(r.e.part).toBe(part); expect(r.quit).not.toHaveBeenCalled(); r.e.key('Enter'); r.go(1); } expect(r.quit).toHaveBeenCalledOnce();
+  });
+  it('is not missed by skipping the flight, nor when home\'s own pictures do not come', () => {
+    const r = rig({ party }); r.go(1); r.e.key('Enter'); r.e.key('Enter'); expect(r.e.part).toBe('party');
+    const none = rig({ party, here: () => ({ ready: false, failed: true, progress: 0 }) }); none.go(7); expect(none.e.part).toBe('party');
+  });
+  it('a picture that is late does not come: "The end" stays at home, then the totals', () => {
+    let here = false; const r = rig({ party: () => here ? party() : null }); r.go(AWAY + THE_END + 1); expect(r.said).toHaveBeenLastCalledWith(expect.stringContaining('The end.')); here = true; r.go(5); expect(r.e.part).toBe('home');
+    r.e.key('Enter'); expect(r.e.part).toBe('totals');
+  });
+  it('without motion home is still seen as long as with it', () => { const r = rig({ party, still: true }); r.go(AWAY + THE_END - 1); expect(r.e.part).toBe('home'); r.go(2); expect(r.e.part).toBe('party'); });
+  it('without motion nothing in it moves, with it the fire does', () => {
+    const drawn = (still: boolean, t: number) => {
+      const calls: string[] = [], g = new Proxy({} as Record<string, unknown>, { get: (o, k) => k in o ? o[k as string] : (...a: unknown[]) => { calls.push(`${String(k)} ${a.join()}`); return { addColorStop: () => {} }; }, set: (o, k, v) => { o[k as string] = v; return true; } });
+      drawParty(g as unknown as CanvasRenderingContext2D, party(), still ? null : t); return calls;
+    };
+    expect(drawn(true, 1)).toHaveLength(1); expect(drawn(false, 1)).not.toEqual(drawn(false, 1.5));
+  });
+  it('words name all four; no flame burns twice running; the four blink each in their own time', () => {
+    for (const n of PILOT_NAMES) expect(PARTY_WORDS).toContain(n);
+    for (let k = 0; k < 40; k++) { const [a, b] = [k, k + 1].map(i => flameAt((i + 0.5) / FIRE.fps)); expect(a).not.toBe(b); expect(a).toBeLessThanOrEqual(FIRE.n); }
+    expect(EYES).toHaveLength(4); expect(new Set(EYES.map(e => e.every)).size).toBe(4);
+    for (let i = 0; i < 4; i++) { const shut = Array.from({ length: 600 }, (_, k) => blinks(i, k / 20)).filter(Boolean).length; expect(shut).toBeGreaterThan(5); expect(shut).toBeLessThan(60); }
+  });
+  it('the file holds the picture and its strip of small ones', () => {
+    const b = readFileSync(`public/${PARTY_FILE}`); expect(b.length).toBeLessThan(330_000);
+    expect([b.readUInt32BE(16), b.readUInt32BE(20)]).toEqual([960, 540 + FIRE.h]); for (const e of EYES) { expect(e.from).toBeGreaterThanOrEqual(FIRE.n * FIRE.w); expect(e.from + e.w).toBeLessThanOrEqual(960); expect(e.h).toBeLessThanOrEqual(FIRE.h); }
+  });
+});
+
 describe('from the last level to the ending', () => {
   it('only the last level leads there, and the results come first', () => {
     const s = new HostSession([testLevel(), testLevel()], 'hero-b', T), r = finish(s, 2); s.world.done = true; r.on(); r.after.key('Enter'); expect(r.open).not.toHaveBeenCalled();

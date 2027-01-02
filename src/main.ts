@@ -20,6 +20,7 @@ import { isDone, learn, Pads, rawPads } from './app/gamepad';
 import { FixedStep } from './app/loop';
 import { NuggetFx } from './app/nuggetFx';
 import { PairCanvas } from './app/pairCanvas';
+import { PARTY_FILE } from './app/party';
 import { PurseStore, PURSE_2 } from './app/purse';
 import { CareerStore, CAREER_2 } from './app/career';
 import { Ending } from './app/ending';
@@ -30,9 +31,10 @@ import { route } from './app/route';
 import { SpriteRenderer } from './app/spriteRender';
 import { TerrainLayer } from './app/terrain/terrainLayer';
 import { drawWeather, drawWeatherFront } from './app/weatherLook';
-import { files, type State } from './app/files';
+import { Files, files, type State } from './app/files';
 import { BasketLayer, basketNews } from './app/basketArt';
 import { mixedLeft } from './core/baskets';
+import { JOURNEY, JourneyMap, STOPS } from './app/journey';
 import { Ahead, levelFiles } from './app/levelFiles';
 import { LoadingScreen } from './app/loading';
 import { spriteSet } from './app/sprites';
@@ -70,14 +72,16 @@ const progress = new Progress(), reached = () => startLevel || progress.reached;
 /** The level the title offers to continue at, with the pilot who flew alone last; none before anything was played. */
 const resume = (): Resume | undefined => resumeFor(progress, using.touch, startLevel);
 const courseName = (file: string) => file.split('/').pop()!.replace('.tmj', '');
-let sprites: SpriteRenderer | null = null;
+let sprites: SpriteRenderer | null = null, journey: JourneyMap | null = null;
 
 /** Its keys come first: M is not "any key". */
 const sound = new Sound(), volumes = (): Volumes => [soundLabel(sound.settings), musicLabel(sound.settings)];
 sound.attach(window);
 
 const filesOf = new Map<number, string[]>(), picturesOf = (map: number) => { let f = filesOf.get(map); if (!f) filesOf.set(map, f = levelFiles(MAPS[map]!, MAP_FILES[map]!)); return f; };
-const ahead = new Ahead(files, picturesOf);
+const ahead = new Ahead(files, picturesOf, [JOURNEY]);
+/** The ending's last picture, asked for as the ending begins; apart, so that `ahead` does not let go of it from one land to the next. */
+const feast = new Files();
 const loading = new LoadingScreen($, text => { $('menu-say').textContent = text || (menuOn ? aloud() : ''); });
 /** The map whose pictures are still on their way, or null: until they are here nothing is drawn, simulated or answered. */
 let missing: { map: number; state: State } | null = null, sounds = false;
@@ -87,7 +91,7 @@ function ready(now: number, next: number | null, at: number): boolean {
   missing = state && { map: now, state };
   loading.update(state, at);
   if (state) return false;
-  if (!sprites) { const s = spriteSet(files); sprites = new SpriteRenderer(s); title.useSprites(s); splash.useSprites(s); }
+  if (!sprites) { const s = spriteSet(files); sprites = new SpriteRenderer(s); journey = new JourneyMap(s); title.useSprites(s); splash.useSprites(s); }
   if (!sounds && ahead.idle(next)) { sounds = true; void sound.load(); }
   return true;
 }
@@ -180,7 +184,7 @@ function play(session: Session) {
   const owned = copters(), golden = new Set(session.crew.filter((_, i) => owned[i])), chime = (s: Parameters<typeof sound.play>[0]['sound']) => sound.play({ sound: s });
   const crew: Crew | undefined = two ? { seats: () => seats, names: session.world.copters.map(c => pilotName(c.pilot)) as [string, string] } : undefined;
   const after = session.world.level.race ? new AfterRace(session, times, courseName(MAP_FILES[session.levelIndex]!), say, quit, crew) : new AfterLevel(session, purse, LEVELS.length, say, quit, crew && { ...crew, purse: purse2 }, chime, { careers, open: () => new Ending({
-    flown: session.world, levels: LEVELS, files: LEVEL_FILES, say, play: chime, quit, still: matchMedia('(prefers-reduced-motion: reduce)').matches, here: map => files.state(picturesOf(map)),
+    flown: session.world, levels: LEVELS, files: LEVEL_FILES, say, play: chime, quit, still: matchMedia('(prefers-reduced-motion: reduce)').matches, here: map => files.state(picturesOf(map)), party: () => { feast.load([PARTY_FILE]); return feast.picture(PARTY_FILE); },
     flyers: session.crew.map((id, i) => ({ id, name: pilotName(copterById(session.world, id)?.pilot ?? ''), career: careers[i]!, won: owned[i] === null })),
   }), cleared: level => progress.cleared(level) });
   // Any key ends the title card; after a cleared level the keys belong to the results and the workshop.
@@ -193,7 +197,7 @@ function play(session: Session) {
         if (!two) return choose(keyAction(e.code)!);
         { const was = seats; seats = takeSeat(seats, e.code); if (seats !== was) return; } // plugged in again: its first press only takes its seat
         return chooseBoth(keyAction(e.code)!, whoPressed(seats, e.code));
-      case 'skip card': if (two && session.intro > NET.titleCard - DEAF) return;
+      case 'skip card': if (two && session.intro > (session.mapped ? NET.mapCard : NET.titleCard) - DEAF) return;
         return session.skipIntro();
       case 'after': return after.key(e.code);
       case 'title': return quit();
@@ -204,11 +208,17 @@ function play(session: Session) {
     if (pause !== null && !after.on) { const hit = pauseHit(...canvasPoint(e), session.solo); if (hit) { if (hit.item !== pause.cursor) pause = { cursor: hit.item }; if (two) chooseBoth(hit.key, MOUSE); else choose(hit.key); } }
     else if (after.on) after.click(...canvasPoint(e)); else if (session.stranded) location.reload(); else if (using.touch && session.intro > 0) session.skipIntro();
   });
+  // with the map up there are no buttons beside the picture: a tap there skips it too
+  window.addEventListener('click', e => { if (e.target !== canvas && using.touch && !touch.upright && map() && !after.on && pause === null) session.skipIntro(); });
   const keys = new KeyboardInput(), loop = new FixedStep(T.dt), terrain = new TerrainLayer($('back'));
   terrain.cave.hook = (w, c) => sprites?.lampHook(w, c);
   // Read-only hook for tools/coop-e2e.mjs.
   if (new URLSearchParams(location.search).has('e2e')) Object.assign(window, { __ugh: { world: () => session.world, ownId: () => session.ownId, intro: () => session.intro, view: () => view, light: () => terrain.cave } });
   keys.attach(window);
+  /** The journey map's picture, if the card up now is the map and it is here. */
+  const map = () => session.intro > 0 && session.mapped && STOPS[session.levelIndex] ? files.picture(JOURNEY) : null, still = matchMedia('(prefers-reduced-motion: reduce)');
+  /** The world whose card was last said aloud. */
+  let announced: typeof session.world | null = null;
   /** How solid each part of the display is now (debugRender.ts hudSolid). */
   let solid = [1, 1, 1];
   /** The hint for all, and each of two pilots' own. */
@@ -223,6 +233,7 @@ function play(session: Session) {
     const i = session.levelIndex, coming = rulesOf(session.world.level).next(i), follows = MAPS[coming] && !MAPS[coming].race === !session.world.level.race ? coming : null;
     const ending = after instanceof AfterLevel ? after.ending : null;
     session.loaded = ready(...(ending?.maps ?? [i, follows] as const), now);
+    if (STOPS[i] && files.picture(JOURNEY)) session.showMap();
     const events: GameEvent[] = [], elapsed = loop.advance((now - last) / 1000), ticks = pause !== null && session.solo ? 0 : elapsed;
     for (let n = ticks; n > 0; n--) {
       const idle = after.on || pause !== null, inp = two ? keys.read(...seats[0]) : keys.read(), mate = two ? keys.read(...seats[1]) : undefined;
@@ -239,13 +250,17 @@ function play(session: Session) {
     last = now;
     refused = refused.map(s => Math.max(0, s - ticks * T.dt));
     after.update(session.loaded && !touch.upright ? ticks * T.dt : 0); // nothing to miss behind the upright screen
-    touch.show(session.loaded && !two && pause === null && !after.on && !session.stranded, tuningOf(session.world, session.ownId).active?.id ?? null, hasStone(session.world.level), baskets.signOf(session.world, session.ownId));
+    touch.show(session.loaded && !two && !map() && pause === null && !after.on && !session.stranded, tuningOf(session.world, session.ownId).active?.id ?? null, hasStone(session.world.level), baskets.signOf(session.world, session.ownId));
     upright(session.solo, now);
     if (!session.loaded) { requestAnimationFrame(frame); return; }
+    if (session.intro > 0 && session.world !== announced) {
+      announced = session.world;
+      if (!announced.level.race) say(`Level ${session.levelIndex + 1} of ${LEVELS.length}. ${announced.level.name}.`);
+    }
     sound.frame(session.world, events, view, ticks * T.dt, !after.on && session.intro <= 0 && !session.stranded && !(pause !== null && session.solo), sprites?.takeWoken());
     sound.music.want(ending?.track ?? trackOf(session.world.level), ending ? 'play' : pause !== null && session.solo ? 'paused' : after.on || session.stranded ? 'soft' : 'play');
     if (after.on || session.stranded) pause = null;
-    const notice = (ending ? null : noticeOf(session)) ?? (padLeft > 0 ? padNote : now < soundUntil ? soundNote : sound.blocked ? WANT_KEY : null);
+    const notice = (ending ? null : noticeOf(session)) ?? (padLeft > 0 && padNote ? padNote : now < soundUntil ? soundNote : sound.blocked ? WANT_KEY : null);
     if (sprites && !ending) { sprites.marked = !!two; sprites.gold = golden; }
     if (after.covers) { after.draw(g, sprites); if (notice) drawNotice(g, notice, two ? 136 : undefined); requestAnimationFrame(frame); return; }
     const w = session.world, me = copterById(w, session.ownId);
@@ -287,14 +302,15 @@ function play(session: Session) {
     else if (race) drawRaceHud(g, w, session.ownId, view, solid); else drawHud(g, w, session.ownId, view, refused[0], solid);
     if (two) sprites?.drawFlags(g);
     if (banner) { g.save(); g.globalAlpha = 0.7; drawKept(g, banner, label.x + 4, label.y + 4, 2, undefined, 'left'); g.restore(); }
-    const n = session.levelIndex;
-    if (session.intro > 0) drawTitleCard(g, race ? 'Race' : `Level ${n + 1}`, w.level.name, session.intro);
+    const n = session.levelIndex, island = map();
+    if (island && sprites && journey) journey.draw(g, island, w, sprites, { level: n, left: session.intro, whole: NET.mapCard, still: still.matches });
+    else if (session.intro > 0) drawTitleCard(g, race ? 'Race' : `Level ${n + 1}`, w.level.name, session.intro);
     else if (after.on) { two?.under(g, shown); after.draw(g, sprites); }
     else if (session.stranded) {
       drawHostLeft(g);
       say(hostLeft().join('. '));
     }
-    if (notice && !session.stranded) drawNotice(g, notice, two ? under + 18 : undefined);
+    if (notice && !session.stranded) drawNotice(g, notice, island ? 510 : two ? under + 18 : undefined);
     if (helping) {
       helps.forEach((at, i) => { if (at) drawHint(g, at.lines, at.box, at.solid, i); });
       const help = helps.find(Boolean)?.lines ?? null;

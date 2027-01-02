@@ -23,6 +23,10 @@ export interface Session {
   readonly levelIndex: number;
   /** Seconds left of the level's title card; the world waits while it shows. */
   readonly intro: number;
+  /** Is this card the journey map? Then it lasts NET.mapCard. The guest knows by the host's `intro`, longer than a title card's. */
+  readonly mapped: boolean;
+  /** The map's picture is here: a level's first card becomes the map, unless it is running already (a retry and a race keep the title card; the host decides for both). */
+  showMap(): void;
   /** `mate`: the second pilot's input, when two share this computer. */
   tick(input: PilotInput, mate?: PilotInput): void;
   /** Are this side's pictures of the level here? main.ts keeps it up to date; without them nothing here moves. */
@@ -58,6 +62,8 @@ export const NET = {
   flightEvery: 2,
   /** Seconds the level's title card shows before play starts. */
   titleCard: 1.8,
+  /** The same for the journey map, which a level's first try shows instead. */
+  mapCard: 3.5,
   /** Seconds of silence before a guest says hello again, before the other side counts as away, and before a host flies on alone. */
   knock: 1, away: 3, giveUp: 30,
   /** Seconds the title card is held at most for a guest whose pictures are still on their way, and before the host is told so. */
@@ -105,6 +111,8 @@ export class HostSession implements Session {
   readonly ownId = HOST_ID;
   readonly crew: readonly number[] = [HOST_ID];
   intro = NET.titleCard;
+  mapped = false;
+  private retry = false;
   private ticks = 0;
   private guest: string | null = null;
   private guestPilot: string | null = null;
@@ -191,6 +199,7 @@ export class HostSession implements Session {
     if (left && user === this.guestUser) Object.assign(c, { passed: left.passed, finish: left.finish, crashes: left.crashes });
     this.guestUser = user;
     this.world.copters = [...this.world.copters.filter(o => o !== left), c];
+    if (this.mapped && this.intro > 0) this.intro = NET.mapCard; // from the start for both, or the guest could not tell which card it is
     this.welcome(peer);
   }
 
@@ -209,12 +218,14 @@ export class HostSession implements Session {
 
   skipIntro() { if (!this.holding) this.intro = 0; }
 
+  showMap() { if (!this.retry && !this.world.level.race && this.intro === NET.titleCard) { this.mapped = true; this.intro = NET.mapCard; } }
+
   ready(gear: Gear, mateGear?: Gear) { this.gear = gear; if (this.mate && mateGear) this.guestGear = mateGear; this.done.host = true; this.flyOn(); }
 
   /** The next level, or the failed one again, starts once everyone still here is ready. */
   private flyOn() {
     if (!this.done.host || (this.guest !== null && !this.done.guest)) return;
-    if (isFailed(this.world)) this.begin(); else this.next();
+    if (isFailed(this.world)) this.begin(true); else this.next();
   }
 
   /** Continue from the workshop: the next level, if the level is cleared and there is one; after a race, the same course again. */
@@ -222,13 +233,14 @@ export class HostSession implements Session {
     const { level } = this.world, i = rulesOf(level).next(this.levelIndex), to = this.levels[i];
     if (!this.world.done || isFailed(this.world) || !to || !to.race !== !level.race) return false;
     this.levelIndex = i;
-    this.begin();
+    this.begin(false);
     return true;
   }
 
-  restart() { if (this.solo) this.begin(); }
+  restart() { if (this.solo) this.begin(true); }
 
-  private begin() {
+  private begin(retry: boolean) {
+    this.retry = retry; this.mapped = false;
     this.paidUser = null;
     this.done = { host: false, guest: false }; this.guestLoaded = false; this.held = 0;
     this.fromGuest.clear(); this.outbox = []; this.guestDrop = null; // they belong to the level just left
@@ -289,6 +301,7 @@ export class GuestSession implements Session {
   private knock = 0;
   private host: string | null = null;
   intro = 0;
+  mapped = false;
   private ticks = 0;
   private fromHost = new EventQueue();
   ownTime = 0;
@@ -319,7 +332,7 @@ export class GuestSession implements Session {
   private hello(back?: true) { this.net.send({ t: 'hello', v: PROTOCOL, pilot: this.pilot, ...wireGear(this.gear), baskets: true, ...(back ? { back } : {}) }); }
 
   private load(level: number) {
-    this.levelIndex = level;
+    this.levelIndex = level; this.mapped = false;
     this.fromHost.clear(); this.heard = null; this.ownTime = 0; this.held = 0; this.lent = this.told = false; // they belong to the level just left
     this.world = newWorld(this.levels[level]!, [this.pilot], this.T, [this.gear]);
     Object.assign(this.world.copters[0]!, { id: this.ownId, ...startOf(this.world.level, this.ownId) });
@@ -347,7 +360,7 @@ export class GuestSession implements Session {
   private apply(s: Snapshot) {
     if (s.level !== this.levelIndex || (this.world.done && !s.done)) this.load(s.level); // the next level, or the same one again
     this.heard = s;
-    this.intro = s.intro;
+    this.intro = s.intro; this.mapped ||= s.intro > NET.titleCard;
     const mine = this.own(), fromHost = s.copters.find(c => c.id === this.ownId);
     if (fromHost) mine.load = fromHost.load;
     // our own count, unless the host knows of more (we lost it in a silence) or the race is over: then both must show the same
@@ -375,6 +388,7 @@ export class GuestSession implements Session {
 
   /** The host's card drives co-op: the guest's copter waits until the host's card is gone. */
   skipIntro() {}
+  showMap() {}
   restart() {}
 
   tick(input: PilotInput) {

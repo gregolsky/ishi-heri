@@ -319,7 +319,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   22 steps by levels 5, 10, 20 and 35 (was 4, 8, 12, 18); a good one 7, 12, 18 and all 22 (was 6, 11, 16, 22).
 - **Saving** (default): nuggets, upgrades and the active item in use (optional, so older saves load) in localStorage, versioned. Invalid nuggets count as 0, an upgrade the game no longer has is
   dropped (a level it no longer has becomes the highest), the rest is kept; another version is a fresh start. The save is
-  read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The furthest level reached is saved too (`progress.ts`, `ugh2.progress.2`; two pilots at one computer share it): the next level once one is cleared, never lower, and the last one stays after Caldera; so is the last level played (see The menu).
+  read again when another tab changes it. A level pays when it is cleared (a failed one never), once per session, so leaving one half-way loses only that level's pay. The furthest level reached is saved too (`progress.ts`, `ugh2.progress.3`; two pilots at one computer share it): the next level once one is cleared, never lower, and the last one stays after Mountain Heart; so is the last level played (see The menu).
 - **Replays pay**: replaying a finished level in a later visit (by its level code) pays its nuggets again, on purpose.
 - **Co-op** (default): each pilot has their own purse and upgrades. Both visit the workshop at once; the next level starts when
   both are ready, or when the guest leaves. If the host leaves, the guest is told and goes back to the title. A peer's upgrades
@@ -397,14 +397,24 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   up to the leader; then the other one's is. Added seconds show as "+3 s" beside the racer and in the results.
 - Races: docs/RACE.md.
 
+## The journey map (src/app/journey.ts)
+
+A level's first title card: the island of all the lands, with the copters flying from the last level's stop to this one's. `LANDS` holds the
+stops in the order the levels are played; more levels need their stops there and a picture (`public/journey.png`) that has the place. The
+picture is asked for after the title's own and never waited for: without it, or without a stop for the level, the short title card shows.
+
 ## The ending (src/app/ending.ts)
-- After the last level's results: the flight home (`flightHome.ts` where and when, `endingScene.ts` drawing), the totals, the credits
-  (`credits.ts`), the title. One key or tap moves on, not in a part's first 0.5 s (`Deaf`); either of two pilots may press it. Races have none of it.
+- After the last level's results: the flight home (`flightHome.ts` where and when, `endingScene.ts` drawing), the party, the totals, the
+  credits (`credits.ts`), the title. One key or tap moves on, not in a part's first 0.5 s (`Deaf`); either of two pilots may press it. Races have none of it.
 - **Credits** roll page by page: the title, the pilots, the passengers, the CC BY sounds in full, "With thanks to" everyone whose
   sound ships (`SOUND_MAKERS`, as art/sfx/LICENSES.md "In the game" spells them; a test keeps the two in step; user 2026-12-27), and
   the thanks for playing. The screen reader hears all of it.
 - **Flight**: 5 s through one level of each land, then 13 s home to the first level, to its music. The next land's pictures load while
   this one shows; one that does not come within 6 s is left out. Without motion (prefers-reduced-motion) each shot is a still.
+- **Party** (`party.ts`; user 2027-01-02): all four pilots on a stone couch by the fire, guests behind, the golden copter outside; "The end"
+  and the new copter's line stand on it, and it stays darkened behind the totals and credits. One file, `public/ending/party.png`: the
+  picture, and in a strip under it two more fires and four pairs of closed eyes. It is asked for as the ending begins and never waited for:
+  if it is not here 10 s into the last leg, "The end" shows over home as before. Skipping the flight leads to it. Without motion it is a still.
 - **Totals** (`career.ts`, `ugh2.career` and `ugh2.career2`): cleared levels only, added with the pay and under its guard; failed or
   restarted flights count for nothing. Rescued, drowned and fell are counted for the level, so for each of its pilots. The screen
   says from which day and level they count.
@@ -424,11 +434,13 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
 - **Where to start** is one screen (`start`) for alone, host and two here: Continue (the last level played, chosen already),
   Highest level (only when the furthest reached is higher, so a replay never hides it), New game, Enter a level code. The level travels
   with the screens (`Flight`) to the game. `?level=N` offers level N as Continue.
-- **Saves from before the caves** (2026-12-31) number the volcano's levels seven lower. The furthest and last level
-  are kept under a key of their own since (`ugh2.progress.2`); while it is missing or broken the old one (`ugh2.progress`) is read with
-  the levels moved (`progress.ts` `levelNow`), and it is never written, so an old build in an open tab moves nothing. Who had only just
-  cleared the winter (furthest 28) goes on in Glow Cave, not Rush Hour. The career's "from level N" is not moved: words only.
-- **Last played** (`progress.ts`, the same `ugh2.progress.2` object, fields `last` and `pilot` beside `reached`): starting any level
+- **Saves from earlier orders of the levels.** The caves came in between winter and the volcano (2026-12-31, key
+  `ugh2.progress.2`) and moved after it, last (2027-01-02, key `ugh2.progress.3`). While the newest key is missing or broken the
+  next older one is read: `ugh2.progress` (before the caves) numbers its 35 levels as now; `ugh2.progress.2`, and an old-key save
+  marked `caves`, has the caves at 28–34 and the volcano at 35–41, moved to the same maps (`progress.ts` `fromBetween`). Older keys are
+  never written, so an old build in an open tab moves nothing. Who had only just cleared the winter (furthest 28) goes on at Rush
+  Hour, as a new player would. The career's "from level N" is not moved: words only.
+- **Last played** (`progress.ts`, the same `ugh2.progress.3` object, fields `last` and `pilot` beside `reached`): starting any level
   of the game saves it (a race never), clearing one saves the next. Older saves without `last` continue at the furthest. Like the
   furthest, it is saved by an online guest and with `?level=N` too, since clearing a level already counts there. Read values are
   checked (whole level numbers, clamped; a known pilot) and a refused or full store only forgets at the page's end.

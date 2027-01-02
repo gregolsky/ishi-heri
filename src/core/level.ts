@@ -31,7 +31,7 @@ export interface PteroPath { points: Point[]; speed: number }
  */
 export interface Spider { x: number; top: number; high: number; low: number; speed: number; phase: number }
 
-/** The game's six biomes, seven levels each: they set the backdrop and the art. In the order they came; the caves are played between winter and volcano. */
+/** The game's six biomes, seven levels each: they set the backdrop and the art. In the order they are played: the caves, inside the volcano's mountain, come last. */
 export const BIOMES = ['plains', 'jungle', 'desert', 'winter', 'volcano', 'caves'] as const;
 export type Biome = (typeof BIOMES)[number];
 

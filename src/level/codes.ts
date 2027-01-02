@@ -3,13 +3,13 @@
  * shortcut: the words ship in the client, so anyone can read them; fine for a save word, add a server if it ever guards anything.
  */
 export const LEVEL_CODES = [
-  // the weather levels (06b, 12b, 18b, 24b, 29b) and the caves (24c to 24i) were slotted in later: every older word still opens the same map
+  // the weather levels (06b, 12b, 18b, 24b, 29b) were slotted in later, the caves (31 to 37) came last: every word opens the same map as ever
   'GRUNT', 'PEBBLE', 'EMBER', 'TUSK', 'FERN', 'CLUB', 'THUNDER',
   'MAMMOTH', 'SPEAR', 'FLINT', 'BOULDER', 'DRUM', 'TORCH', 'MONSOON',
   'ANTLER', 'GECKO', 'CHISEL', 'BISON', 'NUGGET', 'SLATE', 'DUSTER',
   'CLAM', 'HEARTH', 'TOTEM', 'WOOLLY', 'OCHRE', 'BONFIRE', 'FROST',
-  'LANTERN', 'PILLAR', 'GLOOM', 'CRYSTAL', 'SPIDER', 'FLOOD', 'QUARTZ',
   'MOSSY', 'GOURD', 'SABRE', 'DODO', 'GRAVEL', 'CINDER', 'TARPIT',
+  'LANTERN', 'PILLAR', 'GLOOM', 'CRYSTAL', 'SPIDER', 'FLOOD', 'QUARTZ',
 ];
 
 /** The level index (from 0) a typed word opens, any case, spaces around ignored; null for a word that is not one. */

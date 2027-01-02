@@ -21,10 +21,11 @@ import { T } from './helpers';
 const cave = LEVELS.find(l => l.name === 'Glow Cave')!, CAVE_BACK = `../public/terrain/${LEVEL_FILES[LEVELS.indexOf(cave)]!.split('/').pop()!.replace('.tmj', '')}-back.png`;
 
 describe('the caves', () => {
-  it('seven levels between winter and the volcano, from 24c Glow Cave, each with a level code', () => {
-    const at = LEVEL_FILES.findIndex(f => f.endsWith('/24c-glow-cave.tmj'));
+  it('seven levels after the volcano, from 31 Glow Cave to the last, Mountain Heart, each with the level code it always had', () => {
+    const at = LEVEL_FILES.findIndex(f => f.endsWith('/31-glow-cave.tmj'));
     expect(LEVELS.slice(at, at + 7).map(l => [l.biome, l.name])).toEqual(['Glow Cave', 'The Low Road', 'Black Lake', 'Crystal Well', 'Spider Hall', 'Rising Dark', 'Mountain Heart'].map(n => ['caves', n]));
-    expect([LEVELS[at - 1]!.biome, LEVELS[at + 7]!.biome]).toEqual(['winter', 'volcano']);
+    expect([LEVELS[at - 1]!.name, at + 7]).toEqual(['Caldera', LEVELS.length]);
+    expect(LEVEL_CODES.slice(at, at + 7)).toEqual(['LANTERN', 'PILLAR', 'GLOOM', 'CRYSTAL', 'SPIDER', 'FLOOD', 'QUARTZ']);
     expect(LEVEL_FILES.some(f => f.includes('/trials/'))).toBe(false);
     expect(LEVELS).toHaveLength(42);
     expect(LEVEL_CODES).toHaveLength(42);

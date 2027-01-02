@@ -59,7 +59,7 @@ Difficulty is the mean of the fare beats (0 easy, 1 hard).
 | 32 | Sea Stacks | volcano | 2160×1440 (2.3×2.7) | stack-top pads over open water | sea stacks in a crater lake: each stack top a pad above open water | - | 5 | - | stone tree ptero | 1-4 2-5@6 4-3 5-1 3-2H@50 1-5 | 0.48 |
 | 33 | The Big Valley | volcano | 2160×1440 (2.3×2.7) | everything together | a river through the valley, draining off the right edge under a natural bridge | - | 5 | right+up | stone tree ptero | 1-3 3-5@14 5-2 2-4H 4-5@75 5-1 | 0.47 |
 | 34 | Ashfall | volcano | 2160×1440 (2.3×2.7) | WEATHER ash: stamina burns in the open, rest under rock | a hot spring below the first pad, the only open water under the ash | ash | 5 | - | - maxWaiting 3 | 3-1 1-2@0 2-4@6 4-5H 5-3@22 1-4H 3-5 5-2H 2-1 | 0.50 |
-| 35 | Caldera | volcano | 2160×1440 (2.3×2.7) | finale: eight fares, three heavy, three waiting | a caldera lake round a central spire, every low pad above it | - | 5 | left | stone tree ptero maxWaiting 3 | 1-5H 5-3 3-2@10 2-4H 4-1@40 1-3 3-5@70 5-2H | 0.51 |
+| 35 | Caldera | volcano | 2160×1440 (2.3×2.7) | the volcano's last: eight fares, three heavy, three waiting | a caldera lake round a central spire, every low pad above it | - | 5 | left | stone tree ptero maxWaiting 3 | 1-5H 5-3 3-2@10 2-4H 4-1@40 1-3 3-5@70 5-2H | 0.51 |
 
 Since 2026-12-24 every level from 07 (The Stone and the Tree) on has a stone and a fruit tree, whatever its Objects column
 says, and the levels before it have neither: resting only refills a third of the bar. Placements are in tools/make-levels.ts
@@ -104,6 +104,7 @@ roots stand on rock (2026-12-26): 09, 20, 24, 27.
   - a breather at each biome's start, about halfway down the last biome;
   - the weather level near or at the top of its biome;
   - the volcano hardest.
+- The caves (2026-12-31, last since 2027-01-02) are not scored: the darkness has no part in the sum.
 - "On the curve" means within ±1.2 of the target.
 
 | # | Level | before, no upgrades | before, typical upgrades | after, no upgrades | after, typical upgrades | target | off the curve |
@@ -241,22 +242,24 @@ roots stand on rock (2026-12-26): 09, 20, 24, 27.
 
 ## Caves (2026-12-31)
 
-Seven levels between winter and the volcano, files 24c to 24i (they sort after 24b-whiteout, so no older file or level
-code moved). Darkness is the one new thing: the lantern sees less the faster the copter goes (src/app/terrain/caveLight.ts),
+Seven levels after the volcano, inside its mountain, the last biome: files 31 to 37 (they sort after 30-caldera; each level code
+opens the same map as ever). They came in between winter and the volcano as 24c to 24i and moved last on 2027-01-02 (the user's call: "I thought
+we were putting them after volcano - inside the mountains where the volcano is"); Mountain Heart is the last level.
+Darkness is the one new thing: the lantern sees less the faster the copter goes (src/app/terrain/caveLight.ts),
 so each level is built round sight against stopping distance. Every strip has a torch within 160 px (`torchToStrip`); most
 torches start dark and stay lit once a lantern passes. No sky weather: the biome's weather slot is Rising Dark's flood.
 No pterodactyl: it has no glowing eyes, and at lantern range (about 300 px still) it arrives inside a second.
-24c is the old trial map `levels/trials/caves.tmj`, unchanged.
+31 Glow Cave is the old trial map `levels/trials/caves.tmj`, unchanged.
 
 | # | Name | Size px | The one idea | Pads | Fares | Torches lit/dark | Spiders | Difficulty |
 |---|---|---|---|---|---|---|---|---|
-| 24c | Glow Cave | 2160×1440 | first cave: lantern, torches, a spider; big hall, pool round a pillar, a dark side chamber | 6 | 1-3 2-4@0 3-6 6-5H 4-1@20 5-2H 4-6 | 3/9 | 2 | 0.49 |
-| 24d | The Low Road | 2260×1360 | two long low galleries joined at both ends, teeth from roof and floor; nearly every torch dark, so the way out lights the way back | 6 | 1-4 5-2@0 4-6 2-5H 6-1@24 3-5 4-1 | 2/8 | 0 | 0.47 |
-| 24e | Black Lake | 2200×1320 | a lake under two rock curtains that hang to 220 px over the water; the tree and stone on the island between them; the easiest of the deep caves | 5 | 1-2 4-5@0 2-3 5-1H 3-4@20 1-5 2-4H | 2/7 | 0 | 0.47 |
-| 24f | Crystal Well | 1080×2880 | a tall shaft of staggered ledges and two pockets, crystals on the ledge edges, a pool at the foot: coming down with a rider | 6 | 6-2 5-1@0 1-4H 2-6 4-3@20 3-5H 6-1 | 3/6 | 0 | 0.47 |
-| 24g | Spider Hall | 2270×1370 | three spiders of different lengths and rhythms across the hall, lit floor spots between them to wait on; the long way round is down the side shafts and through the tunnel | 6 | 1-3 2-4@0 3-5 6-2H 4-1@20 5-6 6-3 | 4/8 | 3 | 0.47 |
-| 24h | Rising Dark | 1360×2280 | WEATHER slot: the bottom chamber floods (2140 to 1620 at 4 px/s after 30 s) and drives the work up through shelves open on alternate sides | 6 | 3-1 2-5@0 1-6 5-2H 6-3@24 4-5 1-4 6-3H | 2/7 | 0 | 0.49 |
-| 24i | Mountain Heart | 1840×1680 | finale: a hub hall, tunnels off both sides (the east middle one blind), a vent down to a hot pool, heavy riders, two spiders | 6 | 5-3 2-6@0 3-1H 6-4 1-5@20 4-2H 5-6 3-4H | 5/7 | 2 | 0.49 |
+| 31 | Glow Cave | 2160×1440 | first cave: lantern, torches, a spider; big hall, pool round a pillar, a dark side chamber | 6 | 1-3 2-4@0 3-6 6-5H 4-1@20 5-2H 4-6 | 3/9 | 2 | 0.49 |
+| 32 | The Low Road | 2260×1360 | two long low galleries joined at both ends, teeth from roof and floor; nearly every torch dark, so the way out lights the way back | 6 | 1-4 5-2@0 4-6 2-5H 6-1@24 3-5 4-1 | 2/8 | 0 | 0.47 |
+| 33 | Black Lake | 2200×1320 | a lake under two rock curtains that hang to 220 px over the water; the tree and stone on the island between them; the easiest of the deep caves | 5 | 1-2 4-5@0 2-3 5-1H 3-4@20 1-5 2-4H | 2/7 | 0 | 0.47 |
+| 34 | Crystal Well | 1080×2880 | a tall shaft of staggered ledges and two pockets, crystals on the ledge edges, a pool at the foot: coming down with a rider | 6 | 6-2 5-1@0 1-4H 2-6 4-3@20 3-5H 6-1 | 3/6 | 0 | 0.47 |
+| 35 | Spider Hall | 2270×1370 | three spiders of different lengths and rhythms across the hall, lit floor spots between them to wait on; the long way round is down the side shafts and through the tunnel | 6 | 1-3 2-4@0 3-5 6-2H 4-1@20 5-6 6-3 | 4/8 | 3 | 0.47 |
+| 36 | Rising Dark | 1360×2280 | WEATHER slot: the bottom chamber floods (2140 to 1620 at 4 px/s after 30 s) and drives the work up through shelves open on alternate sides | 6 | 3-1 2-5@0 1-6 5-2H 6-3@24 4-5 1-4 6-3H | 2/7 | 0 | 0.49 |
+| 37 | Mountain Heart | 1840×1680 | finale: a hub hall, tunnels off both sides (the east middle one blind), a vent down to a hot pool, heavy riders, two spiders | 6 | 5-3 2-6@0 3-1H 6-4 1-5@20 4-2H 5-6 3-4H | 5/7 | 2 | 0.49 |
 
 Rising Dark's torches all stand above the water's last height (the two that serve the flooded ledges hang on the walls
 just over it). Landmarks differ per level (crystals on Crystal Well's ledges, mushrooms in the galleries, none on Black Lake).
@@ -294,7 +297,7 @@ Spiders show their eyes at least 1 s before they reach (`spiderWarn`).
 ## Weather levels
 
 Each biome ends with a level built around its weather (`docs/WEATHER.md`), slotted in after the biome's sixth map as
-06b, 12b, 18b, 24b and 29b (the finale stays last): 7 Thunderhead (storm), 14 Monsoon (downpour, with rising water),
+06b, 12b, 18b, 24b and 29b (each biome's last map stays last): 7 Thunderhead (storm), 14 Monsoon (downpour, with rising water),
 21 Haboob (sandstorm), 28 Whiteout (blizzard), 34 Ashfall (ash). Light weather (strength 0.5, first spell at 40 s)
 was added to 12 Vine Tunnels (rain), 17 Cistern (sandstorm) and 27 Ice Cavern (blizzard). Level codes still open the same
 maps (`src/level/codes.ts`); the new levels have THUNDER, MONSOON, DUSTER, FROST and CINDER.

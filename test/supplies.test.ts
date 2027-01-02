@@ -145,7 +145,7 @@ describe('two pilots, online', () => {
     expect(wire).toEqual({ gear: { frame: 1 }, kit: ['cake', 'feather'] });
     expect(fromWire(wire)).toEqual({ frame: 1, cake: 1, feather: 1 });
     expect(wireGear({ frame: 1 })).toEqual({ gear: { frame: 1 } }); // without any, the message is as before
-    expect(PROTOCOL).toBe(7);
+    expect(PROTOCOL).toBe(8);
   });
   it('what a peer sends is checked: known items, each once, three at most', () => {
     const hello = (kit: unknown) => decode({ t: 'hello', v: PROTOCOL, pilot: 'hero-b', gear: {}, kit });

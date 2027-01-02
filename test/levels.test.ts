@@ -1,6 +1,6 @@
 import { BIOMES } from '../src/core/level';
-/** The biomes in the order they are played: the caves come between winter and the volcano. */
-const PLAYED = ['plains', 'jungle', 'desert', 'winter', 'caves', 'volcano'] as const;
+/** The biomes in the order they are played: the caves, inside the volcano's mountain, come last. */
+const PLAYED = ['plains', 'jungle', 'desert', 'winter', 'volcano', 'caves'] as const;
 import { describe, expect, it } from 'vitest';
 import { LEVEL_FILES, LEVELS } from '../src/level/levels';
 import { validateLevel } from '../src/level/validate';
@@ -17,7 +17,7 @@ describe('the levels', () => {
     expect([...BIOMES].sort()).toEqual([...PLAYED].sort());
     expect(LEVELS.map(l => l.biome)).toEqual(PLAYED.flatMap(b => Array<string>(7).fill(b)));
     expect(PLAYED.map(b => LEVELS.filter(l => l.biome === b && l.weather && !l.weather.strength).map(l => l.weather!.kind)))
-      .toEqual([['storm'], ['downpour'], ['sandstorm'], ['blizzard'], [], ['ash']]);
+      .toEqual([['storm'], ['downpour'], ['sandstorm'], ['blizzard'], ['ash'], []]);
     // the caves have no sky: their weather level is the water rising underground
     expect(LEVELS.filter(l => l.biome === 'caves' && l.water.some(b => b.rise)).map(l => l.name)).toEqual(['Rising Dark']);
     expect(LEVELS.filter(l => l.biome === 'caves' && l.weather)).toEqual([]);

@@ -107,7 +107,7 @@ describe('online', () => {
     const wire = wireGear(gear);
     expect(isGear(wire.gear)).toBe(true); expect(Object.keys(wire.gear)).not.toContain('turbo');
     expect(wire.spare!.sort()).toEqual(['turbo', 'whistle']); expect(fromWire(wire)).toEqual(gear);
-    expect(PROTOCOL).toBe(7);
+    expect(PROTOCOL).toBe(8);
     const w = newWorld(lv, ['a', 'b'], T, [{ frame: 1 }, gear]), s = snapshotOf(w, 0, 0, []);
     expect(decode({ t: 'snap', s })).not.toBeNull(); expect(gearOf(s)).toEqual(w.gear);
   });

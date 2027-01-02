@@ -11,6 +11,7 @@ interface Spot { x: number; y: number }
 interface Leg { level: string; time: number; from: Spot; to: Spot; bend?: Spot; cam: readonly [Spot, Spot] }
 const at = (x: number, y: number): Spot => ({ x, y });
 export const LEGS: readonly Leg[] = [
+  { level: 'Mountain Heart', time: 5, from: at(1690, 470), to: at(1150, 530), cam: [at(880, 232), at(560, 232)] },
   { level: 'Caldera', time: 5, from: at(1500, 430), to: at(620, 430), cam: [at(1060, 236), at(60, 236)] },
   { level: 'Frozen Lake', time: 5, from: at(1520, 960), to: at(660, 960), cam: [at(1080, 760), at(110, 760)] },
   { level: 'Dune Sea', time: 5, from: at(1380, 420), to: at(960, 760), bend: at(1130, 560), cam: [at(960, 190), at(560, 560)] },

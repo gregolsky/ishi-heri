@@ -56,9 +56,9 @@ describe('the music player', () => {
     const p = player(); p.on(); p.music.want('1a'); await flush(); p.music.want('1b'); expect(p.sources[0]!.stopped).toBeNull(); await flush();
     expect(p.sources).toHaveLength(2); expect(p.sources[0]!.stopped).toBeGreaterThan(0); expect(p.sources[1]!.stopped).toBeNull();
   });
-  it('into the caves and out again: each land\'s song crosses over to the next', async () => {
+  it('from the winter through the volcano into the caves: each land\'s song crosses over to the next', async () => {
     const p = player(); p.on(); let n = 0;
-    for (const name of ['Whiteout', 'Glow Cave', 'Spider Hall', 'Rush Hour']) {
+    for (const name of ['Whiteout', 'Rush Hour', 'Caldera', 'Glow Cave', 'Spider Hall']) {
       const t = trackOf(LEVELS.find(l => l.name === name)!); p.music.want(t, 'soft'); p.music.want(t); await flush(); n++;
       expect(p.sources, name).toHaveLength(n); expect(p.sources[n - 1], name).toMatchObject({ loopStart: 0, loopEnd: 0, stopped: null }); expect(p.fetched.mock.lastCall![0]).toMatch(`/${t}.mp3`); if (n > 1) expect(p.sources[n - 2]!.stopped).toBeGreaterThan(0);
     }

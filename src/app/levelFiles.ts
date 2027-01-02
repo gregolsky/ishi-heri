@@ -15,10 +15,11 @@ export function levelFiles(level: Level, mapFile: string): string[] {
 /** Has the pictures of the level on screen and of the one that comes next, and no others: decoded, all levels and courses would take about 1.4 GB. */
 export class Ahead {
   private has = '';
-  constructor(private files: Files, private of: (map: number) => readonly string[]) {}
+  /** `early`: wanted soon whatever the map, and never waited for: asked for right after the first map's own, and kept. */
+  constructor(private files: Files, private of: (map: number) => readonly string[], private early: readonly string[] = []) {}
   /** Everything for map `now` is asked for; once that is here, map `next` is too. Null when `now` can be drawn, else how far it is. */
   wait(now: number, next: number | null): State | null {
-    const sprites = spriteFiles(this.files), need = [...sprites.urls, ...this.of(now)], more = next === null ? [] : this.of(next);
+    const sprites = spriteFiles(this.files), need = [...sprites.urls, ...this.of(now)], more = [...this.early, ...(next === null ? [] : this.of(next))];
     const has = `${now} ${next} ${sprites.all}`;
     if (has !== this.has) { this.has = has; this.files.keep([...need, ...more]); this.files.retry(need); }
     this.files.load(need);

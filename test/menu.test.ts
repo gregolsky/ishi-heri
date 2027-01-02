@@ -224,14 +224,14 @@ describe('level codes', () => {
   it('a word opens its level, in any case, with spaces around ignored', () => {
     expect(levelByCode(LEVEL_CODES[6]!)).toBe(6);
     expect(levelByCode(' mammoth ')).toBe(LEVEL_CODES.indexOf('MAMMOTH'));
-    expect(levelByCode('Tarpit')).toBe(LEVELS.length - 1);
-    // a word keeps opening its map when levels are slotted in (the weather levels, 2026-12-22; the caves, 2026-12-31)
+    expect(levelByCode('Quartz')).toBe(LEVELS.length - 1);
+    // a word keeps opening its map when levels are slotted in or moved (the weather levels, 2026-12-22; the caves, 2026-12-31, moved last 2027-01-02)
     const file = (w: string) => LEVEL_FILES[levelByCode(w)!]!.split('/').pop();
     expect([file('GRUNT'), file('MAMMOTH'), file('ANTLER'), file('CLAM'), file('MOSSY'), file('TARPIT')])
       .toEqual(['01-first-flight.tmj', '07-stone-and-tree.tmj', '13-crosswind.tmj', '19-frozen-lake.tmj', '25-rush-hour.tmj', '30-caldera.tmj']);
     // every word from before the caves, in the order of the 35 maps there were
     const before = 'GRUNT PEBBLE EMBER TUSK FERN CLUB THUNDER MAMMOTH SPEAR FLINT BOULDER DRUM TORCH MONSOON ANTLER GECKO CHISEL BISON NUGGET SLATE DUSTER CLAM HEARTH TOTEM WOOLLY OCHRE BONFIRE FROST MOSSY GOURD SABRE DODO GRAVEL CINDER TARPIT'.split(' ');
-    expect(before.map(file)).toEqual(LEVEL_FILES.map(f => f.split('/').pop()!).filter(f => !/^24[c-i]-/.test(f)));
+    expect(before.map(file)).toEqual(LEVEL_FILES.map(f => f.split('/').pop()!).filter(f => !/^3[1-7]-/.test(f)));
     expect(LEVEL_CODES.filter(w => !before.includes(w)).map(w => LEVELS[levelByCode(w)!]!.biome)).toEqual(Array(7).fill('caves'));
   });
   it('anything else is not a word', () => {

@@ -321,7 +321,7 @@ describe('online: the host decides', () => {
     expect(decode({ t: 'snap', s })).not.toBeNull();
     expect(decode({ t: 'snap', s: { ...s, baskets: { ...s.baskets, basket: { ...s.baskets!.basket, prize: 'gold' } } } })).toBeNull();
     expect(decode({ t: 'snap', s: { ...s, baskets: { ...s.baskets, found: { 0: 1e9 } } } })).toBeNull();
-    expect(PROTOCOL).toBe(7);
+    expect(PROTOCOL).toBe(8);
   });
   it('the guest draws them from the host, says it knows them, and flies its own copter under its prank', () => {
     const { host, guest, run } = pair();

@@ -1,4 +1,4 @@
-# Network protocol, number 7
+# Network protocol, number 8
 
 How the two browsers of a co-op game talk. The code is `src/net`; the tests are `test/net`, `peer`, `link` and `trystero.test.ts`.
 
@@ -7,6 +7,8 @@ a message, a shared field, an event or an upgrade.** A different number, or none
 both sides are told "The other player has another version. Both: reload the page" (in a running game: "Another version: both reload the page"), and nothing else in that message is read. (A build from before the
 number existed has no such words: it only shows that nobody comes.)
 
+Number 8 (2027-01-02, user): the caves moved after the volcano (they are inside its mountain), so the indexes 28 to 41 name
+other maps again: 28–34 the volcano, 35–41 the caves. A build with number 7 would fly other rock without a word. No message changed.
 Number 7 (2026-12-31, user): seven cave levels came in between winter and volcano, so a level's index (`level` in every message) means
 another map from 28 on, and the race courses after the levels moved too: a build with number 6 would fly other rock without a word.
 On a level with torches `snap` also has an optional `lit` (places in the level's list, ≤ 16), so a guest who joins late sees those
@@ -119,6 +121,9 @@ Each side draws and simulates nothing of a level before its own pictures of it a
 - It waits 30 s at most for a guest, counted once per level even if the guest reloads. Then it flies on; the guest keeps its loading screen
   and its seat (it reports its standing copter) and joins in when its pictures are here.
 - A guest who leaves ends the wait at once. One who joins after the card holds nothing up.
+- A level's first card is the journey map (`NET.mapCard`, 3.5 s; a retry and a race: `NET.titleCard`, 1.8 s). No message says so: an `intro` above
+  `NET.titleCard` does, and the guest then shows the map until the card is over. A guest who joins during the map starts it again for both. The
+  number did not change for it: `intro` was always allowed up to 5, so a build without the map shows its title card for the longer time.
 
 ## Silence
 

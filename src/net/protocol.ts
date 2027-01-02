@@ -10,7 +10,7 @@ import { PASSENGER_STATES, type Fruit, type Passenger, type Ptero, type Stone, t
  * an upgrade: builds with different numbers tell their players so instead of dropping each other's messages in silence.
  * Baskets and the workshop's bonuses kept the 6 on purpose (docs/PROTOCOL.md).
  */
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 
 /** The world fields the host shares as they are. */
 export const SHARED_FIELDS = ['t', 'copters', 'passengers', 'stone', 'fruit', 'ptero', 'score', 'delivered', 'done', 'failing', 'nextFare', 'skipped', 'mayLose', 'stats', 'gear'] as const;

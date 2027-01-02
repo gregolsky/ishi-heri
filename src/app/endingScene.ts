@@ -49,8 +49,8 @@ export class EndingScene {
     if (sprites) sprites.panels = false;
     this.land.layers(g, w.level, view, t, dt, () => {
       sprites?.update(w, cheer ? [{ type: 'levelClear' }] : [], dt);
-      // the cheering half of the crowd thinks a note, by turns; the clouds are placed clear of faces and of each other
-      if (sprites) sprites.thinks = p => greeting(p.id, t, down).bow === null && !CODE_BOW.includes(castOf(p)) && (p.id + Math.floor(t)) % 2 === 1;
+      // the cheering half of the crowd thinks a note, by turns; the clouds are placed clear of faces and of each other (only those in sight, or their clouds would line the edges)
+      if (sprites) sprites.thinks = p => p.x > view.x && p.x < view.x + view.w && p.y > view.y + 40 && p.y < view.y + view.h + 40 && greeting(p.id, t, down).bow === null && !CODE_BOW.includes(castOf(p)) && (p.id + Math.floor(t)) % 2 === 1;
       sprites?.draw(g, w, view);
       if (sprites) sprites.thinks = null;
     });
