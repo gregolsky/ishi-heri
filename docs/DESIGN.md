@@ -286,7 +286,7 @@ An orthogonal map with a 20 px grid, made of object layers (the world art will b
   | Lucky feather | one more passenger may be lost, on top of the 85 % rule or a level's own `mayLose` | 5 (8 until the user lowered it, 2026-12-27) | both pilots; two feathers are one |
 
   Used up when a level is cleared, only the ones it was flown with; a failed level keeps them for the retry. A race neither uses nor
-  spends them (`allowed` strips all gear there). Leaving half-way, reloading, a level code or a new game keep them in the purse until
+  spends them (`allowed` strips all gear there). Leaving half-way, reloading, or a level code keep them in the purse until
   a level is cleared, so nobody pays twice or keeps one for ever; saves keep them in `gear` (older saves have none and load as before).
   The HUD shows the ones at work as small marks after the parachute leaves. A guest who leaves with a feather: it passes to the
   host for this level, so it counts once however often they come back.
@@ -432,7 +432,9 @@ picture is asked for after the title's own and never waited for: without it, or 
   pair's pilots and the other way round, so Two players, one computer also starts with last time's two. On a touch screen, which has
   no two-player item, Continue flies alone with the solo pilot (`resumeFor`). An invite link still opens the join screen.
 - **Where to start** is one screen (`start`) for alone, host and two here: Continue (the last level played, chosen already),
-  Highest level (only when the furthest reached is higher, so a replay never hides it), New game, Enter a level code. The level travels
+  Highest level (only when the furthest reached is higher, so a replay never hides it), New game, Enter a level code. New game starts from nothing:
+  the nuggets and gear of whoever plays are gone once the game begins (`fresh`; user, 2027-01-02); the golden copter, totals, race
+  times and furthest level stay, and a guest online keeps theirs. The level travels
   with the screens (`Flight`) to the game. `?level=N` offers level N as Continue.
 - **Saves from earlier orders of the levels.** The caves came in between winter and the volcano (2026-12-31, key
   `ugh2.progress.2`) and moved after it, last (2027-01-02, key `ugh2.progress.3`). While the newest key is missing or broken the

@@ -15,5 +15,7 @@ export function parsePurse(text: string | null): Purse {
 
 export class PurseStore extends Saved<Purse> {
   constructor(storage?: () => Box, key = PURSE_1) { super(key, parsePurse, storage); }
+  /** A new game starts from nothing (user, 2027-01-02). */
+  empty() { this.set(EMPTY_PURSE); }
   override set(p: Purse) { super.set({ ...p, nuggets: Math.min(MOST, p.nuggets) }); }
 }

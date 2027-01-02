@@ -65,7 +65,7 @@ describe('two players, one computer: the menu', () => {
     const one = press(pick, 'Space', 'KeyD'); expect(one.screen).toMatchObject({ at: [0, 2], ready: [true, false] });
     const both = press(one.screen, 'Enter'); expect(both.screen).toMatchObject({ trying: true, ready: [false, false] }); expect(both.effect).toBeUndefined();
     const half = press(both.screen, 'KeyW', 'KeyD', 'ArrowUp', 'Space', 'Space'); expect(half.effect).toBeUndefined();
-    expect(press(half.screen, 'Enter').effect).toEqual({ t: 'pair', pilots: [PILOTS[0], PILOTS[2]], seats: [[0], [1]], level: 0 });
+    expect(press(half.screen, 'Enter').effect).toEqual({ t: 'pair', pilots: [PILOTS[0], PILOTS[2]], seats: [[0], [1]], level: 0, fresh: true });
     expect(press(half.screen, 'Escape').screen).toMatchObject({ s: 'pair', trying: false, ready: [false, false], at: [0, 2] });
   });
   it('a pad takes pilot 2 with its first press, which chooses nothing yet', () => {

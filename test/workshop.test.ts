@@ -12,7 +12,7 @@ import { BACK_TILE, bonusLine, buySell, chosen, describeShop, itemRect, NEXT_TIL
 import { testLevel } from '../src/core/level';
 import { newWorld } from '../src/core/world';
 import { newStats, pilotStats } from '../src/core/stats';
-import { activeOf, ITEMS, SHELVES, SUPPLIES, UPGRADES, type Purse } from '../src/core/upgrades';
+import { EMPTY_PURSE, activeOf, ITEMS, SHELVES, SUPPLIES, UPGRADES, type Purse } from '../src/core/upgrades';
 import { textWidth } from '../src/app/pixelFont';
 import { using } from '../src/app/using';
 import { ICONS } from '../src/app/gearArt';
@@ -388,4 +388,11 @@ describe('after a level', () => {
     clear(1); after.key('Enter'); after.key('Enter');
     expect(quits()).toBe(1);
   });
+});
+
+it('a new game empties the purse, in the browser too (user, 2027-01-02)', () => {
+  const box = new Map<string, string>(), of = () => ({ getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => { box.set(k, v); } });
+  const store = new PurseStore(of); store.set({ nuggets: 40, gear: { rotor: 2 } });
+  store.empty();
+  expect(store.get()).toEqual(EMPTY_PURSE); expect(new PurseStore(of).get()).toEqual(EMPTY_PURSE);
 });

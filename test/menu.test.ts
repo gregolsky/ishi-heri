@@ -61,15 +61,22 @@ describe('where to start', () => {
   const at = (mode: 'solo' | 'host' | 'pair', reached: number, ...as: Action[]) => as.reduce<ReturnType<typeof step>>((r, a) => step(r.screen, a, () => CODE, true, reached), { screen: { s: 'start', mode, cursor: 0, reached } });
   it('without progress: level 1 or a word; with it, Continue comes first and is chosen already', () => {
     expect(startItems(0).map(i => i.go)).toEqual(['new', 'word']);
-    const [go, anew] = startItems(12); expect(go).toEqual({ label: 'Continue: level 13', sub: LEVELS[12]!.name, go: 'continue' }); expect(anew!.sub).toContain('Nuggets and gear stay');
+    const [go, anew] = startItems(12); expect(go).toEqual({ label: 'Continue: level 13', sub: LEVELS[12]!.name, go: 'continue' }); expect(anew!.sub).toBe('Level 1. You lose your nuggets and gear');
     expect(step(TITLE, 'ok', undefined, true, 12).screen).toEqual({ s: 'start', mode: 'solo', cursor: 0, reached: 12 });
   });
   it('alone, for the host and for two here alike: the level goes along to the game', () => {
     expect(at('solo', 12, 'ok', 'ok').effect).toEqual({ t: 'solo', pilot: 'hero-b', level: 12 });
-    expect(at('solo', 12, 'down', 'ok', 'ok').effect).toEqual({ t: 'solo', pilot: 'hero-b', level: 0 });
+    expect(at('solo', 12, 'down', 'ok', 'ok').effect).toEqual({ t: 'solo', pilot: 'hero-b', level: 0, fresh: true });
     expect(at('host', 12, 'ok', 'ok').effect).toEqual({ t: 'host', pilot: 'hero-b', code: CODE, level: 12 });
     expect(at('pair', 12, 'ok', { by: 'Space' }, { by: 'Enter' }, { by: 'Space' }, { by: 'Enter' }).effect).toMatchObject({ t: 'pair', level: 12 });
     for (const mode of ['solo', 'host', 'pair'] as const) expect(at(mode, 0, 'down', 'ok', { submit: ' flint ' }).screen).toMatchObject({ level: 9, word: true });
+  });
+  it('only New game starts from nothing: not Continue, even at level 1, nor a level code, nor a race', () => {
+    for (const mode of ['solo', 'host'] as const) expect(at(mode, 12, 'down', 'ok', 'ok').effect, mode).toMatchObject({ level: 0, fresh: true });
+    expect(at('pair', 12, 'down', 'ok', { by: 'Space' }, { by: 'Enter' }, { by: 'Space' }, { by: 'Enter' }).effect).toMatchObject({ t: 'pair', level: 0, fresh: true });
+    const first: Screen = { s: 'start', mode: 'solo', cursor: 0, reached: 0, last: 0 }, go = step(first, 'ok', undefined, true, 0, { level: 0, pilot: 'hero-b' }).screen;
+    expect(go).toMatchObject({ level: 0 }); expect(go).not.toHaveProperty('fresh'); expect(step(go, 'back', undefined, true, 0, { level: 0, pilot: 'hero-b' }).screen).toEqual(first);
+    for (const sc of [at('solo', 12, 'ok').screen, at('solo', 0, 'down', 'ok', { submit: 'flint' }).screen, run(on('race'), 'ok', 'ok', 'ok').screen]) expect(sc).not.toHaveProperty('fresh');
   });
   it('Esc goes one step back, to the item that led there', () => {
     for (const mode of ['solo', 'host', 'pair'] as const) {

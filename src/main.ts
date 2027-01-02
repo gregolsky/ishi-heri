@@ -335,7 +335,7 @@ function canvasPoint(e: MouseEvent): [number, number] {
 let screen: Screen = titleFor(resume()), menuOn = true;
 const aloud = () => spoken(describe(screen, copters()));
 /** The room opened on the host screen, waiting for player 2. */
-let hosted: { session: HostSession; net: Transport } | null = null;
+let hosted: { session: HostSession; net: Transport; fresh?: true } | null = null;
 /** The room being joined, until its host's welcome. */
 let joining: { session: GuestSession; net: Transport; code: string; since: number } | null = null;
 const codeInput = $<HTMLInputElement>('code'), linkBox = $<HTMLInputElement>('link');
@@ -354,12 +354,13 @@ function room(code: string) {
 
 /** Where baskets may land on a level (none on a race course). */
 const drops = (level: Level) => dropSpots(level, T);
-/** Where a game starts in MAPS, and with which upgrades (none in a race). */
-const from = ({ course, level = 0 }: Flight) => course === undefined ? [level, fitted(purse.get())] as const : [LEVELS.length + course, {}] as const;
+/** Where a game starts in MAPS, and with which upgrades (none in a race or a new game). */
+const from = ({ course, level = 0, fresh }: Flight) => course === undefined ? [level, fresh ? {} : fitted(purse.get())] as const : [LEVELS.length + course, {}] as const;
 
 /** ?pair=<pilot>: Play alone starts for two on this computer, with that pilot as the second. For the timing scripts. */
 const friend = new URLSearchParams(location.search).get('pair');
 function playPair(pilots: [string, string], flight: Flight) {
+  if (flight.fresh) { purse.empty(); purse2.empty(); }
   const [start, gear] = from(flight);
   play(new PairSession(MAPS, pilots, T, start, [gear, flight.course === undefined ? fitted(purse2.get()) : {}], drops));
 }
@@ -368,14 +369,17 @@ function run(effect: Effect) {
   switch (effect.t) {
     case 'pair': seats = effect.seats; return playPair(effect.pilots, effect);
     case 'solo': if (friend) return playPair([effect.pilot, friend], effect);
+      if (effect.fresh) purse.empty();
       return play(new HostSession(MAPS, effect.pilot, T, undefined, ...from(effect), undefined, drops));
     case 'host': {
       const net = room(effect.code);
-      hosted = { session: new HostSession(MAPS, effect.pilot, T, net, ...from(effect), undefined, drops), net };
+      hosted = { session: new HostSession(MAPS, effect.pilot, T, net, ...from(effect), undefined, drops), net, ...(effect.fresh ? { fresh: true } : {}) };
       $('code-banner').textContent = `Room ${effect.code}`;
       return;
     }
-    case 'start': return hosted && play(hosted.session);
+    case 'start':
+      if (hosted?.fresh) purse.empty(); // only now: a room left before the game costs nothing
+      return hosted && play(hosted.session);
     case 'leave': hosted?.net.leave(); hosted = null; joining?.net.leave(); joining = null; trouble = ''; $('code-banner').textContent = ''; return;
     case 'share': linkBox.value = inviteLink(effect.code, location); void shareLink(linkBox.value, navigator, using.touch).then(shared => act({ shared })); return;
     case 'copter':

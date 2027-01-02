@@ -37,7 +37,7 @@ export const startItems = (reached: number, last: number | null = reached > 0 ? 
   ...(last !== null ? [{ label: `Continue: level ${last + 1}`, sub: LEVELS[last]!.name, go: 'continue' as const }] : []),
   // replaying an early level never hides how far they got
   ...(last !== null && reached > last ? [{ label: `Highest level: ${reached + 1}`, sub: LEVELS[reached]!.name, go: 'furthest' as const }] : []),
-  { label: last !== null ? 'New game' : 'Start', sub: last !== null ? 'Level 1. Nuggets and gear stay yours' : levelLine(0), go: 'new' },
+  { label: last !== null ? 'New game' : 'Start', sub: last !== null ? 'Level 1. You lose your nuggets and gear' : levelLine(0), go: 'new' },
   { label: 'Enter a level code', sub: 'Every cleared level gives one', go: 'word' },
 ];
 /** How to race: alone, as the host of a room, or two here. */
@@ -68,8 +68,8 @@ const SOUND_STEPS: readonly VolumeStep[] = [{ what: 'volume', by: 0 }, { what: '
 /** The sounds whose licence asks for a credit, as lines of the sound screen. */
 export const CREDIT_LINES = [...CREDITS.map(c => `'${c.title}' by ${c.author}, ${c.url.replace(/^https:\/\/|\/$/g, '')} (${c.licence.slice(-3)})`), 'All changed. CC BY 3.0, 4.0: creativecommons.org/licenses/by/3.0, /by/4.0'];
 
-/** What will be flown: `course`: which of RACES, if it is a race; else the `level` (from 0), and whether a level word chose it. */
-export interface Flight { course?: number; level?: number; word?: true }
+/** What will be flown: `course`: which of RACES, if it is a race; else the `level` (from 0), whether a level word chose it, and whether it is a new game, flown with empty purses. */
+export interface Flight { course?: number; level?: number; word?: true; fresh?: true }
 export type Screen =
   /** `error`: why the chosen item cannot be used here. */
   /** `resume`: there is a level to continue at, the first item. */
@@ -144,7 +144,7 @@ export function menuKey(code: string, inBox: boolean, repeat = false): Key | nul
   return repeat && key === 'ok' ? null : key;
 }
 
-const chosen = ({ course, level, word }: Flight): Flight => ({ ...(course === undefined ? {} : { course }), ...(level === undefined ? {} : { level }), ...(word ? { word } : {}) });
+const chosen = ({ course, level, word, fresh }: Flight): Flight => ({ ...(course === undefined ? {} : { course }), ...(level === undefined ? {} : { level }), ...(word ? { word } : {}), ...(fresh ? { fresh } : {}) });
 
 /** `secure`: the page may use the browser's crypto (https or localhost); co-op needs it. `reached`: the furthest level reached in this browser (from 0); `resume`: the level to continue at, if any. */
 export function step(sc: Screen, a: Action, roomCode: () => string = newRoomCode, secure = true, reached = 0, resume?: Resume): Step {
@@ -186,7 +186,7 @@ export function step(sc: Screen, a: Action, roomCode: () => string = newRoomCode
       if (a === 'back') return { screen: sc.mode === 'host' ? onlineAt('host') : titleAt(sc.mode) };
       if (a !== 'ok') return { screen: sc };
       const go = items[sc.cursor]!.go;
-      return { screen: go === 'word' ? { s: 'code', mode: sc.mode, error: null } : pilotsFor(sc.mode, { level: go === 'new' ? 0 : go === 'furthest' ? sc.reached : startLevel(sc) }, resume?.pair) };
+      return { screen: go === 'word' ? { s: 'code', mode: sc.mode, error: null } : pilotsFor(sc.mode, go === 'new' ? { level: 0, fresh: true } : { level: go === 'furthest' ? sc.reached : startLevel(sc) }, resume?.pair) };
     }
     case 'course':
       if (a === 'up' || a === 'down') return { screen: { ...sc, cursor: wrap(sc.cursor + (a === 'up' ? -1 : 1), RACES.length) } };
@@ -243,9 +243,9 @@ const startAt = (mode: Starter, go: StartGo, reached: number, resume?: Resume): 
   return { ...sc, cursor: Math.max(0, startItems(reached, sc.last).findIndex(i => i.go === go)) };
 };
 /** The screen before the pilots', on the item that led to them. */
-const before = (mode: Starter, { course, level, word }: Flight, reached: number, resume?: Resume): Screen =>
+const before = (mode: Starter, { course, level, word, fresh }: Flight, reached: number, resume?: Resume): Screen =>
   course !== undefined ? { s: 'race', course, cursor: RACE_ITEMS.findIndex(i => i.go === mode) } : word ? { s: 'code', mode, error: null }
-    : startAt(mode, !level ? 'new' : level === (resume?.level ?? reached) ? 'continue' : 'furthest', reached, resume);
+    : startAt(mode, fresh ? 'new' : level === (resume?.level ?? reached) ? 'continue' : 'furthest', reached, resume);
 
 /** A key on the screen where two choose: each one's own keys move and choose for them; Esc, or a pad's menu button, goes back a step. */
 function both(sc: Extract<Screen, { s: 'pair' }>, code: string, reached: number, resume?: Resume): Step {
